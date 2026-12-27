@@ -1,6 +1,6 @@
 # Quét nhãn thực phẩm Nhật
 
-Trạng thái: chờ duyệt.
+Trạng thái: đã duyệt ngày 27/12/2026.
 
 ## Ý định
 
