@@ -1,6 +1,10 @@
-import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, type ApiClient } from '../../lib/api-client';
+import { within } from '../../lib/within';
 import { createDiaryApi, type Diary } from './api';
+
+const READ_TIMEOUT_MS = 10_000;
+// Usually sent by a gateway: the server behind it may have made the change.
+const GATEWAY_ERRORS = [502, 503, 504];
 
 /** No answer came, and the day could not be read again or does not tell: nobody knows whether the change was made. */
 export class UnknownOutcomeError extends Error {
@@ -14,25 +18,24 @@ export class UnknownOutcomeError extends Error {
  * Runs `save`, a change to `day`, and decides once whether it arrived. For use inside a `mutationFn`.
  * An answer of the server is final. When the reply was lost, the day is read again: with the change in it
  * (`arrived`) this returns as after a normal save, without it the original error is thrown. `undefined` means the day does not tell.
+ * The day is read outside the query cache, where another save or another account could change what comes back.
  */
-export async function confirmSave({ client, api, day, save, arrived }: {
-  client: QueryClient; api: ApiClient; day: string; save(): Promise<unknown>; arrived(diary: Diary): boolean | undefined;
+export async function confirmSave({ api, day, save, arrived }: {
+  api: ApiClient; day: string; save(): Promise<unknown>; arrived(diary: Diary): boolean | undefined;
 }): Promise<void> {
   try {
     await save();
   } catch (error) {
-    if (error instanceof ApiError) throw error;
-    const queryKey = ['diary', day];
-    let diary: Diary;
-    try {
-      // A reading that is still on its way may be older than the save.
-      await client.cancelQueries({ queryKey, exact: true });
-      diary = await client.fetchQuery({ queryKey, queryFn: () => createDiaryApi(api).getDiary(day), staleTime: 0 });
-    } catch {
-      throw new UnknownOutcomeError();
-    }
+    if (error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status)) throw error;
+    const diary = await within(READ_TIMEOUT_MS, (signal) => createDiaryApi(api).getDiary(day, signal))
+      .catch(() => { throw new UnknownOutcomeError(); });
     const outcome = arrived(diary);
     if (outcome === undefined) throw new UnknownOutcomeError();
     if (!outcome) throw error;
   }
+}
+
+/** For `onSettled`: waits for the refresh, but not after an unknown outcome, when the server may not answer that either. */
+export async function refreshAfterSave(error: unknown, refresh: Promise<unknown>): Promise<void> {
+  if (!(error instanceof UnknownOutcomeError)) await refresh;
 }

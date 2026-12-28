@@ -9,7 +9,7 @@ import { AdviceCard } from '../../features/advice/advice-card';
 import {
   createDiaryApi, entriesForMeal, entryName, known, knownTotals, meals, refreshDiaryViews, type Dashboard, type Diary,
 } from '../../features/diary/api';
-import { confirmSave } from '../../features/diary/confirm-save';
+import { confirmSave, refreshAfterSave } from '../../features/diary/confirm-save';
 import { showDay, useHeldDay, useShownDay } from '../../features/diary/shown-day';
 import { failureText, showNumber, spoken, todayCopy } from '../../features/diary/today-copy';
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
@@ -74,17 +74,17 @@ export default function Today() {
   const remove = useRemoveEntry();
   const addWater = useMutation({
     mutationFn: ({ day, before }: { day: string; before?: number }) => confirmSave({
-      client, api, day,
+      api, day,
       save: () => createWaterApi(api).add(GLASS_ML, day),
       arrived: (diary) => waterArrived(diary, before, before === undefined ? undefined : before + GLASS_ML),
     }),
-    onSettled: (_data, _error, { day }) => Promise.all([
+    onSettled: (_data, error, { day }) => refreshAfterSave(error, Promise.all([
       client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, day),
-    ]),
+    ])),
   });
   const saveNote = useMutation({
     mutationFn: ({ day, text }: { day: string; text: string }) => confirmSave({
-      client, api, day,
+      api, day,
       save: () => service.updateNote(parseLocalDate(day)!, text.trim() || null),
       arrived: (saved) => (saved.note ?? '') === text.trim(),
     }),
@@ -92,7 +92,7 @@ export default function Today() {
       client.setQueryData<Diary>(['diary', day], (data) => data && { ...data, note: text.trim() || null });
       setDrafts((all) => (all[day] === text ? { ...all, [day]: undefined } : all));
     },
-    onSettled: (_data, _error, { day }) => client.invalidateQueries({ queryKey: ['diary', day] }),
+    onSettled: (_data, error, { day }) => refreshAfterSave(error, client.invalidateQueries({ queryKey: ['diary', day] })),
   });
   // isPending reaches the screen a moment late; these stop a second tap at once.
   const asking = useRef(false);

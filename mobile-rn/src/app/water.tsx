@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
-import { confirmSave } from '../features/diary/confirm-save';
+import { confirmSave, refreshAfterSave } from '../features/diary/confirm-save';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
@@ -37,7 +37,7 @@ export default function Water() {
       const before = client.getQueryData<WaterLog>(['water', entryDay])?.amountMl;
       const added = before === undefined ? undefined : before + volume;
       return confirmSave({
-        client, api, day: entryDay,
+        api, day: entryDay,
         save: () => service[action](volume, entryDay),
         arrived: (diary) => waterArrived(diary, before, action === 'set' ? volume : added),
       });
@@ -46,9 +46,11 @@ export default function Water() {
       setAmount('');
       setShowEntry(false);
     },
-    onSettled: async () => {
+    onSettled: async (_data, error) => {
       saving.current = false;
-      await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, entryDay)]);
+      await refreshAfterSave(error, Promise.all([
+        client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, entryDay),
+      ]));
     },
   });
   const dayName = (key: string) => {
