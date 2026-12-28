@@ -135,14 +135,14 @@ describe('the Mine tab', () => {
     await openMine();
     const add = screen.getByRole('button', { name: 'Add food: Rice, Akita' });
     await act(async () => { fireEvent.press(add); fireEvent.press(add); });
-    expect(await screen.findByText('Added Rice to Lunch.')).toBeOnTheScreen();
+    expect(await screen.findByText('Added Rice to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
     expect(sent('POST', 'api/LogFood')).toHaveLength(1);
     expect(sent('POST', 'api/LogFood')[0][1].body).toMatchObject({ foodId: 1, meal: 'lunch', loggedOn: '2026-11-21' });
 
     press('Add meal: Rice and egg');
     fireEvent.changeText(screen.getByLabelText('Number of portions'), '1,5');
     press('Add to diary');
-    expect(await screen.findByText('Added Rice and egg to Lunch.')).toBeOnTheScreen();
+    expect(await screen.findByText('Added Rice and egg to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
     expect(sent('POST', 'api/LogFood')[1][1].body).toMatchObject({ mealId: 1, numberOfServings: 1.5, calories: 345 });
   });
 
