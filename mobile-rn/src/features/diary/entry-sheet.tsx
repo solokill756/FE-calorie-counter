@@ -8,7 +8,7 @@ import { LogFoodSheet } from '../food/log-food-controls';
 import { useLabelLanguage } from '../labels/language';
 import {
   createDiaryApi, entriesForMeal, entryAmount, entryName, hundredths, known, knownSaltG, meals, refreshDiaryViews, rescaled,
-  type EntryChanges, type LoggedFood, type Meal,
+  type Diary, type EntryChanges, type LoggedFood, type Meal,
 } from './api';
 import { confirmSave, refreshAfterSave } from './confirm-save';
 import { OtherDay } from './other-day';
@@ -24,8 +24,17 @@ function typedAmount(text: string, largest: number) {
   return value >= SMALLEST && value <= largest ? value : undefined;
 }
 
-/** `day` and `meal` are where the entry was when the sheet opened. */
+/** `entry` and `meal` as the diary has them now; they may change while the sheet is open. */
 export type EditedEntry = { entry: LoggedFood; meal: Meal; day: string };
+
+/** The tapped entry as its day has it now, or as it was when it is no longer there. */
+export function currentEntry(diary: Diary | undefined, tapped: EditedEntry): EditedEntry {
+  for (const meal of diary ? meals : []) {
+    const entry = entriesForMeal(diary!, meal).find(({ id }) => id === tapped.entry.id);
+    if (entry) return { ...tapped, entry, meal };
+  }
+  return tapped;
+}
 
 export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, onClose }: EditedEntry & {
   removing: boolean; onRemove(name: string): void; onClose(): void;
@@ -40,17 +49,24 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
   const hasAmount = entryAmount(entry) > 0;
   // A saved meal is logged with size 1 and the unit "meal": only the number of servings means something.
   const hasSize = savedSize !== undefined && entry.unit !== 'meal';
-  const [servingsText, setServingsText] = useState(() => typedNumber(language, savedServings ?? 1));
-  const [sizeText, setSizeText] = useState(() => typedNumber(language, savedSize ?? 1));
-  const [meal, setMeal] = useState(savedMeal);
+  // Only what the person changed; the rest follows the diary.
+  const [typedServings, setTypedServings] = useState<string>();
+  const [typedSize, setTypedSize] = useState<string>();
+  const [chosenMeal, setChosenMeal] = useState<Meal>();
+  const servingsText = typedServings ?? typedNumber(language, savedServings ?? 1);
+  const sizeText = typedSize ?? typedNumber(language, savedSize ?? 1);
+  const meal = chosenMeal ?? savedMeal;
   const servings = typedAmount(servingsText, MOST_SERVINGS);
   const size = hasSize ? typedAmount(sizeText, LARGEST_SIZE) : savedSize;
   const valid = !hasAmount || (servings !== undefined && (!hasSize || size !== undefined));
 
   const changes: EntryChanges = {};
   if (meal !== savedMeal) changes.meal = meal;
-  if (hasAmount && servings !== undefined && hundredths(servings) !== savedServings) changes.numberOfServings = servings;
-  if (hasAmount && hasSize && size !== undefined && hundredths(size) !== savedSize) changes.servingSize = size;
+  if (hasAmount && valid && (hundredths(servings!) !== savedServings || (hasSize && hundredths(size!) !== savedSize))) {
+    changes.numberOfServings = servings;
+    // Both, so that the result is what the preview says even if the entry was just changed elsewhere.
+    if (hasSize) changes.servingSize = size;
+  }
 
   let figures = figuresText(language, known(entry.calories), knownSaltG(entry.sodiumMg));
   if (!valid) figures = figuresText(language, undefined, undefined);
@@ -66,7 +82,8 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
       api, day,
       save: () => createDiaryApi(api).updateEntry(entry.id, wanted),
       arrived: (diary) => {
-        const saved = entriesForMeal(diary, wanted.meal ?? savedMeal).find(({ id }) => id === entry.id);
+        const saved = (wanted.meal ? [wanted.meal] : meals).flatMap((place) => entriesForMeal(diary, place))
+          .find(({ id }) => id === entry.id);
         return Boolean(saved) && (['numberOfServings', 'servingSize'] as const).every((field) =>
           wanted[field] === undefined || known(saved![field]) === hundredths(wanted[field]));
       },
@@ -91,21 +108,21 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
 
   return <LogFoodSheet title={name} open close={close} closeLabel={t.close}>
     <OtherDay date={day} style={styles.day} />
-    {hasAmount && <Field label={t.servings} value={servingsText} onChangeText={setServingsText}
+    {hasAmount && <Field label={t.servings} value={servingsText} onChangeText={setTypedServings}
       keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
-    {hasAmount && hasSize && <Field label={t.servingSize(entry.unit?.trim())} value={sizeText} onChangeText={setSizeText}
+    {hasAmount && hasSize && <Field label={t.servingSize(entry.unit?.trim())} value={sizeText} onChangeText={setTypedSize}
       keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
     <Body>{t.meal}</Body>
     <View accessibilityRole="radiogroup" accessibilityLabel={t.meal} style={styles.meals}>
       {meals.map((option) => {
         const checked = option === meal;
         return <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked }} disabled={save.isPending}
-          onPress={() => setMeal(option)} style={[styles.meal, checked && styles.chosen]}>
+          onPress={() => setChosenMeal(option)} style={[styles.meal, checked && styles.chosen]}>
           <Text style={[styles.mealText, checked && styles.chosenText]}>{t.meals[option]}</Text>
         </Pressable>;
       })}
     </View>
-    <Text accessibilityLabel={spoken(language, figures)} style={styles.figures}>{figures}</Text>
+    <Text accessibilityLiveRegion="polite" accessibilityLabel={spoken(language, figures)} style={styles.figures}>{figures}</Text>
     <Message error={save.isError && (gone ? t.entryGone : failureText(language, save.error))} />
     <Action title={save.isPending ? t.saving : t.save} onPress={submit}
       disabled={!valid || !Object.keys(changes).length || save.isPending || gone} />

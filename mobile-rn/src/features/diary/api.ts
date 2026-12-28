@@ -73,14 +73,14 @@ export type RecentEntry = {
   saltG?: number;
   amount: { servings: number; size?: number; unit?: string };
   nutrients: Additions;
-  /** The same for a copy of this entry, which has another id. */
+  /** `entryKey`: a copy of this entry has another id but the same key. */
   key: string;
 };
 
 const RECENT_FOODS = 20;
 const RECENT_PAGE = 100;
 /** The name the server gives to a quick entry without one. */
-const UNNAMED_ENTRY = 'quick add';
+const UNNAMED_ENTRY = 'Quick add';
 
 type FoodLogInput = {
   foodId: number;
@@ -103,7 +103,7 @@ export function createDiaryApi(api: ApiClient) {
         });
         for (const log of items) {
           const food = foodOf(log);
-          if (!recent.has(food)) recent.set(food, recentEntry(log, food));
+          if (!recent.has(food)) recent.set(food, recentEntry(log));
           if (recent.size === RECENT_FOODS) return [...recent.values()];
         }
         if (!items.length || page * RECENT_PAGE >= total) return [...recent.values()];
@@ -143,7 +143,8 @@ export function createDiaryApi(api: ApiClient) {
 }
 
 export function entryName(log: LoggedFood, unnamed = 'Food') {
-  return log.food?.description?.trim() || log.foodName?.trim() || log.food?.brandName ||
+  const name = log.foodName?.trim();
+  return log.food?.description?.trim() || (name !== UNNAMED_ENTRY && name) || log.food?.brandName ||
     log.loggedMeal?.name || log.loggedRecipe?.title || unnamed;
 }
 
@@ -170,10 +171,15 @@ function foodOf(log: LoggedFood) {
   if (log.mealId) return `meal ${log.mealId}`;
   if (log.recipeId) return `recipe ${log.recipeId}`;
   const name = entryName(log, '').toLowerCase();
-  return name && name !== UNNAMED_ENTRY ? `quick ${name}` : `quick, ${log.calories} kcal`;
+  return name ? `quick ${name}` : `quick, ${log.calories} kcal`;
 }
 
-function recentEntry(log: LoggedFood, food: string): RecentEntry {
+/** The same for a copy of an entry: the food, its amount and its energy. */
+export function entryKey(log: LoggedFood) {
+  return [foodOf(log), log.numberOfServings, log.servingSize, log.calories].join(' · ');
+}
+
+function recentEntry(log: LoggedFood): RecentEntry {
   const values = log as Record<string, unknown>;
   return {
     id: log.id,
@@ -182,7 +188,7 @@ function recentEntry(log: LoggedFood, food: string): RecentEntry {
     saltG: knownSaltG(log.sodiumMg),
     amount: { servings: known(log.numberOfServings) ?? 1, size: known(log.servingSize), unit: log.unit ?? undefined },
     nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, Number(values[key]) || 0])),
-    key: [food, log.numberOfServings, log.servingSize, log.calories].join(' · '),
+    key: entryKey(log),
   };
 }
 

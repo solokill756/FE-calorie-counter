@@ -11,7 +11,7 @@ import {
 } from '../../features/diary/api';
 import { confirmSave, refreshAfterSave } from '../../features/diary/confirm-save';
 import { CopyMealRow, useCopyMeal } from '../../features/diary/copy-meal';
-import { EntrySheet, type EditedEntry } from '../../features/diary/entry-sheet';
+import { currentEntry, EntrySheet, type EditedEntry } from '../../features/diary/entry-sheet';
 import { showDay, useHeldDay, useShownDay } from '../../features/diary/shown-day';
 import { failureText, showNumber, spoken, todayCopy } from '../../features/diary/today-copy';
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
@@ -75,8 +75,9 @@ export default function Today() {
     queryKey: ['diary', dayBefore], queryFn: () => service.getDiary(dayBefore),
     enabled: Boolean(diary.data && meals.some((meal) => !entriesForMeal(diary.data, meal).length)),
   });
-  const copy = useCopyMeal();
-  const [editing, setEditing] = useState<EditedEntry>();
+  const copy = useCopyMeal(date, diary.data);
+  const [tapped, setTapped] = useState<EditedEntry>();
+  const editing = tapped && currentEntry(client.getQueryData<Diary>(['diary', tapped.day]), tapped);
   const [refreshing, setRefreshing] = useState(false);
   // Kept by day, so a note that is being written stays with its day at midnight.
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
@@ -137,7 +138,7 @@ export default function Today() {
     Alert.alert(t.removeQuestion, name, [
       { text: t.cancel, style: 'cancel', onPress: done },
       { text: t.remove, style: 'destructive', onPress: () => {
-        setEditing(undefined);
+        setTapped(undefined);
         remove.mutate({ id, day }, { onSettled: done });
       } },
     ], { onDismiss: done });
@@ -188,7 +189,7 @@ export default function Today() {
               const name = entryName(entry, t.unnamed);
               const energy = showNumber(language, known(entry.calories)) + ' kcal';
               return <Pressable key={entry.id} accessibilityRole="button" accessibilityHint={t.editEntry}
-                accessibilityLabel={`${name}, ${spoken(language, energy)}`} onPress={() => setEditing({ entry, meal, day: date })}
+                accessibilityLabel={`${name}, ${spoken(language, energy)}`} onPress={() => setTapped({ entry, meal, day: date })}
                 style={({ pressed }) => [styles.entry, pressed && styles.pressed]}>
                 <Text style={styles.entryText}>{name} · {energy}</Text>
               </Pressable>;
@@ -210,7 +211,7 @@ export default function Today() {
         </>}
       </ScrollView>
       {editing && <EntrySheet key={editing.entry.id} {...editing} removing={remove.isPending}
-        onRemove={(name) => confirmRemoval(editing, name)} onClose={() => setEditing(undefined)} />}
+        onRemove={(name) => confirmRemoval(editing, name)} onClose={() => setTapped(undefined)} />}
     </SafeAreaView>
   );
 }

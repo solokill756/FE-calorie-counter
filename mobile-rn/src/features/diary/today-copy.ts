@@ -54,6 +54,7 @@ type TodayCopy = {
   copyFrom: (day: string) => string;
   copyFailed: string;
   copyUnknown: string;
+  copyNothing: string;
   again: string;
   againEntry: (name: string) => string;
   againEmpty: string;
@@ -120,6 +121,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     copyFrom: (day) => `Chép bữa này từ ${day}`,
     copyFailed: 'Chưa chép được. Hãy thử lại.',
     copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa. Thử lại cũng chỉ chép một lần.',
+    copyNothing: 'Chưa chép được: bữa này của ngày trước đó không còn món nào.',
     again: 'Ăn lại',
     againEntry: (name) => `Ăn lại ${name}`,
     againEmpty: 'Chưa ghi món nào trong 30 ngày qua.',
@@ -177,6 +179,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     copyFrom: (day) => `${day}のこの食事をコピー`,
     copyFailed: 'コピーできませんでした。もう一度お試しください。',
     copyUnknown: '通信が切れたため、コピーできたか確認できません。もう一度試しても、二重にはコピーされません。',
+    copyNothing: 'コピーできませんでした。前の日のこの食事には、もう記録がありません。',
     again: 'もう一度食べる',
     againEntry: (name) => `${name}をもう一度追加`,
     againEmpty: '過去30日間の食事の記録はありません。',
@@ -235,6 +238,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     copyFrom: (day) => `Copy this meal from ${day}`,
     copyFailed: 'Could not copy it. Please try again.',
     copyUnknown: 'The connection was lost, so it may have been copied already. Trying again will not copy it twice.',
+    copyNothing: 'Could not copy it: this meal has no food left on the day before.',
     again: 'Eat again',
     againEntry: (name) => `Eat ${name} again`,
     againEmpty: 'Nothing logged in the last 30 days.',
