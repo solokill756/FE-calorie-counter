@@ -112,7 +112,7 @@ test.each(['vi', 'ja', 'en'] as const)('keeps every nutrient in the %s CSV, with
 });
 
 test.each([
-  [null, ''], [undefined, ''], [0, '0'], ['0', '0'], [5, '0.01'], ['433', '1.1'],
+  [null, ''], [undefined, ''], [0, ''], ['0', ''], [5, '0.01'], ['433', '1.1'],
 ])('writes the salt of %j mg of sodium as %j', (sodiumMg, salt) => {
   const [header, row] = nutritionCsv([{ sodiumMg: sodiumMg as number | undefined }], 'en').split('\r\n');
   expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe(salt);

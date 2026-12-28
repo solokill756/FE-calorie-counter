@@ -1,4 +1,4 @@
-import { entryName, type LoggedFood } from '../diary/api';
+import { entryName, knownSaltG, type LoggedFood } from '../diary/api';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { nutrientFields } from './fields';
@@ -37,7 +37,7 @@ function mealName(language: LabelLanguage, meal = '') {
 
 /** Empty when the server has no figure. Two decimals, so that sums in a spreadsheet do not drift. */
 function saltCell(sodiumMg: number | string | null | undefined) {
-  return sodiumMg == null ? '' : Math.round(saltGExact(Number(sodiumMg)) * 100) / 100;
+  return knownSaltG(sodiumMg) === undefined ? '' : Math.round(saltGExact(Number(sodiumMg)) * 100) / 100;
 }
 
 export function nutritionCsv(items: ExportLog[], language: LabelLanguage) {
