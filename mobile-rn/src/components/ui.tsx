@@ -51,7 +51,9 @@ export function Text({ style, ...props }: TextProps & { ref?: Ref<NativeText> })
 export function TextInput({ style, ...props }: TextInputProps & { ref?: Ref<NativeTextInput> }) {
   const appFont = useContext(AppFont);
   return <NativeTextInput keyboardAppearance="dark" cursorColor={colors.action} placeholderTextColor={colors.muted}
-    {...props} style={inputFont(appFont, style)} />;
+    // An iPhone has no `cursorColor`.
+    selectionColor={Platform.OS === 'ios' ? colors.action : undefined}
+    {...props} style={[styles.text, inputFont(appFont, style)]} />;
 }
 
 /** The colours of a `Switch` that is on or off. */
@@ -120,30 +122,31 @@ export function IconAction({ label, icon, onPress, disabled, color = colors.acti
   </Pressable>;
 }
 
-export function ChoiceTabs<T extends string>({ options, value, onChange }: {
-  options: readonly T[]; value: T; onChange(value: NoInfer<T>): void;
+export function ChoiceTabs<T extends string>({ options, value, onChange, disabled }: {
+  options: readonly T[]; value: T; onChange(value: NoInfer<T>): void; disabled?: boolean;
 }) {
   const onCard = useContext(OnCard);
   return <View accessibilityRole="tablist" style={styles.tabs}>
-    {options.map((option) => <Pressable key={option} accessibilityRole="tab"
+    {options.map((option) => <Pressable key={option} accessibilityRole="tab" disabled={disabled}
       accessibilityState={{ selected: value === option }} onPress={() => onChange(option)}
-      style={[styles.tab, onCard && styles.onCard, value === option && styles.chosen]}>
+      style={[styles.tab, onCard && styles.onCard, value === option && styles.chosen, disabled && styles.dimmed]}>
       <Text style={[styles.tabText, value === option && styles.chosenText]}>{option}</Text>
     </Pressable>)}
   </View>;
 }
 
 /** One of several answers, on a line of its own. */
-export function PickRow({ label, detail, selected, onPress, role = 'radio' }: {
-  label: string; detail?: string; selected: boolean; onPress(): void; role?: 'radio' | 'checkbox';
+export function PickRow({ label, detail, selected, onPress, role = 'radio', disabled }: {
+  label: string; detail?: string; selected: boolean; onPress(): void; role?: 'radio' | 'checkbox'; disabled?: boolean;
 }) {
   const onCard = useContext(OnCard);
   return <Pressable accessibilityRole={role} accessibilityState={{ checked: selected }}
-    accessibilityLabel={detail ? `${label}, ${detail}` : label} onPress={onPress}
-    style={({ pressed }) => [styles.pick, onCard && styles.onCard, selected && styles.chosen, pressed && styles.dimmed]}>
+    accessibilityLabel={detail ? `${label}, ${detail}` : label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.pick, onCard && styles.onCard, selected && styles.chosen,
+      (pressed || disabled) && styles.dimmed]}>
     <View style={styles.pickTexts}>
       <Text style={[styles.pickLabel, selected && styles.chosenText]}>{label}</Text>
-      {detail && <Text style={[styles.pickDetail, selected && styles.chosenText]}>{detail}</Text>}
+      {detail && <Text style={[styles.pickDetail, disabled && styles.text, selected && styles.chosenText]}>{detail}</Text>}
     </View>
     <View style={[styles.tick, selected && styles.ticked]}>
       {selected && <MaterialIcons name="check" size={18} color={colors.action} />}
