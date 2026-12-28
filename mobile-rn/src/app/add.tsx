@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, type MaterialIconName } from '../components/ui';
+import { mealForTime } from '../features/diary/meal-for-time';
 import { features } from '../lib/features';
 import { localDateKey } from '../lib/local-date';
 
@@ -24,7 +25,7 @@ export default function Add() {
     <Screen>
       <View style={styles.row}>
         <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
-          router.replace({ pathname: '/food/search', params: { date, meal: 'breakfast' } })} />
+          router.replace({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } })} />
         <AddOption title="Log Water" icon="water-drop" color={colors.tertiary} onPress={() => router.replace('/water')} />
       </View>
       {features.cooking && <View style={styles.row}>

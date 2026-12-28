@@ -5,17 +5,22 @@ import { AppState, Platform } from 'react-native';
 import { useSession } from '../account/session';
 import { features } from '../../lib/features';
 import { syncMealReminders } from './native';
+import { useReminder } from './reminder-settings';
 
 export function NotificationRuntime() {
   const { profile } = useSession();
   const active = profile?.isProfileComplete === true;
   const owner = profile?.id;
   const opened = useRef<string>(undefined);
+  const { settings, ready } = useReminder();
 
   useEffect(() => {
-    if (profile === undefined) return;
-    void syncMealReminders(active, active).catch(() => undefined);
-  }, [active, profile]);
+    if (profile === undefined || !ready) return;
+    const sync = () => void syncMealReminders(active, settings).catch(() => undefined);
+    sync();
+    const state = AppState.addEventListener('change', (value) => { if (value === 'active') sync(); });
+    return () => state.remove();
+  }, [active, profile, ready, settings]);
 
   useEffect(() => {
     if (!active || Platform.OS === 'web') return;
@@ -26,10 +31,8 @@ export function NotificationRuntime() {
       if (data?.kind !== 'meal' && data?.kind !== 'recipe' && data?.kind !== 'pantry') return;
       opened.current = response.notification.request.identifier;
       Notifications.clearLastNotificationResponse();
-      if (data.kind === 'meal') {
-        router.navigate('/diary');
-      } else if (!features.cooking) {
-        // A recipe or pantry notice left over from before cooking was set aside.
+      // With cooking set aside, a recipe or pantry notice left over from before goes home too.
+      if (data.kind === 'meal' || !features.cooking) {
         router.navigate('/');
       } else if (data.ownerId === owner && data.kind === 'recipe') {
         if (typeof data.recipeId === 'number' && Number.isSafeInteger(data.recipeId) && data.recipeId > 0) {
@@ -42,15 +45,9 @@ export function NotificationRuntime() {
       }
     }
 
-    const state = AppState.addEventListener('change', (value) => {
-      if (value === 'active') void syncMealReminders(true).catch(() => undefined);
-    });
     const responses = Notifications.addNotificationResponseReceivedListener(open);
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
-    return () => {
-      state.remove();
-      responses.remove();
-    };
+    return () => responses.remove();
   }, [active, owner]);
   return null;
 }

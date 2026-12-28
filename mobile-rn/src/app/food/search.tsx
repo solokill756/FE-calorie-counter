@@ -8,6 +8,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
+import { mealForTime } from '../../features/diary/meal-for-time';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
@@ -43,7 +44,7 @@ function logTime(day: Date) {
 export default function SearchFood() {
   const { date, meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
   const day = date ? parseLocalDate(date) : new Date();
-  const slot = meals.find((value) => value === (meal === 'snacks' ? 'snack' : meal)) ?? 'breakfast';
+  const slot = meals.find((value) => value === (meal === 'snacks' ? 'snack' : meal)) ?? mealForTime(new Date());
   if (!day) return <Screen white><Message error="Choose a valid day in your diary first." /></Screen>;
   return <FoodPicker date={day} initialMeal={slot} />;
 }

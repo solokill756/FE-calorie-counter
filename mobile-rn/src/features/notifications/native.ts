@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import type { ReminderSettings } from './reminder-settings';
 import { reconcileMealReminders } from './reminders';
 
 const channel = 'meal_log_reminders';
@@ -25,24 +26,25 @@ async function permission(request: boolean) {
   return request && status.canAskAgain && (await Notifications.requestPermissionsAsync()).granted;
 }
 
-export function syncMealReminders(signedIn: boolean, requestPermission = false) {
+export function requestReminderPermission() {
+  return permission(true);
+}
+
+export function syncMealReminders(signedIn: boolean, settings: ReminderSettings) {
   const result = pending.then(async () => {
     if (Platform.OS === 'web') return;
     const scheduled = (await Notifications.getAllScheduledNotificationsAsync())
       .filter((item) => item.content.data?.kind === 'meal');
-    if (!signedIn) {
-      await Promise.all(scheduled.map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)));
-      return;
-    }
-    if (!(await permission(requestPermission))) return;
+    // Cancel before asking about permission, so stale schedules always go.
     const next = reconcileMealReminders(new Date(), scheduled.map((item) => ({
       identifier: item.identifier, time: Number(item.content.data?.time),
-    })));
+    })), signedIn ? settings : { ...settings, enabled: false });
     await Promise.all(next.remove.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)));
+    if (!next.add.length || !(await permission(false))) return;
     for (const time of next.add) {
       await Notifications.scheduleNotificationAsync({
         identifier: `meal-${time}`,
-        content: { title: 'Log your meals', body: 'Start the day by logging what you eat.', data: { kind: 'meal', time } },
+        content: { title: 'Log your meals', body: 'Add what you ate today.', data: { kind: 'meal', time } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: time, channelId: channel },
       });
     }

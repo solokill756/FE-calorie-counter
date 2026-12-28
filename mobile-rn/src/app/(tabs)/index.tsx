@@ -9,6 +9,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { colors, Loading, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, type Dashboard as DashboardData } from '../../features/diary/api';
+import { mealForTime } from '../../features/diary/meal-for-time';
 import { features } from '../../lib/features';
 import { localDateKey } from '../../lib/local-date';
 
@@ -110,7 +111,7 @@ export default function Dashboard() {
   const dateLabel = new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric' }).format(now);
   const quickActions: { label: string; icon: IconName; color: string; fill: string; open: () => void }[] = [
     { label: 'Food', icon: 'restaurant', color: colors.action, fill: colors.actionContainer,
-      open: () => router.push({ pathname: '/food/search', params: { date, meal: 'breakfast' } }) },
+      open: () => router.push({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } }) },
     { label: 'Water', icon: 'water-drop', color: colors.tertiary, fill: colors.tertiaryContainer,
       open: () => router.push('/water') },
     ...(features.exercise ? [{ label: 'Exercise', icon: 'fitness-center' as const, color: colors.secondary,
