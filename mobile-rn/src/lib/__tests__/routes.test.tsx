@@ -227,7 +227,7 @@ test('a reminder tapped outside act, with real timers, reaches home every time',
 });
 
 describe('the font of the app', () => {
-  const titleStyles = () => screen.UNSAFE_getAllByProps({ title: 'Water history' }).map(({ props }) => props.titleFontFamily).filter(Boolean);
+  const titleStyles = () => screen.UNSAFE_getAllByProps({ title: 'Water' }).map(({ props }) => props.titleFontFamily).filter(Boolean);
   afterEach(() => { jest.mocked(useFonts).mockImplementation(() => [true, null]); });
 
   test('nothing is written before it is there', () => {
@@ -270,12 +270,12 @@ describe('the font of the app', () => {
 });
 
 describe.each([
-  ['vi', { '/water': 'Lịch sử nước', '/nutrition': 'Dinh dưỡng', '/food/search': 'Tìm món', '/food/quick': 'Thêm nhanh',
+  ['vi', { '/water': 'Nước', '/nutrition': 'Dinh dưỡng', '/food/search': 'Tìm món', '/food/quick': 'Thêm nhanh',
     '/food/my': 'Tạo món', '/food/my?edit=new': 'Tạo món', '/food/my?edit=3': 'Sửa món', '/meals': 'Tạo bữa ăn',
     '/meals?edit=3': 'Sửa bữa ăn', '/weight/form': 'Ghi cân nặng', '/weight/form?id=3': 'Sửa cân nặng', '/advice': 'Vì sao?',
     '/profile': 'Hồ sơ' },
   { '/sign-in': 'Đăng nhập', '/register': 'Tạo tài khoản', '/recover': 'Quên mật khẩu', '/recover?token=x': 'Đặt lại mật khẩu' }, 'Đang tải', 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
-  ['ja', { '/water': '水分の履歴', '/nutrition': '栄養', '/food/search': '食品を探す', '/food/quick': 'クイック追加',
+  ['ja', { '/water': '水分', '/nutrition': '栄養', '/food/search': '食品を探す', '/food/quick': 'クイック追加',
     '/food/my': '食品を作成', '/food/my?edit=new': '食品を作成', '/food/my?edit=3': '食品を編集', '/meals': '食事セットを作成',
     '/meals?edit=3': '食事セットを編集', '/weight/form': '体重を記録', '/weight/form?id=3': '体重を編集', '/advice': '理由',
     '/profile': 'プロフィール' },

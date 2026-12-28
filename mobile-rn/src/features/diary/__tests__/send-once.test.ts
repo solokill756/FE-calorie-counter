@@ -58,6 +58,25 @@ test('takes a new id after a refusal, but keeps it when only the repeat was refu
   expect(sentIds()).toEqual(['request-1', 'request-2', 'request-2', 'request-2']);
 });
 
+test('is not sure when the server fails on a repeat, because the first try may have arrived', async () => {
+  const { add } = setup();
+  send.mockRejectedValueOnce(lost());
+  await add();
+  send.mockRejectedValueOnce(new ApiError(500, 'Internal server error'));
+  expect(await add()).toBeInstanceOf(UnknownOutcomeError);
+  await add();
+  expect(sentIds()).toEqual(['request-1', 'request-1', 'request-1']);
+});
+
+test('gives the refusal of a first try as it is: the server stored nothing', async () => {
+  const { add } = setup();
+  const failed = new ApiError(500, 'Internal server error');
+  send.mockRejectedValueOnce(failed);
+  expect(await add()).toBe(failed);
+  await add();
+  expect(sentIds()).toEqual(['request-1', 'request-2']);
+});
+
 test('never sends an id again that the server knows from something else', async () => {
   const { add } = setup();
   send.mockRejectedValueOnce(lost());
@@ -103,6 +122,14 @@ describe('the answer to a repeat, which is the one of the first time', () => {
     expect(await add(result)).toBe('changed since');
     expect(current).toHaveBeenCalledWith('saved');
     expect(sentIds()).toEqual(['request-1', 'request-1']);
+  });
+
+  test('stays unknown when the server fails while looking, because the thing is stored', async () => {
+    const result = await lose();
+    current.mockRejectedValueOnce(new ApiError(500, 'Internal server error')).mockResolvedValue('still there');
+    expect(await add(result)).toBeInstanceOf(UnknownOutcomeError);
+    expect(await add(result)).toBe('still there');
+    expect(sentIds()).toEqual(['request-1', 'request-1', 'request-1']);
   });
 
   test('leads to a new request when the thing was removed since', async () => {

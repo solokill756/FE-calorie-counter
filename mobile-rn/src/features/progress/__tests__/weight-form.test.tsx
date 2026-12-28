@@ -28,12 +28,15 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('../../account/session', () => ({
-  useSession: () => ({ api: { request: mockRequest }, profile: { id: 1 }, restore: jest.fn() }),
+  useSession: () => ({ api: { request: mockRequest }, profile: mockProfile, restore: jest.fn() }),
 }));
 
 const today = localDateKey(new Date());
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
 let sameDay: object[] = [];
+/** The latest weight, whatever day it is of. */
+let latest: object[] = [];
+let mockProfile: object;
 
 function show(id?: string, date?: string) {
   mockParams = { id, date };
@@ -62,11 +65,14 @@ beforeEach(async () => {
   jest.mocked(uploadImage).mockReset().mockResolvedValue('https://x.test/new.jpg');
   jest.mocked(pickImage).mockReset();
   sameDay = [];
+  latest = [];
+  mockProfile = { id: 1 };
   mockRequest.mockReset();
-  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string; query?: { startDate?: string } }) => {
     if (options?.method) return {};
     if (path === 'api/Weight/7') return old;
-    return { items: sameDay, total: sameDay.length };
+    const items = options?.query?.startDate ? sameDay : latest;
+    return { items, total: items.length };
   });
 });
 
@@ -353,4 +359,49 @@ test('shows why saving failed after a photo could not be opened', async () => {
   await waitFor(() => expect(saveButton()).toBeEnabled());
   fireEvent.press(saveButton());
   expect(await screen.findByText('Could not save. Please try again.')).toBeOnTheScreen();
+});
+
+describe('the two tiles', () => {
+  beforeEach(() => { latest = [{ id: 3, weightKg: 70.5, recordedAt: new Date().toISOString() }]; });
+  const day = () => todayCopy.en.day(new Date());
+
+  test('show the last weight and the goal, with what is left', async () => {
+    mockProfile = { id: 1, goalWeightKg: 66, goalType: 'weight_loss' };
+    show();
+    expect(await screen.findByLabelText(`Last weight, 70.5 kg, ${day()}`)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Goal, 66 kg, 4.5 kg to go')).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['weight_loss', 72, false], ['weight_gain', 72, true], ['muscle_gain', 72, true], ['weight_gain', 70, false],
+    ['maintenance', 72, false], ['weight_loss', 70.5, false],
+  ])('with %s and a goal of %s kg, there is something left: %s', async (goalType, goalWeightKg, left) => {
+    mockProfile = { id: 1, goalWeightKg, goalType };
+    show();
+    await screen.findByLabelText(/^Last weight/);
+    expect(screen.getByLabelText(new RegExp(`^Goal, ${goalWeightKg} kg`))).toBeOnTheScreen();
+    expect(screen.queryAllByText(/to go/)).toHaveLength(left ? 1 : 0);
+  });
+
+  test('are there only when they are known', async () => {
+    latest = [];
+    show();
+    await waitFor(() => expect(screen.queryByText('Checking that day…')).toBeNull());
+    expect(screen.queryByText('Last weight')).toBeNull();
+    expect(screen.queryByText('Goal')).toBeNull();
+    screen.unmount();
+    mockProfile = { id: 1, goalWeightKg: 66, goalType: 'weight_loss' };
+    show();
+    expect(screen.getByLabelText('Goal, 66 kg')).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['vi', 'Lần gần nhất, 70,5 kg', 'Mục tiêu, 66 kg, còn 4,5 kg'], ['ja', '前回の体重, 70.5 kg', '目標, 66 kg, あと 4.5 kg'],
+  ])('are in %s', async (language, last, goal) => {
+    await speak(language);
+    mockProfile = { id: 1, goalWeightKg: 66, goalType: 'weight_loss' };
+    show();
+    expect(await screen.findByLabelText(new RegExp(`^${last}`))).toBeOnTheScreen();
+    expect(screen.getByLabelText(goal)).toBeOnTheScreen();
+  });
 });

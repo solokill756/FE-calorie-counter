@@ -50,12 +50,12 @@ export function NutrientFilterSheet({ filters, onApply, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  hint: { color: colors.muted },
+  hint: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   nutrients: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22,
+  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 22,
     backgroundColor: colors.control },
   selected: { backgroundColor: colors.action },
-  optionText: { color: colors.ink },
-  selectedText: { color: colors.onAction },
-  error: { color: colors.error },
+  optionText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  selectedText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.onAction },
+  error: { color: colors.error, fontSize: 15, lineHeight: 21 },
 });

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { Image, Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Keyboard, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle, Text } from '../../components/ui';
 import { uiCopy } from '../../components/ui-copy';
@@ -12,6 +12,7 @@ import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type SavedMeal } from '../../features/food/api';
 import { foodCopy, foodNumber, formFailure, sizeText } from '../../features/food/food-copy';
+import { FormPage } from '../../features/food/log-food-controls';
 import { useLabelLanguage } from '../../features/labels/language';
 import { profileCopy } from '../../features/profile/profile-copy';
 import { pickImage, uploadImage } from '../../lib/media-upload';
@@ -34,16 +35,12 @@ export default function SavedMealEditor() {
     // Opens at once, also offline, from the list the person came from.
     initialData: () => client.getQueryData<{ items: SavedMeal[] }>(['meals'])?.items.find((item) => item.id === id),
   });
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}
-      keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
-      {id === undefined || meal.data ? <MealForm key={id ?? 'new'} value={meal.data} /> : <>
-        <Stack.Screen options={{ title: foodCopy[language].meal.edit }} />
-        {meal.isPending && <Loading />}
-        <Message error={meal.isError && foodCopy[language].form.loadFailed} retry={() => void meal.refetch()} />
-      </>}
-    </ScrollView>
-  );
+  if (id === undefined || meal.data) return <MealForm key={id ?? 'new'} value={meal.data} />;
+  return <FormPage>
+    <Stack.Screen options={{ title: foodCopy[language].meal.edit }} />
+    {meal.isPending && <Loading />}
+    <Message error={meal.isError && foodCopy[language].form.loadFailed} retry={() => void meal.refetch()} />
+  </FormPage>;
 }
 
 function close() {
@@ -142,72 +139,67 @@ function MealForm({ value }: { value?: SavedMeal }) {
   else if (isReusedId(modifyItem.error)) error = uiCopy[language].reused;
   else if (modifyItem.isError) error = isRefusal(modifyItem.error) ? t.changeFailed : t.changeUnknown;
 
-  return (
-    <>
-      <Stack.Screen options={{
-        title: saved ? t.edit : t.create,
-        headerBackVisible: false,
-        headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink} disabled={pending} onPress={close} />,
-        headerRight: () => <IconAction label={t.save} icon="check" disabled={!name.trim() || pending}
-          onPress={() => {
-            if (saving.current) return;
-            saving.current = true;
-            Keyboard.dismiss();
-            update.mutate();
-          }} />,
-      }} />
-      <Card>
-        <SectionTitle>{t.details}</SectionTitle>
-        <Field label={t.name} value={name} onChangeText={setName} />
-        <Field label={t.directions} value={directions} onChangeText={setDirections} multiline style={styles.directions} />
-      </Card>
-      <Card>
-        <SectionTitle>{t.photo}</SectionTitle>
-        {photo && <Image source={{ uri: photo }} style={styles.photo} />}
-        <Action title={t.choosePhoto} icon="photo-library" variant="soft" disabled={pending} onPress={() => {
-          setPhotoFailed(false);
-          void pickImage('library').then((asset) => { if (asset) setImage(asset); }).catch(() => setPhotoFailed(true));
-        }} />
-      </Card>
-      <Message error={error} />
-      {saved && <Card>
-        <SectionTitle>{t.ingredients}</SectionTitle>
-        <Field label={t.quantity} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-        {saved.items.map((item) => <View key={item.id} style={styles.row}>
-          <View style={styles.itemText}>
-            <Text style={styles.itemName}>{item.food?.description ?? todayCopy[language].unnamed}</Text>
-            <Text style={styles.meta}>{sizeText(language, item.quantity, item.unit)}</Text>
-          </View>
-          <IconAction label={t.updateQuantity} icon="edit" disabled={pending || !validQuantity}
-            onPress={() => modifyItem.mutate(() => service.updateMealItem(saved.id, item.id, quantity))} />
-          <IconAction label={t.removeItem} icon="remove-circle-outline" color={colors.error} disabled={pending}
-            onPress={() => modifyItem.mutate(() => service.removeMealItem(saved.id, item.id))} />
-        </View>)}
-        <Field label={t.find} value={search} onChangeText={setSearch} returnKeyType="search"
-          onSubmitEditing={() => setQuery(search.trim())} />
-        <Action title={t.search} icon="search" variant="soft" onPress={() => setQuery(search.trim())} />
-        {foods.isFetching && <Loading />}
-        <Message error={foods.isError && copy.search.loadFailed} />
-        {foods.data?.items.map((item) => <View key={item.id} style={styles.row}>
-          <View style={styles.itemText}>
-            <Text style={styles.itemName}>{item.description}</Text>
-            {item.calories != null && <Text style={styles.meta}>{foodNumber(language, item.calories)} kcal</Text>}
-          </View>
-          <IconAction label={copy.search.add(item.description)} icon="add" disabled={pending || !validQuantity}
-            onPress={() => modifyItem.mutate(() => addItem(saved.id, item.id))} />
-        </View>)}
-      </Card>}
-    </>
-  );
+  function submit() {
+    if (saving.current) return;
+    saving.current = true;
+    Keyboard.dismiss();
+    update.mutate();
+  }
+
+  return <FormPage footer={<>
+    <Message error={error} />
+    <Action title={t.save} disabled={!name.trim() || pending} onPress={submit} />
+  </>}>
+    <Stack.Screen options={{
+      title: saved ? t.edit : t.create,
+      headerBackVisible: false,
+      headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink} disabled={pending} onPress={close} />,
+    }} />
+    <SectionTitle>{t.details}</SectionTitle>
+    <Field label={t.name} value={name} onChangeText={setName} />
+    <Field label={t.directions} value={directions} onChangeText={setDirections} multiline style={styles.directions} />
+    <SectionTitle>{t.photo}</SectionTitle>
+    {photo && <Image source={{ uri: photo }} style={styles.photo} />}
+    <Action title={t.choosePhoto} icon="photo-library" variant="soft" disabled={pending} onPress={() => {
+      setPhotoFailed(false);
+      void pickImage('library').then((asset) => { if (asset) setImage(asset); }).catch(() => setPhotoFailed(true));
+    }} />
+    {saved && <Card>
+      <SectionTitle>{t.ingredients}</SectionTitle>
+      <Field label={t.quantity} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+      {saved.items.map((item, index) => <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
+        <View style={styles.itemText}>
+          <Text numberOfLines={2} style={styles.itemName}>{item.food?.description ?? todayCopy[language].unnamed}</Text>
+          <Text style={styles.meta}>{sizeText(language, item.quantity, item.unit)}</Text>
+        </View>
+        <IconAction label={t.updateQuantity} icon="edit" disabled={pending || !validQuantity}
+          onPress={() => modifyItem.mutate(() => service.updateMealItem(saved.id, item.id, quantity))} />
+        <IconAction label={t.removeItem} icon="remove-circle-outline" color={colors.error} disabled={pending}
+          onPress={() => modifyItem.mutate(() => service.removeMealItem(saved.id, item.id))} />
+      </View>)}
+      <Field label={t.find} value={search} onChangeText={setSearch} returnKeyType="search"
+        onSubmitEditing={() => setQuery(search.trim())} />
+      <Action title={t.search} icon="search" variant="soft" onPress={() => setQuery(search.trim())} />
+      {foods.isFetching && <Loading />}
+      <Message error={foods.isError && copy.search.loadFailed} />
+      {foods.data?.items.map((item, index) => <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
+        <View style={styles.itemText}>
+          <Text numberOfLines={2} style={styles.itemName}>{item.description}</Text>
+          {item.calories != null && <Text style={styles.meta}>{foodNumber(language, item.calories)} kcal</Text>}
+        </View>
+        <IconAction label={copy.search.add(item.description)} icon="add" disabled={pending || !validQuantity}
+          onPress={() => modifyItem.mutate(() => addItem(saved.id, item.id))} />
+      </View>)}
+    </Card>}
+  </FormPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, paddingBottom: 40, gap: 16 },
-  photo: { height: 160, borderRadius: 10 },
-  directions: { minHeight: 85, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 10, minHeight: 60, borderColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
-  itemText: { flex: 1, gap: 3 },
-  itemName: { color: colors.ink, fontSize: 16, fontWeight: '500' },
-  meta: { color: colors.muted, fontSize: 14 },
+  photo: { height: 160, borderRadius: 24 },
+  directions: { minHeight: 96, textAlignVertical: 'top' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 10, minHeight: 60 },
+  line: { borderTopWidth: 1, borderColor: colors.line },
+  itemText: { flex: 1, gap: 1 },
+  itemName: { fontSize: 16, lineHeight: 23 },
+  meta: { color: colors.muted, fontSize: 13, lineHeight: 19 },
 });

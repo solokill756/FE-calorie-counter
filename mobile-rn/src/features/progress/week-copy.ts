@@ -7,8 +7,6 @@ type WeekCopy = {
   thisWeek: string;
   period: string;
   logged: (days: number) => string;
-  energy: string;
-  salt: string;
   atLeast: (value: string) => string;
   atLeastNote: string;
   weightChange: string;
@@ -26,7 +24,10 @@ type WeekCopy = {
   recentWeights: string;
   edit: string;
   loadMore: string;
-  retry: string;
+  /** Under the average energy and salt of the week. */
+  kcalPerDay: string;
+  perDay: string;
+  energyLimit: (kcal: string) => string;
 };
 
 export const weekCopy: Record<LabelLanguage, WeekCopy> = {
@@ -37,9 +38,7 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     thisWeek: '7 ngày qua',
     period: 'Tính 7 ngày trước hôm nay.',
     logged: (days) => `${days} trên 7 ngày có ghi`,
-    energy: 'Năng lượng trung bình một ngày',
-    salt: 'Muối trung bình một ngày',
-    atLeast: (value) => `Ít nhất ${value}`,
+    atLeast: (value) => `ít nhất ${value}`,
     atLeastNote: '“Ít nhất” vì chỉ tính những gì bạn đã ghi, và món không có số liệu muối thì không được cộng.',
     weightChange: 'Thay đổi cân nặng',
     emptyWeek: 'Chưa có món nào trong 7 ngày qua.',
@@ -56,7 +55,9 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     recentWeights: 'Các lần cân gần đây (kg)',
     edit: 'Sửa lần cân',
     loadMore: 'Xem thêm',
-    retry: 'Thử lại',
+    kcalPerDay: 'kcal mỗi ngày, ít nhất',
+    perDay: 'mỗi ngày, ít nhất',
+    energyLimit: (kcal) => `mức của bạn ${kcal} kcal`,
   },
   ja: {
     locale: 'ja-JP',
@@ -65,8 +66,6 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     thisWeek: '直近7日間',
     period: '今日を除く直近7日間です。',
     logged: (days) => `7日中${days}日記録`,
-    energy: '1日の平均エネルギー',
-    salt: '1日の平均食塩相当量',
     atLeast: (value) => `少なくとも${value}`,
     atLeastNote: '記録した分だけを集計し、食塩のデータがない食品は含めていないため、「少なくとも」と表示しています。',
     weightChange: '体重の変化',
@@ -84,7 +83,9 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     recentWeights: '最近の体重 (kg)',
     edit: '記録を編集',
     loadMore: 'もっと見る',
-    retry: 'もう一度試す',
+    kcalPerDay: 'kcal/日（少なくとも）',
+    perDay: '1日あたり（少なくとも）',
+    energyLimit: (kcal) => `目標 ${kcal} kcal`,
   },
   en: {
     locale: 'en-US',
@@ -93,9 +94,7 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     thisWeek: 'Last 7 days',
     period: 'The 7 days before today.',
     logged: (days) => `${days} of 7 days logged`,
-    energy: 'Average energy per day',
-    salt: 'Average salt per day',
-    atLeast: (value) => `At least ${value}`,
+    atLeast: (value) => `at least ${value}`,
     atLeastNote: '“At least” because only what you logged counts, and foods without salt data are not added.',
     weightChange: 'Weight change',
     emptyWeek: 'No food logged in the last 7 days.',
@@ -112,6 +111,8 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     recentWeights: 'Recent weights (kg)',
     edit: 'Edit entry',
     loadMore: 'Load more',
-    retry: 'Try again',
+    kcalPerDay: 'kcal a day, at least',
+    perDay: 'a day, at least',
+    energyLimit: (kcal) => `your goal ${kcal} kcal`,
   },
 };

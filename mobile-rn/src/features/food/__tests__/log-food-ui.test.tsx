@@ -23,7 +23,8 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('../../../lib/features', () => ({ features: { cooking: false, exercise: false, nutrientFilters: true } }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
+  Stack: { Screen: ({ options }: { options: { headerLeft?: () => unknown } }) => options.headerLeft?.() ?? null },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => ({ date: '2026-11-21', meal: 'breakfast' }),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: {} }) }));
@@ -34,6 +35,7 @@ jest.mock('../../diary/api', () => ({
     searchFoods: (...args: Parameters<typeof mockSearchFoods>) => mockSearchFoods(...args),
     recentEntries: async () => [],
     getDiary: async () => ({ totalCalories: 0 }),
+    getDashboard: async () => ({}),
     logFood: (...args: unknown[]) => mockLogFood(...args),
   }),
 }));
@@ -48,24 +50,23 @@ test('can switch the meal and log one portion with the row plus, then browse sav
     </QueryClientProvider>,
   );
 
-  fireEvent.press(screen.getByRole('button', { name: /select meal/i }));
-  fireEvent.press(screen.getByRole('button', { name: 'Lunch' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Lunch' }));
   fireEvent.press(await screen.findByRole('button', { name: 'Add Banana' }));
   await waitFor(() => expect(mockLogFood).toHaveBeenCalledWith(
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
   expect(await screen.findByText('Added Banana to lunch (Sat, Nov 21).')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
   expect(await screen.findByText('Breakfast plate')).toBeOnTheScreen();
   expect(router.push).not.toHaveBeenCalled();
 
-  fireEvent.press(screen.getByRole('tab', { name: 'All' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Go back' }));
   fireEvent.press(screen.getByRole('button', { name: 'Banana' }));
   fireEvent.changeText(screen.getByLabelText('Servings'), '2');
   expect(screen.getByLabelText('200 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
   await waitFor(() => expect(mockLogFood).toHaveBeenLastCalledWith(
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 2, servingSize: 120.34567 })));
-  await waitFor(() => expect(screen.queryByRole('header', { name: 'Add Food' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Close food details' })).toBeNull());
 });
 
 test('rounds serving sizes and saved meal calories in list rows', async () => {
@@ -76,8 +77,8 @@ test('rounds serving sizes and saved meal calories in list rows', async () => {
   );
 
   expect(await screen.findByText(/120\.35 g/)).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
-  expect(await screen.findByText('0.7 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
+  expect(await screen.findByText(/ 0\.7 kcal /)).toBeOnTheScreen();
 });
 
 test('combines nutrient filters with search and clears them', async () => {
