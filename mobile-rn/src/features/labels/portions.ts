@@ -37,11 +37,14 @@ export function servingsFor(info: PortionInfo, { kind, value }: Portion): number
     amount: info.amountPerServing ? typed / info.amountPerServing : 0,
   }[kind];
   const { quantity, servingSize } = loggedAmount(info, servings);
-  return quantity > 0 && servingSize > 0 ? servings : null;
+  return hundredths(quantity) > 0 && hundredths(servingSize) > 0 ? servings : null;
 }
 
-/** For the diary, which keeps two decimals: grams stay grams, so that 5 g of a food given for 100 g are not rounded away. */
+/**
+ * For the diary. The server works out the numbers from what it is sent and then keeps two decimals of the amount, so grams stay
+ * grams where that is possible.
+ */
 export function loggedAmount(info: PortionInfo, servings: number) {
-  return per100(info) ? { quantity: 1, servingSize: hundredths(servings * info.servingSize) }
-    : { quantity: hundredths(servings), servingSize: info.servingSize };
+  return per100(info) ? { quantity: 1, servingSize: servings * info.servingSize }
+    : { quantity: servings, servingSize: info.servingSize };
 }

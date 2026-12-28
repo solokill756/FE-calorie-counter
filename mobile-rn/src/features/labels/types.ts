@@ -24,6 +24,9 @@ export type LabelBasis = {
   amountUnit: 'g' | 'ml' | null;
 };
 
+/** A shop prints these itself, so another shop may use the same one for another product. */
+export const isStoreCode = (barcode: string | null) => barcode?.length === 13 && barcode.startsWith('2');
+
 export type LabelNutrients = Record<
   'calories' | 'proteinG' | 'fatG' | 'carbsG' | 'saltG' | 'sugarsG' | 'fiberG' | 'saturatedFatG', number | null>;
 

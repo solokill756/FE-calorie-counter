@@ -1,5 +1,5 @@
-import { Image, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
-import { Action, Body, Field, Message, SectionTitle } from '../../components/ui';
+import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { Action, Body, Field, Message, SectionTitle, Text } from '../../components/ui';
 import { todayCopy } from '../diary/today-copy';
 import { foodCopy, withUnit } from '../food/food-copy';
 import { Columns, FormPage } from '../food/log-food-controls';
@@ -10,6 +10,7 @@ import {
   amountFields, draftInput, energyMismatch, hasIngredients, invalidFields, mainFields, nutrientFieldsOf, unitOf,
   type LabelDraft, type NumberField,
 } from './draft';
+import { LabelPhotoView } from './label-photo';
 import { useLabelLanguage } from './language';
 import type { AllergenHit, SaveLabelInput } from './types';
 
@@ -36,19 +37,23 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
     ...(mainFields.every((key) => reading.nutrients[key] === null) ? [t.check.nutritionTable] : []),
     ...(ingredients ? [] : [t.check.ingredientBox]),
   ] : [];
+  const question = draft.storedIngredients ? t.confirmStored : t.confirmIngredients;
   const invalid = invalidFields(draft);
   const input = draftInput(draft, language);
   const unanswered = ingredients && draft.ingredientsConfirmed === null;
   const type = (key: NumberField) => (text: string) => change({ ...draft, fields: { ...draft.fields, [key]: text } });
-  const images = photos.map((photo, index) => <Image key={photo.uri} accessible accessibilityRole="image"
-    accessibilityLabel={t.photos.photo(index + 1)} source={{ uri: photo.uri }} resizeMode="contain"
+  const images = photos.map((photo, index) => <LabelPhotoView key={photo.uri} uri={photo.uri} number={index + 1}
     // Narrower than the screen, so that the next one can be seen.
-    style={[styles.photo, { width: photos.length > 1 ? width * 0.8 : '100%' }]} />);
+    width={photos.length > 1 ? width * 0.8 : '100%'} />);
+  const needed = [
+    !draft.name.trim() && t.needed.name, !draft.fields.calories.trim() && t.needed.energy, unanswered && t.needed.answer,
+  ].find(Boolean);
 
   return <FormPage footer={<>
     <Message error={invalid.length > 0
       && foodCopy[language].food.notNumbers(listed(language, invalid.map((key) => fieldName(language, key))))} />
     <Message error={error} />
+    {!invalid.length && needed && <Hint>{needed}</Hint>}
     <Action title={saving ? todayCopy[language].saving : t.matchesLabel} disabled={saving || !input || unanswered}
       onPress={() => { if (input) onSave(input); }} />
   </>}>
@@ -79,17 +84,20 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
         onChangeText={type(key)} label={withUnit(language, fieldName(language, key), nutrientUnitOf(key))}
         // How to find it on the label, for those who cannot read it.
         hint={language === 'ja' ? undefined : printedNames[key]}
+        accessibilityHint={listed(language, [
+          ...(language === 'ja' ? [] : [printedNames[key]]), ...(draft.fields[key].trim() ? [] : [todayCopy[language].unknown]),
+        ])}
         placeholder={source === 'ai' && reading.nutrients[key] === null ? '—' : undefined} />)}
     </Columns>
     {energyMismatch(draft) && <Note>{t.check.mismatch}</Note>}
     {ingredients && <>
       <SectionTitle>{t.ingredients}</SectionTitle>
-      <Body>{reading.ingredientsJa}</Body>
+      <Text accessibilityLanguage="ja" style={styles.text}>{reading.ingredientsJa}</Text>
       {Boolean(translation) && <Body>{translation}</Body>}
       <SectionTitle>{t.allergens}</SectionTitle>
       <Body>{allergenText(reading.allergens) || t.noneFound}</Body>
-      <Body>{t.confirmIngredients}</Body>
-      <Choices label={t.confirmIngredients}>
+      <Text style={styles.question}>{question}</Text>
+      <Choices label={question}>
         {[true, false].map((answer) => <Choice key={String(answer)} label={answer ? t.yes : t.no}
           selected={draft.ingredientsConfirmed === answer}
           onPress={() => change({ ...draft, ingredientsConfirmed: answer })} />)}
@@ -106,7 +114,8 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
 }
 
 const styles = StyleSheet.create({
-  photo: { height: 260 },
+  text: { fontSize: 16, lineHeight: 23 },
+  question: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   // A scroll view inside another would else take what room is left.
   photos: { flexGrow: 0 },
   row: { gap: 8 },

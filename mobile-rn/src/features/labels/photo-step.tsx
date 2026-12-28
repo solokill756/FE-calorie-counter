@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
 import { Action, Body, Card, colors, IconAction, Loading, Message, Text } from '../../components/ui';
 import { Columns, FormPage } from '../food/log-food-controls';
 import type { LabelPhoto } from './api';
@@ -26,6 +26,13 @@ export function PhotoStep({ photos, change, newCode, reading, error, alreadyRead
   // Picking takes a while, in which a photo can be removed.
   const current = useRef(photos);
   useLayoutEffect(() => { current.current = photos; }, [photos]);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
+
+  useEffect(() => { if (reading) AccessibilityInfo.announceForAccessibility(t.reading); }, [reading, t]);
 
   async function pick(source: 'camera' | 'library') {
     if (busy.current) return;
@@ -34,7 +41,10 @@ export function PhotoStep({ photos, change, newCode, reading, error, alreadyRead
     setPickError(null);
     try {
       const photo = await pickLabelPhoto(source);
-      if (photo) change([...current.current, photo]);
+      if (!photo) return;
+      // By now the photos may be of another product.
+      if (gone.current) forgetPhoto(photo.uri);
+      else change([...current.current, photo]);
     } catch (failure) {
       setPickError(failure);
     } finally {
@@ -49,11 +59,7 @@ export function PhotoStep({ photos, change, newCode, reading, error, alreadyRead
   }
 
   const full = photos.length >= MAX_PHOTOS;
-  const footer = reading ? <>
-    <Loading label={t.reading} />
-    <Text accessibilityLiveRegion="polite" style={styles.reading}>{t.reading}</Text>
-    <Action title={t.stop} variant="text" onPress={onStop} />
-  </> : <>
+  const footer = reading ? <Action title={t.stop} variant="text" onPress={onStop} /> : <>
     <Message error={error} />
     {/* Not while a photo is on its way: it would be left out. */}
     <Action title={alreadyRead ? t.again : t.read} disabled={!photos.length || picking} onPress={onRead} />
@@ -78,6 +84,10 @@ export function PhotoStep({ photos, change, newCode, reading, error, alreadyRead
       <Action title={t.choose} icon="photo-library" variant="soft" disabled={full || reading || picking}
         onPress={() => void pick('library')} />
     </Columns>
+    {reading && <>
+      <Loading label={t.reading} />
+      <Text accessible={false} style={styles.reading}>{t.reading}</Text>
+    </>}
     <Message error={pickError} text={pickError ? labelErrorText(language, pickError, 'read') : undefined} />
   </FormPage>;
 }

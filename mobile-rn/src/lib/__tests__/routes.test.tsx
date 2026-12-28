@@ -63,7 +63,7 @@ function open(url: string, standIns: Record<string, () => ReactElement | null> =
     '(auth)/welcome', '(auth)/sign-in', '(auth)/register', '(auth)/recover', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
     'profile/index', 'exercise/index', 'exercise/history', 'weight/form',
     'recipes/index', 'recipes/[id]', 'recipes/photo', 'pantry', 'nutrition', 'water', 'food/quick', 'food/my',
-    'meals/index', 'food/search', 'advice', 'sources',
+    'meals/index', 'food/search', 'advice', 'sources', 'labels/index',
   ];
   const app = renderRouter({
     _layout: RootLayout,

@@ -6,21 +6,20 @@ import { FormPage } from '../food/log-food-controls';
 import { labelCopy } from './copy';
 import { useLabelLanguage } from './language';
 
-export function BarcodeStep({ busy, error, onCode, onRetry, onSkip }: {
+export function BarcodeStep({ busy, error, onCode, onRetry, onSkip, onDismiss }: {
   /** The lookup is running. */ busy: boolean;
   /** Already in the chosen language. */ error?: string;
   onCode(code: string): void; onRetry(): void; onSkip(): void;
+  /** The code of the error is not wanted any more. */ onDismiss(): void;
 }) {
   const { language } = useLabelLanguage();
   const t = labelCopy[language].code;
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [failed, setFailed] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
   const [value, setValue] = useState('');
   // A ref, because the camera reports a code again before anything is drawn anew.
   const last = useRef<string>(undefined);
   const asked = useRef(false);
-  const shownError = dismissed ? undefined : error;
   const typed = value.normalize('NFKC').trim();
   const showsCamera = Boolean(permission?.granted) && !failed;
 
@@ -47,20 +46,19 @@ export function BarcodeStep({ busy, error, onCode, onRetry, onSkip }: {
 
   function send(code: string) {
     last.current = code;
-    setDismissed(false);
     onCode(code);
   }
 
   function scanAgain() {
     last.current = undefined;
-    setDismissed(true);
+    onDismiss();
   }
 
   return <FormPage footer={<Action variant="soft" title={t.without} onPress={onSkip} />}>
     {showsCamera && <>
       <View accessible accessibilityLabel={t.camera} style={styles.camera}>
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8'] }}
-          onBarcodeScanned={busy || shownError ? undefined : ({ data }) => { if (data !== last.current) send(data); }}
+          onBarcodeScanned={busy || error ? undefined : ({ data }) => { if (data !== last.current) send(data); }}
           onMountError={() => setFailed(true)} />
       </View>
       <Body>{t.hint}</Body>
@@ -72,8 +70,8 @@ export function BarcodeStep({ busy, error, onCode, onRetry, onSkip }: {
         : <Action title={t.openSettings} onPress={() => { Linking.openSettings().catch(() => undefined); }} />)}
     </>}
     {busy && <Loading label={t.finding} />}
-    <Message error={shownError} retry={onRetry} />
-    {shownError && <Action variant="soft" title={t.another} onPress={scanAgain} />}
+    <Message error={error} retry={onRetry} />
+    {error && <Action variant="soft" title={t.another} onPress={scanAgain} />}
     <Field label={t.type} hint={t.typeHint} keyboardType="number-pad" value={value} onChangeText={setValue} />
     <Action variant="soft" title={t.find} disabled={busy || !/^(\d{8}|\d{13})$/.test(typed)} onPress={() => send(typed)} />
   </FormPage>;

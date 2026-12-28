@@ -43,3 +43,11 @@ test('works out the part of a package from its weight', () => {
   const info: PortionInfo = { ...whole, amountPerServing: 110, amountUnit: 'g' };
   expect(servingsFor(info, { kind: 'amount', value: '55' })).toBe(0.5);
 });
+
+test('a little of a large package is not rounded to a quarter more', () => {
+  const large = { servingSize: 1, servingUnit: 'package', servingsPerPackage: 1, amountPerServing: 500, amountUnit: 'g' } as const;
+  const servings = servingsFor(large, { kind: 'amount', value: '8' })!;
+  expect(loggedAmount(large, servings)).toEqual({ quantity: 0.016, servingSize: 1 });
+  // The diary would keep it as 0.
+  expect(servingsFor(large, { kind: 'amount', value: '2' })).toBeNull();
+});

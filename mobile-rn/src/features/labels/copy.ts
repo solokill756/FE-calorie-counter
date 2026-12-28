@@ -23,24 +23,32 @@ type LabelCopy = {
     title: string; compare: string; name: string; basis: string; basisKinds: Record<LabelBasis['kind'], string>;
     amounts: Record<AmountField, string>; unit: string; empty: string; mismatch: string;
     missing: (parts: string) => string; nutritionTable: string; ingredientBox: string; morePhotos: string;
+    /** What a tap on the photo does. */
+    enlarge: string;
   };
   ingredients: string;
   allergens: string;
   confirmIngredients: string;
+  /** The same for a stored label, whose photos are gone. */
+  confirmStored: string;
+  /** Why the main button does not work yet. */
+  needed: { name: string; energy: string; answer: string; amount: string };
   yes: string;
   no: string;
   matchesLabel: string;
   result: {
-    title: string; scanned: (day: string) => string; edit: string; retake: string; portion: string;
+    title: string; perLabel: (basis: string) => string; scanned: (day: string) => string; edit: string; retake: string; portion: string;
     kinds: Record<PortionKind, string>; packages: string; amount: (unit: string) => string; log: string;
   };
   estimated: string;
   missingNumbers: string;
   sharedScan: (day: string) => string;
+  storeCode: string;
   status: Record<AllergyStatus, string>;
   declared: string;
   alsoOnLabel: string;
   noneFound: string;
+  notChecked: string;
   optionalOnLabels: string;
   cashewNote: string;
   checkOriginal: string;
@@ -96,16 +104,23 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       nutritionTable: 'bảng dinh dưỡng',
       ingredientBox: 'khung thành phần',
       morePhotos: 'Chụp thêm ảnh',
+      enlarge: 'Mở ảnh lớn',
     },
     ingredients: 'Thành phần',
     allergens: 'Chất gây dị ứng tìm thấy',
     confirmIngredients: 'Ảnh có thấy trọn khung thành phần, từ chữ 原材料名 tới hết không?',
+    confirmStored: 'Phần thành phần ở trên có đủ như trên nhãn, từ chữ 原材料名 tới hết không?',
+    needed: {
+      name: 'Hãy nhập tên món.', energy: 'Hãy nhập năng lượng.', answer: 'Hãy trả lời Có hoặc Không về thành phần.',
+      amount: 'Hãy nhập lượng ăn lớn hơn.',
+    },
     yes: 'Có',
     no: 'Không',
     matchesLabel: 'Đúng với nhãn',
     result: {
       title: 'Kết quả',
-      scanned: (day) => `quét ngày ${day}`,
+      perLabel: (basis) => `Theo nhãn, cho ${basis}`,
+      scanned: (day) => `Quét ngày ${day}`,
       edit: 'Sửa số',
       retake: 'Chụp lại nhãn',
       portion: 'Lượng ăn',
@@ -117,13 +132,15 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
     estimated: 'Số ước tính theo nhãn',
     missingNumbers: 'Món này thiếu số, nên tổng trong ngày có thể thấp hơn thực tế.',
     sharedScan: (day) => `Người khác đã quét ngày ${day}, hãy so với nhãn.`,
+    storeCode: 'Mã này do cửa hàng tự in, cửa hàng khác có thể dùng cho món khác. Hãy so với nhãn.',
     status: {
       contains: 'Có trên nhãn', may_contain: 'Có thể lẫn', not_seen: 'Không thấy trên nhãn', unchecked: 'Chưa kiểm tra được',
     },
     declared: 'Dị ứng bạn đã khai',
     alsoOnLabel: 'Trên nhãn còn có',
     noneFound: 'App chưa tìm thấy chất gây dị ứng nào trong phần đã đọc.',
-    optionalOnLabels: 'Nhật không bắt buộc ghi chất này trên dòng dị ứng.',
+    notChecked: 'Chưa có thành phần nên app chưa kiểm tra dị ứng.',
+    optionalOnLabels: 'Nhóm này có chất Nhật không bắt buộc ghi trên nhãn.',
     cashewNote: 'Nhãn sản xuất đến hết tháng 3/2028 có thể chưa ghi hạt điều.',
     checkOriginal: 'Hãy xem lại nhãn gốc nếu bạn bị dị ứng.',
     allergenNames: {
@@ -177,9 +194,9 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       title: '表示と見比べる',
       compare: 'AIは読み間違えることがあります。数字を表示と見比べて、違うところを直してください。',
       name: '商品名',
-      basis: '栄養成分の単位',
+      basis: '栄養成分表示は何あたりですか',
       basisKinds: { package: '1袋（1個）', serving: '1食分', '100g': '100 g', '100ml': '100 ml' },
-      amounts: { servingAmount: '1食分の量', servingsPerPackage: '1袋の食数', packageAmount: '内容量' },
+      amounts: { servingAmount: '1食分の量', servingsPerPackage: '1袋の食分数', packageAmount: '内容量' },
       unit: '単位',
       empty: '空欄は「不明」という意味で、0ではありません。',
       mismatch: 'たんぱく質・脂質・炭水化物から計算した値と、エネルギーが大きく異なります。数字をご確認ください。',
@@ -187,20 +204,27 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       nutritionTable: '栄養成分表示',
       ingredientBox: '原材料名',
       morePhotos: '写真を追加',
+      enlarge: '写真を拡大する',
     },
     ingredients: '原材料名',
     allergens: '見つかったアレルゲン',
     confirmIngredients: '写真に原材料名の欄が最後まで写っていますか？',
+    confirmStored: '上の原材料名は、表示の最後まで入っていますか？',
+    needed: {
+      name: '商品名を入力してください。', energy: 'エネルギーを入力してください。',
+      answer: '原材料名の質問に「はい」か「いいえ」で答えてください。', amount: 'もう少し大きい量を入力してください。',
+    },
     yes: 'はい',
     no: 'いいえ',
     matchesLabel: '表示と一致',
     result: {
       title: '読み取り結果',
+      perLabel: (basis) => `表示の値（${basis}あたり）`,
       scanned: (day) => `${day}に読み取り`,
       edit: '数字を直す',
       retake: 'ラベルを撮り直す',
       portion: '食べた量',
-      kinds: { package: '全部', half: '半分', servings: '食数', amount: '量で入力' },
+      kinds: { package: '全部', half: '半分', servings: '食分', amount: '量で入力' },
       packages: '袋（個）の数',
       amount: (unit) => `食べた量（${unit}）`,
       log: '記録に追加',
@@ -208,10 +232,12 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
     estimated: '表示の推定値',
     missingNumbers: '未入力の値があるため、1日の合計が実際より少なくなる場合があります。',
     sharedScan: (day) => `${day}に他の人が読み取った内容です。表示と見比べてください。`,
+    storeCode: 'お店が付けたバーコードのため、別の店では違う商品の場合があります。表示と見比べてください。',
     status: { contains: '表示あり', may_contain: '混入の可能性あり', not_seen: '表示は見つかりません', unchecked: '確認できません' },
     declared: '登録したアレルギー',
     alsoOnLabel: 'その他に表示があるもの',
     noneFound: '読み取った部分からアレルゲンは見つかりませんでした。',
+    notChecked: '原材料名がないため、アレルゲンは確認していません。',
     optionalOnLabels: '日本では表示が義務づけられていない品目を含みます。',
     cashewNote: '2028年3月までに製造された商品は、カシューナッツが表示されていない場合があります。',
     checkOriginal: 'アレルギーのある方は必ず元の表示をご確認ください。',
@@ -276,16 +302,23 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       nutritionTable: 'nutrition table',
       ingredientBox: 'ingredients box',
       morePhotos: 'Add photos',
+      enlarge: 'Opens the photo larger',
     },
     ingredients: 'Ingredients',
     allergens: 'Allergens found',
     confirmIngredients: 'Does the photo show the whole ingredients box, from 原材料名 to the end?',
+    confirmStored: 'Is the ingredient list above complete, from 原材料名 to the end of the label?',
+    needed: {
+      name: 'Enter the product name.', energy: 'Enter the energy.', answer: 'Answer Yes or No about the ingredients.',
+      amount: 'Enter a larger amount.',
+    },
     yes: 'Yes',
     no: 'No',
     matchesLabel: 'Matches the label',
     result: {
       title: 'Result',
-      scanned: (day) => `scanned on ${day}`,
+      perLabel: (basis) => `Per the label, for ${basis}`,
+      scanned: (day) => `Scanned on ${day}`,
       edit: 'Correct numbers',
       retake: 'Retake photos',
       portion: 'How much you eat',
@@ -297,13 +330,15 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
     estimated: 'Estimated values, per the label',
     missingNumbers: 'Some numbers are missing, so your daily total may be lower than it really is.',
     sharedScan: (day) => `Someone else scanned this on ${day}. Compare it with the label.`,
+    storeCode: 'The shop printed this barcode itself, so another shop may use it for something else. Compare it with the label.',
     status: {
       contains: 'On the label', may_contain: 'May be present', not_seen: 'Not seen on the label', unchecked: 'Could not check',
     },
     declared: 'Allergies you declared',
     alsoOnLabel: 'Also on the label',
     noneFound: 'The app found no allergens in the part it could read.',
-    optionalOnLabels: 'Japan does not require this to be declared.',
+    notChecked: 'There are no ingredients, so allergens were not checked.',
+    optionalOnLabels: 'This group includes items Japan does not require to be declared.',
     cashewNote: 'Labels made through March 2028 may not list cashew.',
     checkOriginal: 'Check the original label if you have an allergy.',
     allergenNames: {

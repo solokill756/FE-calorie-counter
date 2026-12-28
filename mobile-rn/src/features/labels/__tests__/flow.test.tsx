@@ -9,7 +9,7 @@ import { ApiError } from '../../../lib/api-client';
 import { todayCopy } from '../../diary/today-copy';
 import { labelCopy } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
-import { pickLabelPhoto } from '../photos';
+import { forgetPhoto, pickLabelPhoto } from '../photos';
 import type { LabelReading, LabelView, SaveLabelInput } from '../types';
 
 type Options = { method?: string; body?: Record<string, unknown> & { requestId?: string }; signal?: AbortSignal };
@@ -24,12 +24,14 @@ jest.mock('expo-camera', () => ({
   useCameraPermissions: () => [{ granted: true, canAskAgain: true, status: 'granted' }, jest.fn(), jest.fn()],
 }));
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), canGoBack: () => true },
   Stack: { Screen: ({ options }: { options: { headerLeft?: () => ReactNode } }) => <>{options.headerLeft?.()}</> },
   useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: null }) }));
+let mockIds = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `id-${++mockIds}` }));
 jest.mock('../photos', () => ({ pickLabelPhoto: jest.fn(), forgetPhoto: jest.fn() }));
 
 const reading: LabelReading = {
@@ -142,6 +144,7 @@ test('a code whose lookup failed is kept when the person goes on to the photos',
   answers.find = () => { throw new TypeError('Network request failed'); };
   await open('vi');
   await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+  await screen.findByRole('button', { name: labelCopy.vi.code.another });
   await readLabel('vi');
   await confirm('vi');
   await waitFor(() => expect(creates()).toHaveLength(1));
@@ -199,6 +202,7 @@ test('a failed save keeps the corrected number and sends the same id again', asy
   await press(labelCopy.vi.matchesLabel);
   await waitFor(() => expect(creates()).toHaveLength(2));
   expect(creates()[1].body).toMatchObject({ nutrients: { saltG: 1.3 }, requestId: creates()[0].body!.requestId });
+  expect(creates()[0].body!.requestId).toMatch(/^id-/);
 });
 
 test('one more photo is read with the first one and keeps what was corrected', async () => {
@@ -255,4 +259,142 @@ test('typing everything works without the AI', async () => {
   expect(creates()[0].body).toMatchObject({ source: 'manual', nameVi: 'Mì ly', nutrients: { calories: 350, saltG: null } });
   expect(reads()).toHaveLength(0);
   expect(screen.queryByText(todayCopy.vi.saving)).toBeNull();
+});
+
+describe('one product never gets what belongs to another', () => {
+  const scan = (data: string) => act(async () => { mockScan?.({ data, type: 'ean13' }); });
+  const changes = () => sent('api/food-labels/41', 'PUT');
+  const back = 'Quay lại';
+
+  test('a stored label opens without the photo taken before', async () => {
+    await open('vi');
+    await press(labelCopy.vi.code.without);
+    await press(labelCopy.vi.photos.take);
+    await press(back);
+    answers.find = () => stored({ barcode: code });
+    await scan(code);
+    await press(labelCopy.vi.result.edit);
+    expect(screen.queryByLabelText(labelCopy.vi.photos.photo(1))).toBeNull();
+    await press(labelCopy.vi.matchesLabel);
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0].body).toMatchObject({ barcode: code });
+  });
+
+  test('new photos for a barcode of a shop make a new food', async () => {
+    const shop = '2006282196057';
+    answers.find = () => stored({ barcode: shop });
+    await open('vi');
+    await scan(shop);
+    expect(screen.getByText(labelCopy.vi.storeCode)).toBeOnTheScreen();
+    await press(labelCopy.vi.result.retake);
+    await press(labelCopy.vi.photos.take);
+    await press(labelCopy.vi.photos.read);
+    await screen.findByRole('button', { name: labelCopy.vi.matchesLabel });
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ barcode: shop });
+    expect(changes()).toHaveLength(0);
+  });
+
+  test('a photo that is ready after the person went back is thrown away', async () => {
+    let ready: (photo: { uri: string; name: string; type: string }) => void = () => undefined;
+    jest.mocked(pickLabelPhoto).mockImplementationOnce(() => new Promise((resolve) => { ready = resolve; }));
+    await open('vi');
+    await press(labelCopy.vi.code.without);
+    await press(labelCopy.vi.photos.take);
+    await press(back);
+    await scan(code);
+    await act(async () => { ready({ uri: 'file:///cache/late.jpg', name: 'label.jpg', type: 'image/jpeg' }); });
+    expect(screen.queryByLabelText(labelCopy.vi.photos.photo(1))).toBeNull();
+    expect(forgetPhoto).toHaveBeenCalledWith('file:///cache/late.jpg');
+  });
+
+  test('a code the person gave up is not saved with the next product', async () => {
+    answers.find = () => { throw new TypeError('Network request failed'); };
+    await open('vi');
+    await scan(code);
+    await screen.findByRole('button', { name: labelCopy.vi.code.another });
+    await press(labelCopy.vi.code.another);
+    await waitFor(() => expect(screen.queryByRole('button', { name: labelCopy.vi.code.another })).toBeNull());
+    await readLabel('vi');
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ barcode: null });
+  });
+
+  test('going back to the barcode and on again keeps the photo and the code', async () => {
+    answers.find = () => { throw new TypeError('Network request failed'); };
+    await open('vi');
+    await scan(code);
+    await screen.findByRole('button', { name: labelCopy.vi.code.another });
+    await press(labelCopy.vi.code.without);
+    await press(labelCopy.vi.photos.take);
+    await press(back);
+    await press(labelCopy.vi.code.without);
+    expect(screen.getByLabelText(labelCopy.vi.photos.photo(1))).toBeOnTheScreen();
+    await press(labelCopy.vi.photos.read);
+    await screen.findByRole('button', { name: labelCopy.vi.matchesLabel });
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ barcode: code });
+  });
+});
+
+describe('new photos of a stored label', () => {
+  beforeEach(async () => {
+    answers.find = () => stored({ barcode: code });
+    await open('vi');
+    await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    await press(labelCopy.vi.result.retake);
+  });
+  const kept = { ingredientsJa: reading.ingredientsJa, allergens: reading.allergens };
+
+  test('typing instead starts from what is stored', async () => {
+    await press(labelCopy.vi.photos.typeIn);
+    await press(labelCopy.vi.matchesLabel);
+    await waitFor(() => expect(sent('api/food-labels/41', 'PUT')).toHaveLength(1));
+    expect(sent('api/food-labels/41', 'PUT')[0].body).toMatchObject({ ...kept, source: 'ai' });
+  });
+
+  test('without the ingredients in them, the stored ones stay and are asked about', async () => {
+    answers.read = () => ({ ...reading, ingredientsJa: '', ingredientsVi: '', allergens: [], ingredientsComplete: false });
+    await press(labelCopy.vi.photos.take);
+    await press(labelCopy.vi.photos.read);
+    expect(await screen.findByText(labelCopy.vi.confirmStored)).toBeOnTheScreen();
+    await confirm('vi');
+    await waitFor(() => expect(sent('api/food-labels/41', 'PUT')).toHaveLength(1));
+    expect(sent('api/food-labels/41', 'PUT')[0].body).toMatchObject(kept);
+  });
+});
+
+test('the meal and the amount stay while the numbers are corrected', async () => {
+  answers.find = () => stored({ barcode: code });
+  await open('vi');
+  await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+  fireEvent.press(screen.getByRole('radio', { name: labelCopy.vi.result.kinds.half }));
+  await press(labelCopy.vi.result.edit);
+  await press(labelCopy.vi.matchesLabel);
+  await screen.findByRole('button', { name: labelCopy.vi.result.log });
+  expect(screen.getByRole('radio', { name: labelCopy.vi.result.kinds.half })).toBeChecked();
+});
+
+test('leaving while the entry is saved closes no other screen, and a tap after it is saved adds no second one', async () => {
+  let answer: () => void = () => undefined;
+  const logs = () => mockRequest.mock.calls.filter(([path, options]) => options?.method === 'POST' && !path.startsWith('api/food-labels'));
+  answers.find = () => stored({ barcode: code });
+  const { unmount } = await open('vi');
+  await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+  await press(labelCopy.vi.result.log);
+  await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+  await press(labelCopy.vi.result.log);
+  expect(logs()).toHaveLength(1);
+  unmount();
+  answers.log = () => new Promise<void>((resolve) => { answer = resolve; });
+  await open('vi');
+  await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+  await press(labelCopy.vi.result.log);
+  await waitFor(() => expect(logs()).toHaveLength(2));
+  screen.unmount();
+  await act(async () => { answer(); });
+  expect(router.back).toHaveBeenCalledTimes(1);
 });

@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import type { Meal } from '../../diary/api';
 import { forgetRequests } from '../../diary/request-ids';
 import { todayCopy } from '../../diary/today-copy';
 import { AllergyList } from '../allergy-list';
 import { labelCopy } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
+import type { Portion } from '../portions';
 import { ResultStep } from '../result-step';
 import type { AllergyCheck, LabelView } from '../types';
 
@@ -52,12 +55,18 @@ const handlers = { onEdit: jest.fn(), onRetake: jest.fn(), onLogged: jest.fn() }
 const posts = () => mockRequest.mock.calls.filter(([, options]) => options?.method === 'POST');
 const logButton = () => screen.getByRole('button', { name: 'Add to diary' });
 
+function Result({ view: shown }: { view: LabelView }) {
+  const [meal, changeMeal] = useState<Meal>('lunch');
+  const [portion, changePortion] = useState<Portion>();
+  return <ResultStep view={shown} date="2026-12-28" {...{ meal, changeMeal, portion, changePortion }} {...handlers} />;
+}
+
 async function show(props: Partial<LabelView> = {}, language: LabelLanguage = 'en') {
   await AsyncStorage.setItem('label-language', language);
   resetLanguageForTests();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } })}>
-      <ResultStep view={{ ...view, ...props }} date="2026-12-28" initialMeal="lunch" {...handlers} />
+      <Result view={{ ...view, ...props }} />
     </QueryClientProvider>,
   );
   await act(async () => undefined);
@@ -87,14 +96,15 @@ test('says the status of every declared allergy, and never ticks one as fine', a
   await act(async () => undefined);
   for (const status of Object.values(labelCopy.en.status)) expect(screen.getAllByText(new RegExp(status)).length).toBeGreaterThan(0);
   expect(screen.getByText('soy 「大豆」')).toBeOnTheScreen();
-  expect(screen.queryByTestId('icon-check')).toBeNull();
-  expect(screen.getAllByTestId('icon-warning')).toHaveLength(2);
+  expect(screen.queryByTestId('icon-check', { includeHiddenElements: true })).toBeNull();
+  // Kept from screen readers, which hear the words.
+  expect(screen.getAllByTestId('icon-warning', { includeHiddenElements: true })).toHaveLength(2);
 });
 
 test('lists an allergen nobody declared apart, and always asks to check the label', async () => {
   await show();
   expect(screen.getByRole('header', { name: labelCopy.en.alsoOnLabel })).toBeOnTheScreen();
-  expect(screen.getByText(`wheat · ${labelCopy.en.status.may_contain}`)).toBeOnTheScreen();
+  expect(screen.getByText(`wheat (${labelCopy.en.status.may_contain})`)).toBeOnTheScreen();
   expect(screen.getByText(labelCopy.en.checkOriginal)).toBeOnTheScreen();
   expect(screen.queryByText(labelCopy.en.noneFound)).toBeNull();
 });
@@ -103,6 +113,12 @@ test('says when it found no allergen', async () => {
   await show({ allergens: [], allergyChecks: [] });
   expect(screen.getByText(labelCopy.en.noneFound)).toBeOnTheScreen();
   expect(screen.getByText(labelCopy.en.checkOriginal)).toBeOnTheScreen();
+});
+
+test('says that nothing was checked when there are no ingredients', async () => {
+  await show({ allergens: [], allergyChecks: [], ingredientsJa: '' });
+  expect(screen.getByText(labelCopy.en.notChecked)).toBeOnTheScreen();
+  expect(screen.queryByText(labelCopy.en.noneFound)).toBeNull();
 });
 
 test('warns about a scan of somebody else only', async () => {

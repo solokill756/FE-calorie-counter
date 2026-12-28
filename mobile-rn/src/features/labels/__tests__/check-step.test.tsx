@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { CheckStep } from '../check-step';
+import { labelCopy } from '../copy';
 import { draftFrom } from '../draft';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
 import type { LabelReading } from '../types';
@@ -60,6 +61,28 @@ test('shows the photo, what was read and where to find it on the label', async (
   expect(screen.getByText('cơm, cá hồi')).toBeOnTheScreen();
   expect(screen.getByText('cá, sữa (Có thể lẫn)')).toBeOnTheScreen();
   expect(screen.queryByText(/Chưa đọc được/)).toBeNull();
+});
+
+test('opens the photo large, and closes it', async () => {
+  await show();
+  expect(screen.queryByRole('button', { name: 'Đóng' })).toBeNull();
+  fireEvent.press(screen.getByRole('imagebutton', { name: 'Ảnh nhãn 1' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng' }));
+  expect(screen.queryByRole('button', { name: 'Đóng' })).toBeNull();
+});
+
+test('says what is still needed before it can be saved', async () => {
+  await show();
+  expect(screen.getByText(labelCopy.vi.needed.answer)).toBeOnTheScreen();
+  type('Năng lượng (kcal)', '');
+  expect(screen.getByText(labelCopy.vi.needed.energy)).toBeOnTheScreen();
+  type('Tên món', ' ');
+  expect(screen.getByText(labelCopy.vi.needed.name)).toBeOnTheScreen();
+  type('Tên món', 'Cơm nắm');
+  type('Năng lượng (kcal)', '180');
+  answer('Có');
+  expect(matches()).toBeEnabled();
+  expect(Object.values(labelCopy.vi.needed).some((text) => screen.queryByText(text))).toBe(false);
 });
 
 test('saves a corrected number once the question is answered', async () => {

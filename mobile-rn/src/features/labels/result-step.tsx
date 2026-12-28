@@ -7,31 +7,32 @@ import { useSession } from '../account/session';
 import { createDiaryApi, hundredths, known, refreshDiaryViews, type Meal } from '../diary/api';
 import { logNew } from '../diary/log-new';
 import { OtherDay } from '../diary/other-day';
-import { failureText, figuresText, keyDay, spoken, todayCopy } from '../diary/today-copy';
+import { failureText, figuresText, keyDay, spoken, todayCopy, typedNumber } from '../diary/today-copy';
 import { foodNumber } from '../food/food-copy';
 import { Columns, FormPage, MealPills } from '../food/log-food-controls';
 import { sodiumMgFromSalt } from '../nutrition/salt';
-import { Choice, Choices } from '../profile/parts';
+import { Choice, Choices, Hint } from '../profile/parts';
 import { AllergyList } from './allergy-list';
 import { fieldName, labelCopy, nutrientUnitOf, portionName } from './copy';
 import { displayName, mainFields, type NutrientField } from './draft';
 import { useLabelLanguage } from './language';
-import { defaultPortion, loggedAmount, portionKinds, servingsFor, startValue, type PortionKind } from './portions';
-import type { LabelView } from './types';
+import { defaultPortion, loggedAmount, portionKinds, servingsFor, startValue, type Portion, type PortionKind } from './portions';
+import { isStoreCode, type LabelView } from './types';
 
-export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged }: {
-  view: LabelView; /** The day in the diary, as YYYY-MM-DD. */ date: string; initialMeal: Meal;
+export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, onEdit, onRetake, onLogged }: {
+  view: LabelView; /** The day in the diary, as YYYY-MM-DD. */ date: string; meal: Meal; changeMeal(meal: Meal): void;
+  /** `undefined`: not chosen yet. */ portion?: Portion; changePortion(portion: Portion): void;
   onEdit(): void; onRetake(): void; /** The entry is in the diary. */ onLogged(): void;
 }) {
   const { api, profile } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
   const t = labelCopy[language];
-  const [meal, setMeal] = useState(initialMeal);
-  const [portion, setPortion] = useState(() => defaultPortion(view.portion));
   const [open, setOpen] = useState(false);
 
   const { nutrients, portion: info } = view;
+  // Corrected numbers may be for something else, for which not every kind can be worked out.
+  const portion = chosenPortion && portionKinds(info).includes(chosenPortion.kind) ? chosenPortion : defaultPortion(info);
   const name = displayName(view, language);
   const day = keyDay(language, localDateKey(new Date(view.scannedAt)));
   const servings = servingsFor(info, portion);
@@ -49,7 +50,7 @@ export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged
   ];
 
   function choose(kind: PortionKind) {
-    if (kind !== portion.kind) setPortion({ kind, value: startValue(info, kind) });
+    if (kind !== portion.kind) changePortion({ kind, value: typedNumber(language, Number(startValue(info, kind))) });
   }
 
   async function log(times: number) {
@@ -79,10 +80,13 @@ export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged
   const saving = useRef(false);
   const save = useMutation({
     mutationFn: log,
-    onSuccess: (outcome) => { if (outcome !== 'cancelled') onLogged(); },
+    // Once it is in the diary, no further tap may add it while the screen closes.
+    onSuccess: (outcome) => { if (outcome === 'cancelled') saving.current = false; },
     // The reply may have been lost after the food was added. Not awaited: there may be no network.
-    onError: () => void refreshDiaryViews(client, date),
-    onSettled: () => { saving.current = false; },
+    onError: () => {
+      saving.current = false;
+      void refreshDiaryViews(client, date);
+    },
   });
   const busy = save.isPending;
 
@@ -93,23 +97,21 @@ export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged
         if (saving.current || servings === null) return;
         saving.current = true;
         Keyboard.dismiss();
-        save.mutate(servings);
+        // Not called when the person has left, so that no other screen is closed.
+        save.mutate(servings, { onSuccess: (outcome) => { if (outcome !== 'cancelled') onLogged(); } });
       }} />
-    <Columns>
-      <Action title={t.result.edit} variant="soft" disabled={busy} onPress={onEdit} />
-      <Action title={t.result.retake} variant="text" disabled={busy} onPress={onRetake} />
-    </Columns>
   </>}>
     <View style={styles.head}>
       <Text accessibilityRole="header" style={styles.title}>{name}</Text>
       {language !== 'ja' && view.nameJa.trim() !== '' && view.nameJa.trim() !== name
-        && <Text style={styles.muted}>{view.nameJa}</Text>}
-      <Text style={styles.muted}>{t.check.basisKinds[view.basis.kind]} · {t.result.scanned(day)}</Text>
+        && <Text accessibilityLanguage="ja" style={styles.muted}>{view.nameJa}</Text>}
+      <Text style={styles.muted}>{t.result.scanned(day)}{view.estimated && ` · ${t.estimated}`}</Text>
     </View>
+    {isStoreCode(view.barcode) && <Card tone="advice"><Text style={styles.shared}>{t.storeCode}</Text></Card>}
     {!view.owned && <Card tone="advice"><Text style={styles.shared}>{t.sharedScan(day)}</Text></Card>}
-    {view.estimated && <Text style={styles.muted}>{t.estimated}</Text>}
 
     <Card>
+      <Text style={styles.muted}>{t.result.perLabel(t.check.basisKinds[view.basis.kind])}</Text>
       <View accessible accessibilityLabel={spoken(language, `${fieldName(language, 'calories')} ${figure('calories')} kcal`)}>
         <Text style={styles.muted}>{fieldName(language, 'calories')}</Text>
         <Text style={styles.energy}>{figure('calories')}<Text style={styles.unit}> kcal</Text></Text>
@@ -131,8 +133,8 @@ export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged
     {view.ingredientsJa.trim() !== '' && <View style={styles.head}>
       <Action title={t.ingredients} variant="text" expanded={open} onPress={() => setOpen(!open)} />
       {open && <>
-        {translation !== '' && <Text>{translation}</Text>}
-        <Text>{view.ingredientsJa}</Text>
+        {translation !== '' && <Text style={styles.text}>{translation}</Text>}
+        <Text accessibilityLanguage="ja" style={styles.text}>{view.ingredientsJa}</Text>
       </>}
     </View>}
 
@@ -144,12 +146,17 @@ export function ResultStep({ view, date, initialMeal, onEdit, onRetake, onLogged
     {(portion.kind === 'servings' || portion.kind === 'amount') && <Field
       label={portion.kind === 'servings' ? portionName(language, 'servings', info) : t.result.amount(info.amountUnit ?? 'g')}
       editable={!busy} keyboardType="decimal-pad" selectTextOnFocus value={portion.value}
-      onChangeText={(value) => setPortion({ kind: portion.kind, value })} />}
+      onChangeText={(value) => changePortion({ kind: portion.kind, value })} />}
     <Text accessibilityLiveRegion="polite" accessibilityLabel={spoken(language, amountText)} style={styles.value}>
       {amountText}
     </Text>
+    {servings === null && <Hint>{t.needed.amount}</Hint>}
     <OtherDay date={date} />
-    <MealPills meal={meal} change={setMeal} disabled={busy} />
+    <MealPills meal={meal} change={changeMeal} disabled={busy} />
+    <Columns>
+      <Action title={t.result.edit} variant="soft" disabled={busy} onPress={onEdit} />
+      <Action title={t.result.retake} variant="soft" disabled={busy} onPress={onRetake} />
+    </Columns>
   </FormPage>;
 }
 
@@ -161,5 +168,6 @@ const styles = StyleSheet.create({
   energy: { fontSize: 36, lineHeight: 44, fontWeight: '600' },
   unit: { fontSize: 16, color: colors.muted },
   value: { fontSize: 17, lineHeight: 25, fontWeight: '600' },
+  text: { fontSize: 16, lineHeight: 23 },
   label: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
 });

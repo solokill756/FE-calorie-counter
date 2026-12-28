@@ -12,12 +12,13 @@ import { createLabelApi, type LabelPhoto } from './api';
 import { BarcodeStep } from './barcode-step';
 import { CheckStep } from './check-step';
 import { labelCopy, labelErrorText } from './copy';
-import { draftFrom, draftFromView, keepCorrections, type LabelDraft } from './draft';
+import { draftFrom, draftFromView, keepCorrections, keepIngredients, type LabelDraft } from './draft';
 import { useLabelLanguage } from './language';
 import { MAX_PHOTOS, PhotoStep } from './photo-step';
 import { forgetPhoto } from './photos';
+import type { Portion } from './portions';
 import { ResultStep } from './result-step';
-import type { LabelView, SaveLabelInput } from './types';
+import { isStoreCode, type LabelView, type SaveLabelInput } from './types';
 
 type Step = 'code' | 'photos' | 'check' | 'result';
 
@@ -42,6 +43,9 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   const [editing, setEditing] = useState(false);
   /** What is stored on the server. */
   const [view, setView] = useState<LabelView>();
+  // Here, so that they stay while the numbers are corrected.
+  const [meal, setMeal] = useState(initialMeal);
+  const [portion, setPortion] = useState<Portion>();
 
   // An answer that comes after the person went on must not take them back.
   const lookup = useRef(0);
@@ -60,6 +64,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     setReadFrom(undefined);
     setDraft(undefined);
     setEditing(false);
+    setPortion(undefined);
   }
   function toPhotos(code: string | null, unknown: boolean) {
     // Photos of another product.
@@ -78,23 +83,24 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     onSuccess: ({ found, code, wanted }) => {
       if (!wanted) return;
       if (!found) return toPhotos(code, true);
+      startOver();
+      setBarcode(found.barcode);
       setView(found);
       setStep('result');
     },
   });
   function skipCode() {
     lookup.current++;
-    // A code that could not be looked up is still the one of this product.
-    const kept = find.isError && !badCode(find.error) ? find.variables : null;
-    find.reset();
-    toPhotos(kept, false);
+    // The code is still the one of this product when its lookup failed or was not waited for, or when the person came back here.
+    toPhotos(badCode(find.error) ? null : find.variables ?? null, find.isSuccess && !find.data.found);
   }
 
   const read = useMutation({
     mutationFn: ({ sent, run }: { sent: LabelPhoto[]; run: AbortController }) => labels.read(sent, run.signal),
     onSuccess: (answer, { sent, run }) => {
       if (run.signal.aborted) return;
-      setDraft(keepCorrections(draft, draftFrom(answer, language, barcode), language));
+      const next = keepCorrections(draft, draftFrom(answer, language, barcode), language);
+      setDraft(view ? keepIngredients(view, next) : next);
       setReadFrom(sent);
       setStep('check');
     },
@@ -165,20 +171,33 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       gestureEnabled: !hasPrevious,
     }} />
     {step === 'code' && <BarcodeStep busy={find.isPending} error={find.isError ? labelErrorText(language, find.error, 'find') : undefined}
-      onCode={(code) => find.mutate(code)} onRetry={() => { if (find.variables) find.mutate(find.variables); }} onSkip={skipCode} />}
+      onCode={(code) => find.mutate(code)} onRetry={() => { if (find.variables) find.mutate(find.variables); }} onSkip={skipCode}
+      onDismiss={() => find.reset()} />}
     {step === 'photos' && <PhotoStep photos={photos} change={setPhotos} newCode={newCode} reading={read.isPending}
       error={read.isError ? labelErrorText(language, read.error, 'read') : undefined}
       alreadyRead={Boolean(draft) && readFrom === photos}
       onRead={() => { if (draft && readFrom === photos) setStep('check'); else startReading(); }}
       onStop={stopReading}
-      onTypeIn={() => { setDraft(draft ?? draftFrom(null, language, barcode)); setStep('check'); }} />}
+      onTypeIn={() => {
+        setDraft(draft ?? (view ? draftFromView(view, language) : draftFrom(null, language, barcode)));
+        setStep('check');
+      }} />}
     {step === 'check' && draft && <CheckStep draft={draft} change={setDraft} photos={photos} saving={save.isPending}
       error={save.isError ? labelErrorText(language, save.error, 'save') : undefined}
       // Photos of a stored label are gone, and one more alone would not show all of it.
       onMorePhotos={photos.length > 0 && photos.length < MAX_PHOTOS ? () => { setEditing(false); setStep('photos'); } : undefined}
       onSave={submit} />}
-    {step === 'result' && view && <ResultStep view={view} date={date} initialMeal={initialMeal} onLogged={onLogged}
+    {step === 'result' && view && <ResultStep view={view} date={date} meal={meal} changeMeal={setMeal}
+      portion={portion} changePortion={setPortion} onLogged={onLogged}
       onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(draftFromView(view, language)); setEditing(true); setStep('check'); }}
-      onRetake={() => { read.reset(); startOver(); setBarcode(view.barcode); setNewCode(false); setStep('photos'); }} />}
+      onRetake={() => {
+        read.reset();
+        startOver();
+        setBarcode(view.barcode);
+        setNewCode(false);
+        // Another shop may use the code for another product, which must not replace this one.
+        if (isStoreCode(view.barcode)) setView(undefined);
+        setStep('photos');
+      }} />}
   </>;
 }

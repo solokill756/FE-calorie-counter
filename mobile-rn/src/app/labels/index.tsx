@@ -10,5 +10,8 @@ export default function ScanLabel() {
   // Fixed when the screen opens, so midnight does not move what is being added.
   const [date] = useState(() => (asked && parseLocalDate(asked) ? asked : localDateKey(new Date())));
   const [initialMeal] = useState(() => meals.find((value) => value === meal) ?? mealForTime(new Date()));
-  return <LabelFlow date={date} initialMeal={initialMeal} onLogged={() => router.back()} />;
+  return <LabelFlow date={date} initialMeal={initialMeal} onLogged={() => {
+    // Opened from a link there is nothing to go back to.
+    if (router.canGoBack()) router.back(); else router.replace('/');
+  }} />;
 }

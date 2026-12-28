@@ -46,7 +46,7 @@ const blocked = { granted: false, canAskAgain: false, status: 'denied' };
 const code = '4901234567894';
 const t = labelCopy.vi.code;
 
-const handlers = { onCode: jest.fn(), onRetry: jest.fn(), onSkip: jest.fn() };
+const handlers = { onCode: jest.fn(), onRetry: jest.fn(), onSkip: jest.fn(), onDismiss: jest.fn() };
 const step = (props: Partial<ComponentProps<typeof BarcodeStep>> = {}) => <BarcodeStep busy={false} {...handlers} {...props} />;
 
 async function show(props: Partial<ComponentProps<typeof BarcodeStep>> = {}, language: LabelLanguage = 'vi') {
@@ -111,11 +111,10 @@ test('after an error offers a retry, and scans the same code again when asked', 
   fireEvent.press(button('Thử lại'));
   expect(handlers.onRetry).toHaveBeenCalled();
   fireEvent.press(button(t.another));
-  expect(screen.queryByText('Lỗi')).toBeNull();
+  expect(handlers.onDismiss).toHaveBeenCalledTimes(1);
+  screen.rerender(step());
   scan();
   expect(handlers.onCode.mock.calls).toEqual([[code], [code]]);
-  // The same words again, from the second lookup.
-  expect(screen.getByText('Lỗi')).toBeOnTheScreen();
 });
 
 test('asks for the camera once by itself when the phone never asked', async () => {

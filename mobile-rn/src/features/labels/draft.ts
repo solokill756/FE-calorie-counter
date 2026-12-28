@@ -21,6 +21,8 @@ export type LabelDraft = {
   basisKind: LabelBasis['kind'];
   amountUnit: 'g' | 'ml';
   fields: Record<NumberField, string>;
+  /** The ingredients are not from the photos of now, but from what is stored. */
+  storedIngredients: boolean;
   /** `null`: not answered yet. */
   ingredientsConfirmed: boolean | null;
 };
@@ -54,13 +56,14 @@ export function draftFrom(reading: LabelReading | null, language: LabelLanguage,
     basisKind: basis.kind,
     amountUnit: basis.amountUnit ?? 'g',
     fields: Object.fromEntries(typed) as LabelDraft['fields'],
+    storedIngredients: false,
     ingredientsConfirmed: null,
   };
 }
 
 export function draftFromView(view: LabelView, language: LabelLanguage): LabelDraft {
   return {
-    ...draftFrom(view, language, view.barcode), source: view.source, ingredientsConfirmed: view.ingredientsConfirmed,
+    ...draftFrom(view, language, view.barcode), source: view.source, storedIngredients: true, ingredientsConfirmed: view.ingredientsConfirmed,
   };
 }
 
@@ -80,6 +83,16 @@ export function keepCorrections(old: LabelDraft | undefined, next: LabelDraft, l
   if (result.basisKind !== old.basisKind) return result;
   const corrected = Object.entries(old.fields).filter(([key, value]) => value !== fields[key as NumberField]);
   return { ...result, fields: { ...next.fields, ...Object.fromEntries(corrected) } };
+}
+
+/** New photos without the ingredients must not take known allergens away. The person is asked about them again. */
+export function keepIngredients(stored: LabelView, next: LabelDraft): LabelDraft {
+  if (hasIngredients(next)) return next;
+  const { ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete } = stored;
+  return {
+    ...next, storedIngredients: true,
+    reading: { ...next.reading, ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete },
+  };
 }
 
 export const hasIngredients = ({ reading }: LabelDraft) => reading.ingredientsJa.trim() !== '';
