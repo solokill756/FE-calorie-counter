@@ -1,11 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactElement } from 'react';
 import { Alert } from 'react-native';
 import QuickFood from '../../../app/food/quick';
 import SearchFood from '../../../app/food/search';
+import { uiCopy } from '../../../components/ui-copy';
+import { ApiError } from '../../../lib/api-client';
+import { forgetRequests } from '../../diary/request-ids';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { todayCopy } from '../../diary/today-copy';
 import { nutrientNames } from '../../nutrition/nutrient-names';
@@ -16,6 +20,7 @@ const mockRequest = jest.fn();
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
@@ -28,6 +33,7 @@ const banana = { id: 7, description: 'Banana', calories: 90, servingSize: 120.34
 const bento = { id: 7, name: 'Bento', items: [], nutritionSummary: { calories: 500 } };
 /** Lunch as the server has it. */
 let lunch: Record<string, unknown>[];
+let stored: Map<unknown, number>;
 let dayFails: boolean;
 let afterStore: () => void;
 let client: QueryClient;
@@ -38,13 +44,18 @@ const hundredths = (value: unknown) => Math.round(Number(value) * 100) / 100;
 const lost = () => { throw new TypeError('Network request failed'); };
 const refreshed = () => client.getQueryState(['diary', DAY])?.isInvalidated;
 
-/** Stores like `create` in log-food.service.ts. */
-function store({ type, foodId = null, mealId = null, foodName, numberOfServings = 1, servingSize, calories = 90 }: Options['body']) {
+/** Stores like `create` in log-food.service.ts, once for each request id. */
+function store({ requestId, type, foodId = null, mealId = null, foodName, numberOfServings = 1, servingSize, calories = 90 }: Options['body']) {
   const quick = type === 'quickAdd';
+  const known = stored.get(requestId);
+  if (known) return { id: known };
+  const id = 100 + stored.size;
+  stored.set(requestId, id);
   lunch = [...lunch, {
-    id: 100 + lunch.length, foodId, mealId, foodName: foodName ?? (quick ? 'Quick add' : 'Banana'), calories: hundredths(calories),
+    id, foodId, mealId, foodName: foodName ?? (quick ? 'Quick add' : 'Banana'), calories: hundredths(calories),
     numberOfServings: quick ? 1 : hundredths(numberOfServings), servingSize: quick ? null : hundredths(servingSize),
   }];
+  return { id };
 }
 
 beforeEach(async () => {
@@ -52,12 +63,16 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   await AsyncStorage.setItem('label-language', 'vi');
   resetLanguageForTests();
+  forgetRequests();
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   lunch = [];
+  stored = new Map();
   dayFails = false;
   afterStore = () => undefined;
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: Options) => {
-    if (options?.method) { store(options.body); return afterStore(); }
+    if (options?.method) { const answer = store(options.body); afterStore(); return answer; }
     if (path.startsWith('api/Diary/')) {
       if (dayFails) lost();
       return { totalCalories: 0, mealGroups: [{ mealType: 'lunch', logs: lunch }] };
@@ -67,7 +82,11 @@ beforeEach(async () => {
     return { items: [] };
   });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(async () => {
+  // The last save may still be ending.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  jest.restoreAllMocks();
+});
 
 async function show(element: ReactElement) {
   jest.mocked(useLocalSearchParams).mockReturnValue({ date: DAY, meal: 'lunch' });
@@ -107,7 +126,18 @@ const ways: [string, () => Promise<void>, () => Promise<unknown>][] = [
   }, () => waitFor(() => expect(router.back).toHaveBeenCalledTimes(1))],
 ];
 
-describe.each(ways)('%s', (_name, add, added) => {
+const unsure = (name: string) => (name === 'the row plus'
+  ? /^Mất kết nối, chưa rõ đã thêm Banana vào bữa trưa.*Thử lại cũng chỉ thêm một lần\.$/ : todayCopy.vi.saveUnknown);
+/** Presses the button of the open screen once more. */
+async function again(name: string) {
+  const button = name === 'the row plus' ? 'Thêm Banana' : 'Thêm vào nhật ký';
+  await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled());
+  press(button);
+}
+const bodies = () => posts().map(([, options]) => options.body);
+const ids = () => bodies().map(({ requestId }) => requestId);
+
+describe.each(ways)('%s', (name, add, added) => {
   test('counts as added when only the reply was lost, next to an older one of the same', async () => {
     await add();
     await added();
@@ -124,7 +154,7 @@ describe.each(ways)('%s', (_name, add, added) => {
   test('says that it is not sure when the day cannot be read, and refreshes the diary', async () => {
     afterStore = () => { dayFails = true; lost(); };
     await add();
-    expect(await screen.findByText(todayCopy.vi.saveUnknown)).toBeOnTheScreen();
+    expect(await screen.findByText(unsure(name))).toBeOnTheScreen();
     expect(refreshed()).toBe(true);
     expect(router.back).not.toHaveBeenCalled();
   });
@@ -137,7 +167,7 @@ describe.each(ways)('%s', (_name, add, added) => {
     dayFails = true;
     afterStore = () => { dayFails = false; lost(); };
     await add();
-    expect(await screen.findByText(todayCopy.vi.saveUnknown)).toBeOnTheScreen();
+    expect(await screen.findByText(unsure(name))).toBeOnTheScreen();
   });
 
   test('says that it failed when the day does not have it, and refreshes the diary', async () => {
@@ -146,6 +176,72 @@ describe.each(ways)('%s', (_name, add, added) => {
     expect(await screen.findByText(/^Chưa (thêm|lưu) được/)).toBeOnTheScreen();
     expect(refreshed()).toBe(true);
   });
+
+  test('sends the same id and body again after an unknown outcome, and a new id for the next one', async () => {
+    // Every reading of the clock is a second later, so a body made again would differ.
+    let second = 0;
+    jest.spyOn(Date.prototype, 'getSeconds').mockImplementation(() => second += 1);
+    afterStore = () => { dayFails = true; lost(); };
+    await add();
+    await screen.findByText(unsure(name));
+    afterStore = () => undefined;
+    await again(name);
+    await added();
+    expect(posts()).toHaveLength(2);
+    expect(bodies()[1]).toEqual(bodies()[0]);
+    expect(lunch).toHaveLength(1);
+    screen.unmount();
+    jest.mocked(router.back).mockClear();
+    await add();
+    await added();
+    expect(ids()).toEqual(['request-1', 'request-1', 'request-2']);
+    expect(lunch).toHaveLength(2);
+  });
+
+  test('sends nothing again when the day now shows that the first try arrived', async () => {
+    afterStore = () => { dayFails = true; lost(); };
+    await add();
+    await screen.findByText(unsure(name));
+    dayFails = false;
+    await again(name);
+    if (name.startsWith('quick')) await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    else expect(await screen.findByText(/^(Banana|Bento) đã có trong bữa trưa.* từ lần bấm trước\.$/)).toBeOnTheScreen();
+    expect(posts()).toHaveLength(1);
+  });
+
+  test('says so when the server knows the id from something else, and then takes a new one', async () => {
+    afterStore = () => { throw new ApiError(409, 'Already used', 'common.errors.requestIdReused'); };
+    await add();
+    expect(await screen.findByText(uiCopy.vi.reused)).toBeOnTheScreen();
+    await again(name);
+    await waitFor(() => expect(ids()).toEqual(['request-1', 'request-2']));
+  });
+});
+
+test.each([
+  ['the portion editor', 'Số phần', '2'], ['a saved meal', 'Số phần', '2'],
+  ['quick add', 'Năng lượng (kcal)', '300'], ['quick add with a name', 'Tên', 'Trà sữa'],
+])('%s: a changed form is a new request', async (name, label, value) => {
+  const [, add] = ways.find(([way]) => way === name)!;
+  afterStore = () => { dayFails = true; lost(); };
+  await add();
+  await screen.findByText(unsure(name));
+  fireEvent.changeText(screen.getByLabelText(label), value);
+  await again(name);
+  await waitFor(() => expect(ids()).toEqual(['request-1', 'request-2']));
+});
+
+test('a quick entry in a form opened again is a new one, also with the same content', async () => {
+  const [, add] = ways[3];
+  afterStore = () => { dayFails = true; lost(); };
+  await add();
+  await screen.findByText(todayCopy.vi.saveUnknown);
+  screen.unmount();
+  dayFails = false;
+  afterStore = () => undefined;
+  await add();
+  await waitFor(() => expect(ids()).toEqual(['request-1', 'request-2']));
+  expect(lunch).toHaveLength(2);
 });
 
 test.each<LabelLanguage>(['vi', 'ja', 'en'])('asks in %s before going over a limit, and sends nothing after Cancel', async (language) => {

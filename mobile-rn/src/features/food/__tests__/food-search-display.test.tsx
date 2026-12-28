@@ -12,7 +12,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ date: '2026-11-21', meal: 'breakfast' }),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: {} }) }));
-jest.mock('../warning-dialog', () => ({ confirmNutritionLog: jest.fn().mockResolvedValue(true) }));
+jest.mock('../warning-dialog', () => ({ agreeOnce: async () => true }));
 jest.mock('../../diary/api', () => ({
   ...jest.requireActual('../../diary/api'),
   createDiaryApi: () => ({

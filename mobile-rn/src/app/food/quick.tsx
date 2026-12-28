@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, Message } from '../../components/ui';
@@ -38,6 +38,8 @@ export default function QuickFood() {
   const valid = parse(calories) > 0 && [calories, protein, carbs, fat, salt].map(parse).every((value) => Number.isFinite(value) && value >= 0);
   const day = parseLocalDate(date);
   const otherDay = useOtherDay(date);
+  // The same entry in a form that is opened again is meant as another one.
+  const form = useId();
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
@@ -48,9 +50,12 @@ export default function QuickFood() {
       };
       const foodName = name.trim() || undefined;
       const key = entryKey({ id: 0, foodName, calories: hundredths(values.calories), numberOfServings: 1 });
+      const at = parseLocalDate(date);
+      const input = foodName ? { ...values, foodName } : values;
       return logNew({
-        api, profile, language, day: date, meal: selectedMeal, nutrients: values, matches: (entry) => entryKey(entry) === key,
-        save: () => createFoodApi(api).quickAdd(date, selectedMeal, foodName ? { ...values, foodName } : values),
+        api, profile, language, day: date, meal: selectedMeal, what: ['quick', form, input],
+        nutrients: values, matches: (entry) => entryKey(entry) === key,
+        save: (requestId) => createFoodApi(api).quickAdd(date, selectedMeal, input, requestId, at),
       });
     },
     onSuccess: async (saved) => {

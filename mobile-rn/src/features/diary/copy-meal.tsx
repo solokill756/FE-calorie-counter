@@ -10,7 +10,7 @@ import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import {
   createDiaryApi, entriesForMeal, meals, nutrientsOf, refreshDiaryViews, type Diary, type LoggedFood, type Meal,
 } from './api';
-import { confirmSave, refreshAfterSave } from './confirm-save';
+import { confirmSave, mayTakeNewId, refreshAfterSave } from './confirm-save';
 import { requestKey, sentRequests } from './request-ids';
 import { todayCopy } from './today-copy';
 
@@ -42,7 +42,8 @@ export function useCopyMeal(date: string, diary?: Diary) {
     mutationFn: async ({ day, meal, entries }: Copy) => {
       const ids = entries.map(({ id }) => id);
       const key = requestKey(profile?.id, day, meal, WHOLE_MEAL);
-      const request = sentRequests.get(key) ?? { id: randomUUID() };
+      const earlier = sentRequests.get(key);
+      const request = earlier ?? { id: randomUUID() };
       const shown = client.getQueryData<Diary>(['diary', day]);
       if (!(await agreeOnce(request, language, shown, nutrientsOf(entries), profile))) return;
       sentRequests.set(key, request);
@@ -53,6 +54,9 @@ export function useCopyMeal(date: string, diary?: Diary) {
           const found = entriesForMeal(after, meal).length;
           return found >= ids.length || (found === 0 ? false : undefined);
         },
+      }).catch((error: unknown) => {
+        if (mayTakeNewId(error, Boolean(earlier))) sentRequests.delete(key);
+        throw error;
       });
       sentRequests.delete(key);
     },

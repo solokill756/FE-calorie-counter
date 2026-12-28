@@ -19,6 +19,19 @@ export function isRefusal(error: unknown) {
   return error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status);
 }
 
+/** The server knows the request id from something else and did nothing. */
+export function isReusedId(error: unknown) {
+  return error instanceof ApiError && error.key === 'common.errors.requestIdReused';
+}
+
+/**
+ * Whether the next try is a new request. A refused first try cannot arrive any more. Before a refused `repeat`, the first
+ * one may have, so that keeps its id.
+ */
+export function mayTakeNewId(error: unknown, repeat: boolean) {
+  return isReusedId(error) || (!repeat && isRefusal(error));
+}
+
 /**
  * Runs `save`, a change to `day`, and decides once whether it arrived. For use inside a `mutationFn`.
  * An answer of the server is final. When the reply was lost, the day is read again: with the change in it

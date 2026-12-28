@@ -122,7 +122,7 @@ export function createDiaryApi(api: ApiClient) {
         nutrientFilters: filters && JSON.stringify(filters),
       },
     }),
-    logFood: (input: FoodLogInput) => api.request<void>('api/LogFood', {
+    logFood: (input: FoodLogInput & { requestId?: string }) => api.request<{ id: number }>('api/LogFood', {
       method: 'POST',
       body: {
         foodId: input.foodId,
@@ -132,6 +132,7 @@ export function createDiaryApi(api: ApiClient) {
         servingSize: input.servingSize,
         loggedOn: localDateKey(input.date),
         LoggedAt: input.date.toISOString(),
+        requestId: input.requestId,
       },
     }),
     updateNote: (date: Date, note: string | null) => api.request<void>('api/Diary/note', {

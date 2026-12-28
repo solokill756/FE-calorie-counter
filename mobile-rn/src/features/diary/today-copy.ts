@@ -1,8 +1,9 @@
+import { uiCopy } from '../../components/ui-copy';
 import { isServing } from '../food/serving-unit';
 import { parseLocalDate } from '../../lib/local-date';
 import type { LabelLanguage } from '../labels/language';
 import type { Meal, RecentEntry } from './api';
-import { UnknownOutcomeError } from './confirm-save';
+import { isReusedId, UnknownOutcomeError } from './confirm-save';
 
 type TodayCopy = {
   locale: string;
@@ -342,5 +343,6 @@ export function mealPlace(language: LabelLanguage, meal: Meal, otherDay?: string
 
 /** What to say about a failed `confirmSave`. */
 export function failureText(language: LabelLanguage, error: unknown, action: 'save' | 'remove' | 'copy' = 'save') {
+  if (isReusedId(error)) return uiCopy[language].reused;
   return todayCopy[language][`${action}${error instanceof UnknownOutcomeError ? 'Unknown' : 'Failed'}`];
 }

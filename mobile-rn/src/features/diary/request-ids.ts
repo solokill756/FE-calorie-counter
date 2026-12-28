@@ -1,10 +1,14 @@
 import type { Meal } from './api';
 
+/** Sends a new entry. The server gives the id of the entry, for a repeat the one of the first time. */
+export type SaveEntry = (requestId: string) => Promise<{ id: number } | undefined>;
+
 /**
- * A request to copy entries that is not known to have arrived. It keeps its id, so trying again is not a second copy.
+ * A request to add entries that is not known to have arrived. It keeps its id, so trying again does not add them twice.
  * `before`: how often the food was in the meal at the first try. `agreed`: the person was asked about a limit and went on.
+ * `save`: what the first try sent, for an entry that is not a copy.
  */
-export type SentRequest = { id: string; before?: number; agreed?: boolean };
+export type SentRequest = { id: string; before?: number; agreed?: boolean; save?: SaveEntry };
 
 /** `there`: nothing was added, because an earlier try had arrived. `cancelled`: the person did not want to go over a limit. */
 export type Outcome = 'added' | 'there' | 'cancelled';
