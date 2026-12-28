@@ -1,0 +1,29 @@
+import { ApiError, type ApiClient } from '../../lib/api-client';
+import type { LabelReading, LabelView, SaveLabelInput } from './types';
+
+/** `file` only in a browser. */
+export type LabelPhoto = { uri: string; name: string; type: string; file?: Blob };
+
+/** A little longer than the server waits for the AI, so that its own answer comes first. */
+const READ_TIMEOUT_MS = 50_000;
+
+export function createLabelApi(api: ApiClient) {
+  return {
+    read(photos: LabelPhoto[], signal?: AbortSignal) {
+      const body = new FormData();
+      for (const { file, ...photo } of photos) body.append('files', file ?? (photo as unknown as Blob));
+      return api.request<LabelReading>('api/food-labels/read', { method: 'POST', body, signal, timeoutMs: READ_TIMEOUT_MS });
+    },
+    /** The server runs each `requestId` once; a repeat gets the label that was saved. */
+    create: (input: SaveLabelInput, requestId: string) =>
+      api.request<LabelView>('api/food-labels', { method: 'POST', body: { ...input, requestId } }),
+    update: (foodId: number, input: SaveLabelInput) =>
+      api.request<LabelView>(`api/food-labels/${foodId}`, { method: 'PUT', body: input }),
+    /** `null` when nobody saved it yet. */
+    findByBarcode: (code: string) => api.request<LabelView>(`api/food-labels/barcode/${encodeURIComponent(code)}`)
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }),
+  };
+}

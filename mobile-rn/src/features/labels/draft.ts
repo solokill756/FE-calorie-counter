@@ -1,0 +1,126 @@
+import { typedNumber } from '../diary/today-copy';
+import type { LabelLanguage } from './language';
+import type { LabelBasis, LabelNutrients, LabelReading, LabelView, SaveLabelInput } from './types';
+
+export type NutrientField = keyof LabelNutrients;
+export type AmountField = 'servingAmount' | 'servingsPerPackage' | 'packageAmount';
+export type NumberField = NutrientField | AmountField;
+
+/** In the order of a Japanese label. These five are on every one. */
+export const mainFields = ['calories', 'proteinG', 'fatG', 'carbsG', 'saltG'] as const satisfies readonly NutrientField[];
+const extraFields = ['saturatedFatG', 'sugarsG', 'fiberG'] as const satisfies readonly NutrientField[];
+
+const nameKeys = { vi: 'nameVi', ja: 'nameJa', en: 'nameEn' } as const;
+
+/** What was read or stored, and what the person made of it. */
+export type LabelDraft = {
+  reading: LabelReading;
+  source: 'ai' | 'manual';
+  barcode: string | null;
+  name: string;
+  basisKind: LabelBasis['kind'];
+  amountUnit: 'g' | 'ml';
+  fields: Record<NumberField, string>;
+  /** `null`: not answered yet. */
+  ingredientsConfirmed: boolean | null;
+};
+
+const emptyReading: LabelReading = {
+  nameJa: '', nameVi: '', nameEn: '', brand: '',
+  basis: { kind: 'package', servingAmount: null, servingsPerPackage: null, packageAmount: null, amountUnit: null },
+  nutrients: {
+    calories: null, proteinG: null, fatG: null, carbsG: null, saltG: null, sugarsG: null, fiberG: null, saturatedFatG: null,
+  },
+  estimated: false, ingredientsJa: '', ingredientsVi: '', ingredientsEn: '', allergens: [], ingredientsComplete: false,
+};
+
+/** In the chosen language when there is one, else in Japanese, Vietnamese or English. */
+export function displayName(label: Pick<LabelReading, 'nameJa' | 'nameVi' | 'nameEn'>, language: LabelLanguage) {
+  return [label[nameKeys[language]], label.nameJa, label.nameVi, label.nameEn].map((name) => name.trim()).find(Boolean) ?? '';
+}
+
+/** `reading` is null when the person types everything. */
+export function draftFrom(reading: LabelReading | null, language: LabelLanguage, barcode: string | null): LabelDraft {
+  const label = reading ?? emptyReading;
+  const { basis, nutrients } = label;
+  const { servingAmount, servingsPerPackage, packageAmount } = basis;
+  const typed = Object.entries({ ...nutrients, servingAmount, servingsPerPackage, packageAmount })
+    .map(([key, value]) => [key, value === null ? '' : typedNumber(language, value)]);
+  return {
+    reading: label,
+    source: reading ? 'ai' : 'manual',
+    barcode,
+    name: displayName(label, language),
+    basisKind: basis.kind,
+    amountUnit: basis.amountUnit ?? 'g',
+    fields: Object.fromEntries(typed) as LabelDraft['fields'],
+    ingredientsConfirmed: null,
+  };
+}
+
+export function draftFromView(view: LabelView, language: LabelLanguage): LabelDraft {
+  return {
+    ...draftFrom(view, language, view.barcode), source: view.source, ingredientsConfirmed: view.ingredientsConfirmed,
+  };
+}
+
+export const hasIngredients = ({ reading }: LabelDraft) => reading.ingredientsJa.trim() !== '';
+
+/** `null` when it is empty, `undefined` when it is no number from 0 up. A comma is a decimal sign, also a wide one. */
+export function typedValue(text: string): number | null | undefined {
+  const plain = text.normalize('NFKC').trim().replace(/[,、]/, '.').replace('。', '.');
+  if (!plain) return null;
+  return /^(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : undefined;
+}
+
+/** The amounts that belong to what the numbers are given for. */
+export function amountFields(kind: LabelBasis['kind']): AmountField[] {
+  return kind === 'serving' ? ['servingAmount', 'servingsPerPackage', 'packageAmount'] : ['packageAmount'];
+}
+
+/** The other nutrients only when they were read: what is not shown must not be saved unseen. */
+export function nutrientFieldsOf({ reading }: LabelDraft): NutrientField[] {
+  return [...mainFields, ...extraFields.filter((key) => reading.nutrients[key] !== null)];
+}
+
+export function invalidFields(draft: LabelDraft): NumberField[] {
+  return [...nutrientFieldsOf(draft), ...amountFields(draft.basisKind)].filter((key) => typedValue(draft.fields[key]) === undefined);
+}
+
+export const unitOf = ({ basisKind, amountUnit }: LabelDraft) =>
+  (basisKind === '100g' ? 'g' : basisKind === '100ml' ? 'ml' : amountUnit);
+
+/** What to save, or null while something is missing or is no number. */
+export function draftInput(draft: LabelDraft, language: LabelLanguage): SaveLabelInput | null {
+  const { reading, basisKind: kind, fields, source, barcode } = draft;
+  const name = draft.name.trim();
+  if (!name || invalidFields(draft).length || typedValue(fields.calories) === null) return null;
+  const amounts = amountFields(kind);
+  const amount = (key: AmountField) => (amounts.includes(key) ? typedValue(fields[key]) ?? null : null);
+  const basis = {
+    kind, servingAmount: amount('servingAmount'), servingsPerPackage: amount('servingsPerPackage'),
+    packageAmount: amount('packageAmount'),
+  };
+  const shown = nutrientFieldsOf(draft);
+  const nutrients = Object.fromEntries((Object.keys(reading.nutrients) as NutrientField[])
+    .map((key) => [key, shown.includes(key) ? typedValue(fields[key]) ?? null : null])) as LabelNutrients;
+  const { nameJa, nameVi, nameEn, brand, estimated, ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete } = reading;
+  return {
+    nameJa, nameVi, nameEn,
+    // A name shown in place of a missing one is not that one.
+    ...(name !== displayName(reading, language) && { [nameKeys[language]]: name }),
+    brand,
+    basis: { ...basis, amountUnit: basis.servingAmount === null && basis.packageAmount === null ? null : unitOf(draft) },
+    nutrients, estimated, ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete,
+    ingredientsConfirmed: hasIngredients(draft) && draft.ingredientsConfirmed === true,
+    barcode, source,
+  };
+}
+
+/** Whether protein, fat and carbs give another energy than the label. Fibre, alcohol and sweeteners can do that too. */
+export function energyMismatch({ fields }: LabelDraft) {
+  const [energy, protein, fat, carbs] = (['calories', 'proteinG', 'fatG', 'carbsG'] as const).map((key) => typedValue(fields[key]));
+  if (energy == null || protein == null || fat == null || carbs == null) return false;
+  const difference = Math.abs(4 * protein + 9 * fat + 4 * carbs - energy);
+  return difference > 10 && difference > energy * 0.2;
+}
