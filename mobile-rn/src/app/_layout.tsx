@@ -70,8 +70,8 @@ function Navigation() {
         <Stack.Screen name="advice" options={{ title: '' }} />
         <Stack.Screen name="water" options={{ title: 'Water history' }} />
         <Stack.Screen name="food/quick" options={{ title: 'Quick add' }} />
-        <Stack.Screen name="food/my" options={{ title: 'My foods' }} />
-        <Stack.Screen name="meals/index" options={{ title: 'Saved meals' }} />
+        <Stack.Screen name="food/my" options={{ title: 'Food' }} />
+        <Stack.Screen name="meals/index" options={{ title: 'Meal' }} />
         <Stack.Screen name="food/search" options={{ title: 'Find food' }} />
       </Stack.Protected>
     </Stack>

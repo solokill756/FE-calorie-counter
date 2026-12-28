@@ -38,6 +38,11 @@ describe('without limits of the account', () => {
     expect(projectedWarnings({}, { sodiumMg: 2560 })).toEqual(overBy1Mg('6.5'));
   });
 
+  test('takes 2,300 kcal, as the server does, without a calorie target', () => {
+    expect(projectedWarnings({}, { calories: 2300 })).toEqual([]);
+    expect(projectedWarnings({}, { calories: 2301 })).toEqual(['Calories · 2,301 of 2,300 kcal']);
+  });
+
   test('allows 7 % of the energy as saturated fat', () => {
     expect(projectedWarnings({}, { saturatedFatG: 14 }, profile({}))).toEqual([]);
     expect(projectedWarnings({}, { saturatedFatG: 14.1 }, profile({}))).toEqual(['Saturated fat · 14.1 of 14 g']);

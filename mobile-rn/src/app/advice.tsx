@@ -12,8 +12,9 @@ function grams(value: number | null, language: LabelLanguage) {
   return `${new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)} g`;
 }
 
-function amounts({ saltG, saturatedFatG }: AdviceFood, { topic, language }: AdviceView, copy: AdviceCopy) {
+function amounts({ saltG, saturatedFatG, calories }: AdviceFood, { topic, language }: AdviceView, copy: AdviceCopy) {
   const salt = `${copy.salt} ${grams(saltG, language)}`;
+  if (topic === 'energy') return `${salt} · ${new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(calories)} kcal`;
   return topic === 'saturated_fat' ? `${salt} · ${copy.saturatedFat} ${grams(saturatedFatG, language)}` : salt;
 }
 

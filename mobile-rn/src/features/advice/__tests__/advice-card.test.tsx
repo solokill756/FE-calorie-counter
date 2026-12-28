@@ -13,7 +13,8 @@ let mockProfile: { id: number } | null = { id: 1 };
 let mockLanguage: { language: LabelLanguage; ready: boolean } = { language: 'vi', ready: true };
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
-jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+const mockIcon = jest.fn();
+jest.mock('@expo/vector-icons/MaterialIcons', () => ({ name }: { name: string }) => { mockIcon(name); return null; });
 jest.mock('../../account/session', () => ({
   useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }),
 }));
@@ -80,6 +81,8 @@ test('shows the advice of today and opens the reasons', async () => {
   expect(screen.queryByText('Luôn kiểm tra nhãn nếu bạn bị dị ứng.')).toBeNull();
   await settle();
   expect(generate).not.toHaveBeenCalled();
+  // The AI symbol belongs to advice the AI wrote.
+  expect(mockIcon).not.toHaveBeenCalled();
 
   fireEvent.press(screen.getByRole('button', { name: 'Vì sao?' }));
   expect(router.push).toHaveBeenCalledWith('/advice');
@@ -98,6 +101,7 @@ describe('new advice', () => {
     await settle(() => answer.resolve(written));
     expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
     expect(screen.getByText('AI viết lời khuyên này. Không thay cho bác sĩ.')).toBeOnTheScreen();
+    expect(mockIcon).toHaveBeenCalledWith('auto-awesome');
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
@@ -343,7 +347,14 @@ describe('feedback', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Hữu ích' }));
     await waitFor(() => expect(feedback).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Hữu ích' })).not.toBeSelected());
+    expect(await screen.findByText('Chưa lưu được đánh giá của bạn. Hãy thử lại.')).toBeOnTheScreen();
     expect(screen.queryByRole('alert')).toBeNull();
+
+    feedback.mockResolvedValue({ ok: true });
+    today.mockResolvedValue({ ...fixed, feedback: 'helpful' });
+    fireEvent.press(screen.getByRole('button', { name: 'Hữu ích' }));
+    await settle();
+    expect(screen.queryByText(/^Chưa lưu được đánh giá/)).toBeNull();
   });
 
   test('is not offered for advice without an id', async () => {
@@ -353,6 +364,24 @@ describe('feedback', () => {
     expect(screen.queryByRole('button', { name: 'Hữu ích' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Không hợp' })).toBeNull();
   });
+});
+
+test('asks for the advice of the new day when midnight passes with the app open', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59) });
+  try {
+    render(tree());
+    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(today).toHaveBeenCalledTimes(1);
+    today.mockResolvedValue({ ...fixed, id: 12, dateKey: '2026-12-29', action: 'Lời khuyên của ngày mới.' });
+    await act(async () => { await jest.advanceTimersByTimeAsync(61_000); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(20); });
+    expect(screen.getByText('Lời khuyên của ngày mới.')).toBeOnTheScreen();
+    expect(screen.queryByText('Để lại nước dùng.')).toBeNull();
+    expect(today).toHaveBeenCalledTimes(2);
+  } finally {
+    screen.unmount();
+    jest.useRealTimers();
+  }
 });
 
 test('reminds people with an allergy to read the label', async () => {

@@ -85,8 +85,8 @@ test('the more tab links to no hidden screens', () => {
 test('food search has no nutrient filters, recipes tab or community switch', async () => {
   show(<SearchFood />);
   expectNothingHidden();
-  fireEvent.press(screen.getByRole('tab', { name: 'My Meals' }));
-  expect(await screen.findByText('No saved meals.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  expect(await screen.findByText('No saved foods or meals.')).toBeOnTheScreen();
   expect(screen.queryByRole('switch')).toBeNull();
   expectNothingHidden();
 });

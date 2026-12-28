@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -16,11 +16,11 @@ import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { nutrientFields } from '../../features/nutrition/fields';
+import { saltG } from '../../features/nutrition/salt';
 import { features } from '../../lib/features';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
 
-const visibleTabs = logFoodTabs.filter((name) => features.cooking || name !== 'My Recipes');
 type DateRange = { from: string; to: string };
 type LogEntry =
   | { kind: 'food'; item: FoodDetails; amount: number; size: number; custom: boolean; meal: Meal }
@@ -99,6 +99,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     queryFn: () => diary.recentFoods(historyRange?.to ?? today, historyRange?.from),
     enabled: tab === 'All' && !input.trim() && !filters,
   });
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const save = useMutation({
     mutationFn: async (entry: LogEntry) => {
       if (entry.kind === 'meal') {
@@ -125,7 +127,13 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.custom) setFoodDetail(undefined);
     },
+    onSettled: () => { saving.current = false; },
   });
+  function log(entry: LogEntry) {
+    if (saving.current) return;
+    saving.current = true;
+    save.mutate(entry);
+  }
 
   function openQuick() {
     Keyboard.dismiss();
@@ -139,7 +147,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   function addFood(food: FoodDetails) {
     setSuccess(undefined);
     Keyboard.dismiss();
-    save.mutate({ kind: 'food', item: food, amount: 1, size: defaultServing(food), custom: false, meal });
+    log({ kind: 'food', item: food, amount: 1, size: defaultServing(food), custom: false, meal });
   }
   function openSavedMeal(savedMeal: SavedMeal) {
     if (save.isPending) return;
@@ -177,7 +185,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       headerStyle: { backgroundColor: colors.surface }, headerTitleAlign: 'center',
     }} />
     <View accessibilityRole="tablist" style={styles.tabs}>
-      {visibleTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
+      {logFoodTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
         accessibilityState={{ selected: tab === value }} style={[styles.tab, tab === value && styles.activeTab]}
         onPress={() => { Keyboard.dismiss(); setTab(value); }}>
         <Text style={[styles.tabLabel, tab === value && styles.activeLabel]}>{value}</Text>
@@ -226,8 +234,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         </View>
         {!awaitingSearch && foods.hasNextPage && <Action title="Load more" variant="outline"
           disabled={foods.isFetchingNextPage} onPress={() => void foods.fetchNextPage()} />}
-      </> : <LogFoodLibrary tab={tab} date={dateKey} meal={meal} addedId={addedId} disabled={save.isPending}
-        onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} onQuick={openQuick} />}
+      </> : <LogFoodLibrary meal={meal} addedId={addedId} disabled={save.isPending}
+        onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} />}
     </ScrollView>
     {features.nutrientFilters && editingFilters && <NutrientFilterSheet filters={filters} onClose={() => setEditingFilters(false)}
       onApply={(next) => {
@@ -256,11 +264,11 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       <Field label="Number of portions" value={portions} onChangeText={setPortions} keyboardType="decimal-pad" />
       <Message error={save.error} />
       <Action title={save.isPending ? 'Saving…' : 'Add to diary'} disabled={!positiveAmount(portions) || save.isPending}
-        onPress={() => { if (mealDetail) save.mutate({ kind: 'meal', item: mealDetail, amount: positiveAmount(portions), meal }); }} />
+        onPress={() => { if (mealDetail) log({ kind: 'meal', item: mealDetail, amount: positiveAmount(portions), meal }); }} />
     </LogFoodSheet>
     {foodDetail && <PortionEditor food={foodDetail} meal={meal} onMealChange={setMeal} error={save.error} busy={save.isPending}
       close={() => { if (!save.isPending) setFoodDetail(undefined); }}
-      save={(amount, size) => save.mutate({ kind: 'food', item: foodDetail, amount, size, meal, custom: true })} />}
+      save={(amount, size) => log({ kind: 'food', item: foodDetail, amount, size, meal, custom: true })} />}
   </View>;
 }
 
@@ -320,7 +328,9 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
         <Card>
           <Text accessibilityRole="header" style={styles.heading}>Nutrition Facts</Text>
           {nutrientFields.filter(([key]) => food[key] != null).map(([key, , label, unit]) => <View key={key} style={styles.nutrient}>
-            <Text>{label}</Text><Text>{formatDisplayNumber((Number(food[key]) || 0) * scale)} {unit}</Text>
+            <Text>{key === 'sodiumMg' ? 'Salt' : label}</Text>
+            <Text>{key === 'sodiumMg' ? saltG((Number(food[key]) || 0) * scale).toFixed(1) + ' g'
+              : formatDisplayNumber((Number(food[key]) || 0) * scale) + ' ' + unit}</Text>
           </View>)}
         </Card>
         <Message error={error} />
