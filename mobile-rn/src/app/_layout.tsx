@@ -6,14 +6,22 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { initialDestination } from '../features/account/api';
+import { onboardingCopy } from '../features/account/onboarding-copy';
 import { SessionProvider, useSession } from '../features/account/session';
+import { todayCopy } from '../features/diary/today-copy';
+import { useLabelLanguage } from '../features/labels/language';
 import { NotificationRuntime } from '../features/notifications/runtime';
+import { profileCopy } from '../features/profile/profile-copy';
+import { weekCopy } from '../features/progress/week-copy';
 import { RecipeJobProvider } from '../features/recipes/jobs';
 import { colors, Message, Screen } from '../components/ui';
+import { uiCopy } from '../components/ui-copy';
 import { features } from '../lib/features';
 
 function Navigation() {
   const { profile, error, restore } = useSession();
+  const { language } = useLabelLanguage();
+  const t = uiCopy[language];
   const destination = initialDestination(profile);
 
   if (destination === 'loading') {
@@ -24,9 +32,9 @@ function Navigation() {
           <View style={styles.brand}>
             <Image source={require('../../assets/icon.png')} style={styles.logo} resizeMode="contain" />
             <Text accessibilityRole="header" style={styles.brandTitle}>CALORIE COUNTER</Text>
-            <Text style={styles.brandCaption}>AI NUTRITION COACH</Text>
+            <Text style={styles.brandCaption}>{t.tagline}</Text>
           </View>
-          <ActivityIndicator accessibilityLabel="Loading" color={colors.surface} style={styles.activity} />
+          <ActivityIndicator accessibilityLabel={t.loading} color={colors.surface} style={styles.activity} />
         </SafeAreaView>
       </LinearGradient>
     );
@@ -39,40 +47,43 @@ function Navigation() {
       headerTintColor: colors.ink,
       headerShadowVisible: false,
       headerTitleAlign: 'center',
+      headerBackTitle: t.back,
+      // Without this an iPhone may write its own "Back", in the language it takes the app to be in.
+      headerBackButtonDisplayMode: 'minimal',
     }}>
       <Stack.Protected guard={destination === 'sign-in'}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={destination === 'onboarding'}>
-        <Stack.Screen name="onboarding" options={{ title: 'Setup' }} />
+        <Stack.Screen name="onboarding" options={{ title: onboardingCopy[language].setup }} />
       </Stack.Protected>
       <Stack.Protected guard={destination === 'tabs'}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         {/* Only here: signed out or in setup, an unknown link must fall back to that first screen. */}
         <Stack.Screen name="+not-found" options={{ headerShown: false }} />
-        <Stack.Screen name="profile/index" options={{ title: 'Profile' }} />
+        <Stack.Screen name="profile/index" options={{ title: profileCopy[language].title }} />
         <Stack.Screen name="add" options={{
-          title: 'Add', presentation: 'formSheet', headerShown: false,
+          title: todayCopy[language].tabs.add, presentation: 'formSheet', headerShown: false,
           sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 20,
         }} />
         <Stack.Protected guard={features.exercise}>
           <Stack.Screen name="exercise/index" options={{ title: 'Exercise' }} />
           <Stack.Screen name="exercise/history" options={{ title: 'History' }} />
         </Stack.Protected>
-        <Stack.Screen name="weight/form" options={{ title: 'Weight' }} />
+        <Stack.Screen name="weight/form" options={{ title: weekCopy[language].weight }} />
         <Stack.Protected guard={features.cooking}>
           <Stack.Screen name="recipes/index" options={{ title: 'Recipes' }} />
           <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
           <Stack.Screen name="recipes/photo" options={{ title: 'Ingredient photo' }} />
           <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
         </Stack.Protected>
-        <Stack.Screen name="nutrition" options={{ title: 'Nutrition' }} />
+        <Stack.Screen name="nutrition" options={{ title: t.titles.nutrition }} />
         <Stack.Screen name="advice" options={{ title: '' }} />
-        <Stack.Screen name="water" options={{ title: 'Water history' }} />
-        <Stack.Screen name="food/quick" options={{ title: 'Quick add' }} />
-        <Stack.Screen name="food/my" options={{ title: 'Food' }} />
-        <Stack.Screen name="meals/index" options={{ title: 'Meal' }} />
-        <Stack.Screen name="food/search" options={{ title: 'Find food' }} />
+        <Stack.Screen name="water" options={{ title: t.titles.water }} />
+        <Stack.Screen name="food/quick" options={{ title: t.titles.quick }} />
+        <Stack.Screen name="food/my" options={{ title: t.titles.food }} />
+        <Stack.Screen name="meals/index" options={{ title: t.titles.meal }} />
+        <Stack.Screen name="food/search" options={{ title: t.titles.search }} />
       </Stack.Protected>
     </Stack>
   );

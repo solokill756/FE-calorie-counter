@@ -14,6 +14,8 @@ const config: ExpoConfig = {
   scheme: 'calorie-counter-rn',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
+  // The questions an iPhone asks before the camera and the photos. Android writes its own, in the language of the phone.
+  locales: { en: './languages/en.json', vi: './languages/vi.json', ja: './languages/ja.json' },
   extra: {
     eas: {
       projectId: 'c348f45b-2576-4381-9de7-c65630bfcd53',
@@ -23,6 +25,7 @@ const config: ExpoConfig = {
     bundleIdentifier: 'com.trietngan.caloriecounter.rn',
     supportsTablet: true,
     usesAppleSignIn: appleSignIn,
+    infoPlist: { CFBundleAllowMixedLocalizations: true, CFBundleDevelopmentRegion: 'en' },
     ...(iosFirebase ? { googleServicesFile: iosFirebase } : {}),
   },
   android: {

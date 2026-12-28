@@ -46,7 +46,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 test('loads by itself and explains the advice', async () => {
   open(advice);
-  expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Đang tải')).toBeOnTheScreen();
   expect(await screen.findByText('Muối đang cao')).toBeOnTheScreen();
   expect(screen.getByText('ít nhất 11 g muối mỗi ngày')).toBeOnTheScreen();
   expect(screen.getByText('Mì ly')).toBeOnTheScreen();

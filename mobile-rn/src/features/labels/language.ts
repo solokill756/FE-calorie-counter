@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
+import { Platform, Settings } from 'react-native';
 
 export type LabelLanguage = 'vi' | 'ja' | 'en';
 
@@ -9,9 +10,28 @@ const LANGUAGE_KEY = 'label-language';
 const INTRO_KEY = 'label-intro-done';
 const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
 
-export function deviceLanguage(locale = Intl.DateTimeFormat().resolvedOptions().locale): LabelLanguage {
-  const code = locale.toLowerCase().split(/[-_]/)[0];
-  return languages.find((language) => language === code) ?? 'en';
+/** The languages chosen on the phone, the first one first. */
+function phoneLocales(): readonly string[] {
+  // On an iPhone, Intl only names languages the app was built with: English alone in Expo Go and in older builds.
+  if (Platform.OS === 'ios') {
+    try {
+      const chosen: unknown = Settings.get('AppleLanguages');
+      if (Array.isArray(chosen) && chosen.length) return chosen.map(String);
+    } catch {
+      // Intl has to do.
+    }
+  }
+  return [Intl.DateTimeFormat().resolvedOptions().locale];
+}
+
+/** The first language of the phone that the app speaks. */
+export function deviceLanguage(locales = phoneLocales()): LabelLanguage {
+  for (const locale of locales) {
+    const code = locale.toLowerCase().split(/[-_]/)[0];
+    const spoken = languages.find((language) => language === code);
+    if (spoken) return spoken;
+  }
+  return 'en';
 }
 
 // One state for the whole app, so every open screen changes language together.

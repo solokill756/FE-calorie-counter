@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "体重の記録に付ける写真を撮るために使用します。",
+    "NSPhotoLibraryUsageDescription": "プロフィール、食事、体重の記録に使う写真を選ぶために使用します。"
+  }
+}

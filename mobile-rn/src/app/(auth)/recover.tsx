@@ -48,12 +48,7 @@ export default function Recover() {
   const resetError = reset.variables === token ? reset.error : null;
   // The server answers 400 for a code that is wrong, used or expired.
   const badCode = resetError instanceof ApiError && resetError.status === 400;
-  const sendError = send.error instanceof ApiError && send.error.status === 400 ? t.invalidEmail : readable(send.error);
-
-  // fetch rejects with a TypeError when there is no connection.
-  function readable(error: unknown) {
-    return error instanceof TypeError ? t.offline : error;
-  }
+  const sendError = send.error instanceof ApiError && send.error.status === 400 ? t.invalidEmail : send.error;
 
   function sendAgain() {
     setToken('');
@@ -94,7 +89,7 @@ export default function Recover() {
               style={styles.visibility} onPress={() => setPasswordVisible((visible) => !visible)}>
               <MaterialIcons name={passwordVisible ? 'visibility' : 'visibility-off'} size={22} color={colors.muted} />
             </Pressable>} />
-          <Message error={badCode ? t.badCode : readable(resetError)} />
+          <Message error={badCode ? t.badCode : resetError} />
           {badCode && <Action title={t.sendAgain} variant="outline" disabled={send.isPending} onPress={sendAgain} />}
           <Action title={reset.isPending ? t.settingPassword : t.setPassword}
             disabled={!token.trim() || password.length < 8 || reset.isPending} onPress={() => reset.mutate(token)} />
