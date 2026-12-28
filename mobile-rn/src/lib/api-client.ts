@@ -28,7 +28,8 @@ export type RequestOptions = {
 };
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  /** `key` is the server's name for the error, when it sends one. */
+  constructor(public readonly status: number, message: string, public readonly key?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -164,7 +165,10 @@ export function createApiClient(
 
     const body = await readBody(response);
     requireCurrentSession(replyGuard);
-    if (!response.ok) throw new ApiError(response.status, messageOf(body, response.status));
+    if (!response.ok) {
+      const key = (body as { errorKey?: unknown } | null | undefined)?.errorKey;
+      throw new ApiError(response.status, messageOf(body, response.status), typeof key === 'string' ? key : undefined);
+    }
     return body as T;
   }
 

@@ -5,28 +5,29 @@ import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../components/ui';
+import { authCopy } from '../../features/account/auth-copy';
+import { languageNames, onboardingCopy } from '../../features/account/onboarding-copy';
+import { showNumber, todayCopy } from '../../features/diary/today-copy';
+import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
+import { weekCopy } from '../../features/progress/week-copy';
 
-const descriptions = [
-  'Ready for some wins? Start tracking, it’s easy!',
-  'Discover the impact of your food',
-  'And make mindful eating a habit for life',
-];
-const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const macroExamples = [
-  { label: 'Protein', grams: 32, color: '#FFC078' },
-  { label: 'Fat', grams: 20, color: '#DAA6FA' },
-  { label: 'Carbs', grams: 57, color: '#79E3CC' },
-];
+  { macro: 'protein', grams: 32, color: '#FFC078' },
+  { macro: 'fat', grams: 20, color: '#DAA6FA' },
+  { macro: 'carbs', grams: 57, color: '#79E3CC' },
+] as const;
 
-function ProteinPreview() {
+type PreviewProps = { language: LabelLanguage };
+
+function ProteinPreview({ language }: PreviewProps) {
   return (
     <LinearGradient colors={['#64B5F6', '#1976D2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
       <MaterialIcons name="person" size={200} color="rgba(255,255,255,0.30)" />
       <View style={styles.proteinPanel}>
-        <Text style={styles.artTitle}>Protein</Text>
-        <Text style={styles.artSubtitle}>Last 7 days</Text>
+        <Text style={styles.artTitle}>{todayCopy[language].protein}</Text>
+        <Text style={styles.artSubtitle}>{weekCopy[language].thisWeek}</Text>
         <View style={styles.bars}>
-          {week.map((label, index) => (
+          {authCopy[language].welcome.weekdays.map((label, index) => (
             <View key={index} style={styles.barColumn}>
               <View style={[styles.bar, { height: 18 + index * 5 }]} />
               <Text style={styles.barLabel}>{label}</Text>
@@ -38,7 +39,8 @@ function ProteinPreview() {
   );
 }
 
-function DashboardPreview() {
+function DashboardPreview({ language }: PreviewProps) {
+  const t = authCopy[language].welcome;
   return (
     <LinearGradient colors={['#FF7770', '#FFE66D', '#4ECDC4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
       <View style={styles.phone}>
@@ -46,18 +48,18 @@ function DashboardPreview() {
           <View style={styles.phoneAvatar}><MaterialIcons name="person" size={15} color={colors.surface} /></View>
           <Text style={styles.phoneBrand}>Calorie Counter</Text>
         </View>
-        <Text style={styles.phoneToday}>Today</Text>
+        <Text style={styles.phoneToday}>{todayCopy[language].tabs.today}</Text>
         <View style={styles.calorieRing}>
-          <Text style={styles.calorieValue}>850</Text>
-          <Text style={styles.statLabel}>Remaining</Text>
+          <Text style={styles.calorieValue}>{showNumber(language, 850)}</Text>
+          <Text style={styles.statLabel}>{t.remaining}</Text>
         </View>
         <View style={styles.stats}>
           {[
-            { label: 'Base goal', value: '1,500' },
-            { label: 'Food', value: '650' },
+            { label: t.baseGoal, value: 1500 },
+            { label: t.food, value: 650 },
           ].map(({ label, value }) => <View key={label} style={styles.stat}>
             <Text style={styles.statLabel}>{label}</Text>
-            <Text style={styles.statValue}>{value}</Text>
+            <Text style={styles.statValue}>{showNumber(language, value)}</Text>
           </View>)}
         </View>
       </View>
@@ -65,14 +67,14 @@ function DashboardPreview() {
   );
 }
 
-function NutritionPreview() {
+function NutritionPreview({ language }: PreviewProps) {
   return (
     <View style={[styles.art, styles.nutritionArt]}>
       <Image source={require('../../../assets/welcome-nutrition.png')} style={styles.nutritionImage} resizeMode="cover" />
       <View style={styles.macroPanel}>
-        {macroExamples.map(({ label, grams, color }) => <View key={label} style={styles.macro}>
+        {macroExamples.map(({ macro, grams, color }) => <View key={macro} style={styles.macro}>
           <View style={[styles.macroRing, { borderColor: color }]}><Text style={styles.macroValue}>{grams}</Text></View>
-          <Text style={styles.macroLabel}>{label}</Text>
+          <Text style={styles.macroLabel}>{todayCopy[language][macro]}</Text>
         </View>)}
       </View>
     </View>
@@ -82,11 +84,13 @@ function NutritionPreview() {
 const artwork = [ProteinPreview, DashboardPreview, NutritionPreview];
 
 export default function Welcome() {
+  const { language, setLanguage } = useLabelLanguage();
+  const t = authCopy[language].welcome;
   const { height } = useWindowDimensions();
   const carousel = useRef<ScrollView>(null);
   const [slideWidth, setSlideWidth] = useState(0);
   const [selected, setSelected] = useState(0);
-  const artHeight = Math.min(430, Math.max(232, height - 332));
+  const artHeight = Math.min(430, Math.max(232, height - 360));
 
   function goToSlide(index: number) {
     setSelected(index);
@@ -96,8 +100,16 @@ export default function Welcome() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={onboardingCopy[language].language} style={styles.languages}>
+          <MaterialIcons name="language" size={20} color={colors.muted} />
+          {(Object.keys(languageNames) as LabelLanguage[]).map((value) => <Pressable key={value} accessibilityRole="radio"
+            accessibilityState={{ checked: language === value }} onPress={() => setLanguage(value)}
+            style={({ pressed }) => [styles.language, pressed && styles.pressed]}>
+            <Text style={[styles.languageName, language === value && styles.chosenLanguage]}>{languageNames[value]}</Text>
+          </Pressable>)}
+        </View>
         <View style={styles.intro}>
-          <Text style={styles.welcome}>Welcome to</Text>
+          <Text style={styles.welcome}>{t.welcome}</Text>
           <Text accessibilityRole="header" style={styles.title}>Calorie Counter</Text>
         </View>
         <View onLayout={({ nativeEvent: { layout } }) => {
@@ -109,16 +121,16 @@ export default function Welcome() {
           {slideWidth > 0 && <ScrollView ref={carousel} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={({ nativeEvent }) => {
               const index = Math.round(nativeEvent.contentOffset.x / slideWidth);
-              setSelected(Math.min(Math.max(index, 0), descriptions.length - 1));
+              setSelected(Math.min(Math.max(index, 0), t.slides.length - 1));
             }}>
-            {descriptions.map((description, index) => {
+            {t.slides.map((description, index) => {
               const SlideArt = artwork[index];
-              return <View key={description} style={[styles.slide, { width: slideWidth }]}
+              return <View key={index} style={[styles.slide, { width: slideWidth }]}
                 accessibilityElementsHidden={selected !== index}
                 importantForAccessibility={selected === index ? 'auto' : 'no-hide-descendants'}>
                 <View style={[styles.artFrame, { height: artHeight }]}
                   accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <SlideArt />
+                  <SlideArt language={language} />
                 </View>
                 <Text style={styles.description}>{description}</Text>
               </View>;
@@ -126,8 +138,8 @@ export default function Welcome() {
           </ScrollView>}
         </View>
         <View style={styles.pagination}>
-          {descriptions.map((description, index) => <Pressable key={description} accessibilityRole="button"
-            accessibilityLabel={`Show slide ${index + 1} of ${descriptions.length}`}
+          {t.slides.map((description, index) => <Pressable key={index} accessibilityRole="button"
+            accessibilityLabel={t.showSlide(index + 1, t.slides.length)}
             accessibilityState={{ selected: selected === index }} onPress={() => goToSlide(index)} style={styles.pageButton}>
             <View style={[styles.dot, selected === index && styles.activeDot]} />
           </Pressable>)}
@@ -135,11 +147,11 @@ export default function Welcome() {
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')}
             style={({ pressed }) => [styles.button, styles.login, pressed && styles.pressed]}>
-            <Text style={styles.loginLabel}>Log In</Text>
+            <Text style={styles.loginLabel}>{t.logIn}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push('/register')}
             style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-            <Text style={styles.registerLabel}>Register</Text>
+            <Text style={styles.registerLabel}>{t.register}</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -151,7 +163,12 @@ const welcomeBlue = '#1976D2';
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   page: { flexGrow: 1, width: '100%', maxWidth: 540, alignSelf: 'center' },
-  intro: { alignItems: 'center', gap: 2, paddingTop: 26, paddingBottom: 20 },
+  languages: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 4,
+    paddingHorizontal: 12, paddingTop: 4 },
+  language: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
+  languageName: { fontSize: 15, color: colors.muted },
+  chosenLanguage: { fontWeight: '700', color: welcomeBlue, textDecorationLine: 'underline' },
+  intro: { alignItems: 'center', gap: 2, paddingTop: 6, paddingBottom: 20 },
   welcome: { fontSize: 20, color: colors.muted },
   title: { fontSize: 24, fontWeight: '700', color: welcomeBlue },
   slide: { paddingHorizontal: 20, gap: 14 },
@@ -194,7 +211,8 @@ const styles = StyleSheet.create({
   statLabel: { color: colors.muted, fontSize: 9 },
   statValue: { color: colors.ink, fontSize: 11, fontWeight: '700' },
   nutritionArt: { backgroundColor: '#E8F5E8' },
-  nutritionImage: { position: 'absolute', top: '-62%', width: '100%', height: '162%' },
+  // The upper part of the picture has English words in it, so it stays outside the frame.
+  nutritionImage: { position: 'absolute', top: '-75%', width: '100%', height: '175%' },
   macroPanel: { position: 'absolute', left: '9%', top: '14%', padding: 14, gap: 8, borderRadius: 12,
     backgroundColor: 'rgba(22, 35, 34, 0.84)' },
   macro: { flexDirection: 'row', alignItems: 'center', gap: 9 },

@@ -18,6 +18,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 const signedIn = { id: 1, isProfileComplete: true };
 let mockProfile: object | null | undefined;
+let mockError: Error | null = null;
 const mockSessionListeners = new Set<() => void>();
 
 function sessionBecomes(profile: object | null | undefined) {
@@ -33,7 +34,7 @@ jest.mock('../../features/account/session', () => {
   };
   return {
     SessionProvider: ({ children }: { children: unknown }) => children,
-    useSession: () => ({ api: {}, profile: useSyncExternalStore(subscribe, () => mockProfile) }),
+    useSession: () => ({ api: {}, profile: useSyncExternalStore(subscribe, () => mockProfile), error: mockError, restore: jest.fn() }),
   };
 });
 jest.mock('expo-notifications', () => ({
@@ -51,7 +52,7 @@ beforeEach(() => { mockProfile = signedIn; });
 // Real layouts, stand-in screens.
 function open(url: string, standIns: Record<string, () => ReactElement | null> = {}) {
   const screens = [
-    '(auth)/welcome', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
+    '(auth)/welcome', '(auth)/sign-in', '(auth)/register', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
     'profile/index', 'exercise/index', 'exercise/history', 'weight/form',
     'recipes/index', 'recipes/[id]', 'recipes/photo', 'pantry', 'nutrition', 'water', 'food/quick', 'food/my',
     'meals/index', 'food/search',
@@ -210,4 +211,51 @@ test('a reminder tapped outside act, with real timers, reaches home every time',
   } finally {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
   }
+});
+
+describe.each([
+  ['vi', { '/water': 'Lịch sử nước', '/nutrition': 'Dinh dưỡng', '/food/search': 'Tìm món', '/food/quick': 'Thêm nhanh',
+    '/food/my': 'Món ăn', '/meals': 'Bữa ăn', '/weight/form': 'Cân nặng', '/profile': 'Hồ sơ' },
+  { '/sign-in': 'Đăng nhập', '/register': 'Tạo tài khoản' }, 'Đang tải', 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
+  ['ja', { '/water': '水分の履歴', '/nutrition': '栄養', '/food/search': '食品を探す', '/food/quick': 'クイック追加',
+    '/food/my': '食品', '/meals': '食事セット', '/weight/form': '体重', '/profile': 'プロフィール' },
+  { '/sign-in': 'ログイン', '/register': 'アカウントを作成' }, '読み込み中',
+  '接続できません。ネットワークを確認して、もう一度お試しください。'],
+])('in %s', (language, titles, authTitles, loading, offline) => {
+  beforeEach(async () => {
+    await AsyncStorage.setItem('label-language', language);
+    resetLanguageForTests();
+  });
+  afterEach(async () => {
+    mockError = null;
+    await AsyncStorage.clear();
+    resetLanguageForTests();
+  });
+  const languageLoads = () => act(async () => undefined);
+
+  test.each([[signedIn, titles], [null, authTitles]])('names the screens (%j)', async (profile, expected) => {
+    mockProfile = profile;
+    open('/');
+    await languageLoads();
+    for (const [path, title] of Object.entries(expected)) {
+      act(() => router.push(path as '/water'));
+      settle();
+      expect(screen.UNSAFE_getAllByProps({ title }).length).toBeGreaterThan(0);
+      act(() => router.back());
+      settle();
+    }
+  });
+
+  test('says that it is loading, and why it cannot', async () => {
+    mockProfile = undefined;
+    open('/');
+    await languageLoads();
+    expect(screen.getByLabelText(loading)).toBeOnTheScreen();
+    expect(screen.queryByText('AI NUTRITION COACH')).toBeNull();
+    mockError = new TypeError('Network request failed');
+    act(() => sessionBecomes(undefined));
+    screen.unmount();
+    open('/');
+    expect(screen.getByText(offline)).toBeOnTheScreen();
+  });
 });

@@ -337,7 +337,7 @@ describe('deleting the account', () => {
     server.deleteStatus = 500;
     await AsyncStorage.setItem('meal-reminder', '{"enabled":true,"hour":8,"minute":0}');
     const client = await confirmTwice();
-    expect(await screen.findByText('The account could not be deleted.')).toBeOnTheScreen();
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeOnTheScreen();
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
     expect(mockStored.size).toBe(1);
     expect(client.getQueryData(['private'])).toBe('diary');

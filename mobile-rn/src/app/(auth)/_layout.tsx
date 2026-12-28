@@ -1,9 +1,15 @@
 import { Stack } from 'expo-router';
 import { colors } from '../../components/ui';
+import { uiCopy } from '../../components/ui-copy';
+import { accountCopy } from '../../features/account/account-copy';
+import { authCopy } from '../../features/account/auth-copy';
+import { useLabelLanguage } from '../../features/labels/language';
 
 export const unstable_settings = { initialRouteName: 'welcome' };
 
 export default function AuthLayout() {
+  const { language } = useLabelLanguage();
+  const t = authCopy[language];
   return (
     <Stack screenOptions={{
       headerStyle: { backgroundColor: colors.surface },
@@ -11,11 +17,14 @@ export default function AuthLayout() {
       headerShadowVisible: false,
       headerTitleAlign: 'center',
       headerTitleStyle: { fontWeight: '600', fontSize: 18 },
+      headerBackTitle: uiCopy[language].back,
+      // Without this an iPhone may write its own "Back", in the language it takes the app to be in.
+      headerBackButtonDisplayMode: 'minimal',
     }}>
       <Stack.Screen name="welcome" options={{ headerShown: false }} />
-      <Stack.Screen name="sign-in" options={{ title: 'Log In' }} />
-      <Stack.Screen name="register" options={{ title: 'Create account' }} />
-      <Stack.Screen name="recover" options={{ title: 'Reset password' }} />
+      <Stack.Screen name="sign-in" options={{ title: t.signIn.title }} />
+      <Stack.Screen name="register" options={{ title: t.register.title }} />
+      <Stack.Screen name="recover" options={{ title: accountCopy[language].recover.forgotTitle }} />
     </Stack>
   );
 }

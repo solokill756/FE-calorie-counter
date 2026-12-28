@@ -38,7 +38,6 @@ type AccountCopy = {
     badCode: string;
     oncePerMinute: string;
     invalidEmail: string;
-    offline: string;
     sendAgain: string;
     otherEmail: string;
   };
@@ -85,7 +84,6 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       badCode: 'Mã không đúng hoặc đã hết hạn.',
       oncePerMinute: 'Mỗi phút chỉ xin được một mã mới. Nếu bạn vừa xin, mã nhận gần nhất vẫn dùng được.',
       invalidEmail: 'Địa chỉ email chưa đúng.',
-      offline: 'Không kết nối được. Kiểm tra mạng rồi thử lại.',
       sendAgain: 'Gửi lại mã',
       otherEmail: 'Dùng email khác',
     },
@@ -130,7 +128,6 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       badCode: 'コードが正しくないか、有効期限が切れています。',
       oncePerMinute: '新しいコードの発行は1分に1回までです。直前にリクエストした場合は、最後に届いたコードをそのまま使えます。',
       invalidEmail: 'メールアドレスの形式が正しくありません。',
-      offline: '接続できません。ネットワークを確認して、もう一度お試しください。',
       sendAgain: 'コードを再送信',
       otherEmail: '別のメールアドレスを使う',
     },
@@ -175,7 +172,6 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       badCode: 'The code is wrong or has expired.',
       oncePerMinute: 'A new code can be asked once a minute. If you asked just now, the last code you received still works.',
       invalidEmail: 'This email address is not valid.',
-      offline: 'Could not connect. Check your network and try again.',
       sendAgain: 'Send a new code',
       otherEmail: 'Use another email',
     },

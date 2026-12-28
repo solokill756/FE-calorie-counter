@@ -13,7 +13,7 @@ type AccountContext = {
   account: Pick<AccountApi, 'forgot' | 'reset' | 'deleteAccount'>;
   profile: UserProfile | null | undefined;
   setProfile(profile: UserProfile): void;
-  error: string | null;
+  error: Error | null;
   restore(): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   register(email: string, password: string, displayName: string): Promise<void>;
@@ -26,7 +26,7 @@ const Context = createContext<AccountContext | null>(null);
 export function SessionProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
   const [profile, setProfileState] = useState<UserProfile | null | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [services] = useState(() => {
     const epoch = { value: 0 };
     const store = createSessionStore(() => {
@@ -52,7 +52,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const next = await scoped.account.restore();
       if (scoped.isCurrent()) setProfileState(next);
     } catch (cause) {
-      if (scoped.isCurrent()) setError(cause instanceof Error ? cause.message : 'The session could not be restored.');
+      if (scoped.isCurrent()) setError(cause instanceof Error ? cause : new Error('The session could not be restored.'));
     }
   }
 
