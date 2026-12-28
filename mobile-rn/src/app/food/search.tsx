@@ -8,7 +8,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import {
-  createDiaryApi, hundredths, known, mealLabels, meals, refreshDiaryViews, type LoggedFood, type Meal, type RecentEntry,
+  createDiaryApi, hundredths, known, meals, refreshDiaryViews, type LoggedFood, type Meal, type RecentEntry,
 } from '../../features/diary/api';
 import { UnknownOutcomeError } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
@@ -17,17 +17,19 @@ import { logNew } from '../../features/diary/log-new';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { useOtherDay } from '../../features/diary/other-day';
 import type { Outcome } from '../../features/diary/request-ids';
-import { mealPlace, todayCopy } from '../../features/diary/today-copy';
+import { mealPlace, showNumber, todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
+import { foodCopy, foodNumber } from '../../features/food/food-copy';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
+import { isServing } from '../../features/food/serving-unit';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientFields } from '../../features/nutrition/fields';
+import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG } from '../../features/nutrition/salt';
 import { features } from '../../lib/features';
-import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
 
 type LogEntry =
@@ -45,6 +47,10 @@ function positiveAmount(value: string) {
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
+function entryTitle(entry: LogEntry) {
+  return entry.kind === 'food' ? entry.item.description : entry.item.name;
+}
+
 function logTime(day: Date) {
   const now = new Date();
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), now.getHours(), now.getMinutes(), now.getSeconds());
@@ -52,9 +58,10 @@ function logTime(day: Date) {
 
 export default function SearchFood() {
   const { date, meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
+  const { language } = useLabelLanguage();
   const day = date ? parseLocalDate(date) : new Date();
   const slot = meals.find((value) => value === (meal === 'snacks' ? 'snack' : meal)) ?? mealForTime(new Date());
-  if (!day) return <Screen white><Message error="Choose a valid day in your diary first." /></Screen>;
+  if (!day) return <Screen white><Message error={foodCopy[language].search.badDay} /></Screen>;
   return <FoodPicker date={day} initialMeal={slot} />;
 }
 
@@ -68,6 +75,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const otherDay = useOtherDay(dateKey);
   const { language } = useLabelLanguage();
   const t = todayCopy[language];
+  const copy = foodCopy[language];
   const [meal, setMeal] = useState(initialMeal);
   const [tab, setTab] = useState<LogFoodTab>('All');
   const [choosingMeal, setChoosingMeal] = useState(false);
@@ -133,17 +141,13 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     },
     onSuccess: (saved, entry) => {
       if (saved === 'cancelled') return;
-      if (entry.kind === 'again') {
-        const describe = saved === 'there' ? t.alreadyThere : t.added;
-        setSuccess({ text: describe(entry.item.name || t.unnamed, mealPlace(language, entry.meal, otherDay)),
-          meal: entry.meal, againKey: entry.item.key });
-        return;
-      }
-      const name = entry.kind === 'food' ? entry.item.description : entry.item.name;
-      setSuccess({ text: 'Added ' + name + ' to ' + mealLabels[entry.meal] + (otherDay ? ` (${otherDay})` : '') + '.',
-        meal: entry.meal, foodId: entry.kind === 'food' ? entry.item.id : undefined });
+      const describe = saved === 'there' ? t.alreadyThere : t.added;
+      setSuccess({
+        text: describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay)), meal: entry.meal,
+        againKey: entry.kind === 'again' ? entry.item.key : undefined, foodId: entry.kind === 'food' ? entry.item.id : undefined,
+      });
       if (entry.kind === 'meal') setMealDetail(undefined);
-      else if (entry.custom) setFoodDetail(undefined);
+      else if (entry.kind === 'food' && entry.custom) setFoodDetail(undefined);
     },
     // The reply may have been lost after the food was added, or its entry was deleted elsewhere. Not awaited: there may be no network.
     onError: () => void refreshDiaryViews(client, dateKey),
@@ -189,12 +193,13 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const searching = Boolean(input.trim()) || Boolean(filters);
   const awaitingSearch = input.trim() !== search;
   const addedId = success?.meal === meal ? success.foodId : undefined;
-  const unsure = save.error instanceof UnknownOutcomeError;
-  let error: unknown = unsure ? t.saveUnknown : save.error;
-  if (save.isError && save.variables.kind === 'again') {
-    const { item, meal: place } = save.variables;
+  let error: string | undefined;
+  if (save.isError) {
+    const unsure = save.error instanceof UnknownOutcomeError;
     const describe = unsure ? t.addUnknown : t.addFailed;
-    error = describe(item.name || t.unnamed, mealPlace(language, place, otherDay));
+    // Only "eat again" may promise that another try does not add it twice.
+    error = unsure && save.variables.kind !== 'again' ? t.saveUnknown
+      : describe(entryTitle(save.variables) || t.unnamed, mealPlace(language, save.variables.meal, otherDay));
   }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];
   const renderFood = (food: FoodDetails) => <FoodRow key={food.id} food={food} busy={save.isPending}
@@ -202,9 +207,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
 
   return <View style={styles.screen}>
     <Stack.Screen options={{
-      headerTitle: () => <Pressable accessibilityRole="button" accessibilityLabel={'Select meal: ' + mealLabels[meal]} accessibilityValue={{ text: otherDay }}
+      title: copy.search.title,
+      headerTitle: () => <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[meal])} accessibilityValue={{ text: otherDay }}
         disabled={save.isPending} onPress={() => { Keyboard.dismiss(); setChoosingMeal(true); }} style={styles.mealTitle}>
-        <View><Text style={styles.mealTitleText}>{mealLabels[meal]}</Text>{otherDay && <Text style={styles.day}>{otherDay}</Text>}</View>
+        <View><Text style={styles.mealTitleText}>{t.meals[meal]}</Text>{otherDay && <Text style={styles.day}>{otherDay}</Text>}</View>
         <MaterialIcons name="keyboard-arrow-down" size={21} color={foodBlue} />
       </Pressable>,
       headerStyle: { backgroundColor: colors.surface }, headerTitleAlign: 'center',
@@ -213,35 +219,35 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       {logFoodTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
         accessibilityState={{ selected: tab === value }} style={[styles.tab, tab === value && styles.activeTab]}
         onPress={() => { Keyboard.dismiss(); setTab(value); }}>
-        <Text style={[styles.tabLabel, tab === value && styles.activeLabel]}>{value}</Text>
+        <Text style={[styles.tabLabel, tab === value && styles.activeLabel]}>{copy.search.tabs[value]}</Text>
       </Pressable>)}
     </View>
     {tab === 'All' && <View style={styles.searchHeader}>
-      <View style={styles.quick}><FoodTile title="Quick add" icon="flash-on" onPress={openQuick} /></View>
+      <View style={styles.quick}><FoodTile title={copy.quick.title} icon="flash-on" onPress={openQuick} /></View>
       <FoodSearchField value={input} change={updateSearch} submit={() => { setSearch(input.trim()); Keyboard.dismiss(); }} />
-      {features.nutrientFilters && <Pressable accessibilityRole="button" accessibilityLabel="Nutrient filters"
-        accessibilityValue={filterCount ? { text: `${filterCount} active` } : undefined}
+      {features.nutrientFilters && <Pressable accessibilityRole="button" accessibilityLabel={copy.filters.title}
+        accessibilityValue={filterCount ? { text: copy.filters.active(filterCount) } : undefined}
         onPress={() => { Keyboard.dismiss(); setEditingFilters(true); }} style={styles.filterButton}>
         <MaterialIcons name="tune" size={20} color={foodBlue} />
-        <Text style={styles.activeLabel}>Nutrient filters{filterCount ? ` (${filterCount})` : ''}</Text>
+        <Text style={styles.activeLabel}>{copy.filters.title}{filterCount ? ` (${filterCount})` : ''}</Text>
       </Pressable>}
     </View>}
     {success?.meal === meal && <Text accessibilityLiveRegion="polite" style={styles.success}>{success.text}</Text>}
-    {!mealDetail && !foodDetail && Boolean(error) && <View style={styles.error}><Message error={error} /></View>}
+    {!mealDetail && !foodDetail && error && <View style={styles.error}><Message error={error} /></View>}
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
       {tab === 'All' ? <>
         {!searching && <EatAgain until={today} busy={save.isPending} onAdd={eatAgain}
           addedKey={success?.meal === meal ? success.againKey : undefined} />}
         <View>
-          {!searching && <Text accessibilityRole="header" style={styles.heading}>Suggestions</Text>}
+          {!searching && <Text accessibilityRole="header" style={styles.heading}>{copy.search.suggestions}</Text>}
           {(foods.isPending || awaitingSearch) && <Loading />}
           {!awaitingSearch && <>
-            <Message error={foods.error} retry={() => void foods.refetch()} />
-            {foods.isSuccess && !results.length && <Text style={styles.empty}>No results found</Text>}
+            <Message error={foods.isError && copy.search.loadFailed} retry={() => void foods.refetch()} />
+            {foods.isSuccess && !results.length && <Text style={styles.empty}>{copy.search.empty}</Text>}
             {results.map(renderFood)}
           </>}
         </View>
-        {!awaitingSearch && foods.hasNextPage && <Action title="Load more" variant="outline"
+        {!awaitingSearch && foods.hasNextPage && <Action title={copy.search.more} variant="outline"
           disabled={foods.isFetchingNextPage} onPress={() => void foods.fetchNextPage()} />}
       </> : <LogFoodLibrary meal={meal} addedId={addedId} disabled={save.isPending}
         onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} />}
@@ -253,18 +259,18 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         setEditingFilters(false);
         Keyboard.dismiss();
       }} />}
-    <LogFoodSheet title="Select a Meal" open={choosingMeal} close={() => setChoosingMeal(false)}>
+    <LogFoodSheet title={copy.search.chooseMeal} open={choosingMeal} close={() => setChoosingMeal(false)}>
       {meals.map((slot) => <Pressable key={slot} accessibilityRole="button" accessibilityState={{ selected: slot === meal }}
         style={styles.mealRow} onPress={() => { setMeal(slot); setChoosingMeal(false); }}>
-        <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{mealLabels[slot]}</Text>
+        <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{t.meals[slot]}</Text>
         {slot === meal && <MaterialIcons name="check" size={20} color={foodBlue} />}
       </Pressable>)}
     </LogFoodSheet>
-    <LogFoodSheet title={mealDetail?.name ?? 'Portions'} open={Boolean(mealDetail)}
+    <LogFoodSheet title={mealDetail?.name ?? t.servings} open={Boolean(mealDetail)}
       close={() => { if (!save.isPending) setMealDetail(undefined); }}>
-      <Field label="Number of portions" value={portions} onChangeText={setPortions} keyboardType="decimal-pad" />
+      <Field label={t.servings} value={portions} onChangeText={setPortions} keyboardType="decimal-pad" />
       <Message error={error} />
-      <Action title={save.isPending ? 'Saving…' : 'Add to diary'} disabled={!positiveAmount(portions) || save.isPending}
+      <Action title={save.isPending ? t.saving : copy.portion.add} disabled={!positiveAmount(portions) || save.isPending}
         onPress={() => { if (mealDetail) log({ kind: 'meal', item: mealDetail, amount: positiveAmount(portions), meal }); }} />
     </LogFoodSheet>
     {foodDetail && <PortionEditor food={foodDetail} meal={meal} onMealChange={setMeal} error={error} busy={save.isPending}
@@ -274,21 +280,25 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
 }
 
 function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
-  food: FoodDetails; meal: Meal; onMealChange(meal: Meal): void; busy: boolean; error: unknown; close(): void;
+  food: FoodDetails; meal: Meal; onMealChange(meal: Meal): void; busy: boolean; error?: string; close(): void;
   save(amount: number, size: number): void;
 }) {
+  const { language } = useLabelLanguage();
+  const t = todayCopy[language];
+  const copy = foodCopy[language];
   const [quantity, setQuantity] = useState('1');
-  const [size, setSize] = useState(String(defaultServing(food)));
+  const [size, setSize] = useState(() => typedNumber(language, defaultServing(food)));
   const [choosingMeal, setChoosingMeal] = useState(false);
+  const counted = isServing(food.servingUnit);
   const amount = positiveAmount(quantity);
   const servingSize = positiveAmount(size);
   const scale = amount * servingSize / defaultServing(food);
   return <Modal animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
     <SafeAreaView style={styles.screen}>
       <View style={styles.detailHeader}>
-        <IconAction label="Close food details" icon="arrow-back" color={colors.ink} disabled={busy} onPress={close} />
-        <Text style={[styles.heading, styles.detailTitle]} accessibilityRole="header">Add Food</Text>
-        <IconAction label="Add to diary" icon="check" disabled={busy || !amount || !servingSize}
+        <IconAction label={copy.portion.close} icon="arrow-back" color={colors.ink} disabled={busy} onPress={close} />
+        <Text style={[styles.heading, styles.detailTitle]} accessibilityRole="header">{copy.portion.title}</Text>
+        <IconAction label={copy.portion.add} icon="check" disabled={busy || !amount || !servingSize}
           onPress={() => { Keyboard.dismiss(); save(amount, servingSize); }} />
       </View>
       <Screen white padded>
@@ -297,23 +307,23 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
           {food.brandName && <Text style={styles.brandText}>{food.brandName}</Text>}
         </View>
         <View style={styles.portionRow}>
-          <Text style={styles.portionLabel}>Serving Size</Text>
+          <Text style={styles.portionLabel}>{t.servingSize()}</Text>
           <View style={styles.servingPill}>
-            <TextInput accessibilityLabel={'Serving size (' + (food.servingUnit || 'serving') + ')'}
+            <TextInput accessibilityLabel={t.servingSize(counted ? undefined : food.servingUnit)}
               editable={!busy} keyboardType="decimal-pad" value={size} onChangeText={setSize} style={styles.servingInput} />
-            {food.servingUnit && <Text style={styles.pillText}>{food.servingUnit}</Text>}
+            {food.servingUnit && <Text style={styles.pillText}>{counted ? copy.food.serving : food.servingUnit}</Text>}
           </View>
         </View>
         <View style={styles.portionRow}>
-          <Text style={styles.portionLabel}>Number of Servings</Text>
-          <TextInput accessibilityLabel="Number of servings" editable={!busy} keyboardType="decimal-pad"
+          <Text style={styles.portionLabel}>{t.servings}</Text>
+          <TextInput accessibilityLabel={t.servings} editable={!busy} keyboardType="decimal-pad"
             value={quantity} onChangeText={setQuantity} style={[styles.servingPill, styles.quantityInput]} />
         </View>
         <View style={styles.portionRow}>
-          <Text style={styles.portionLabel}>Meal</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={'Change meal: ' + mealLabels[meal]} disabled={busy}
+          <Text style={styles.portionLabel}>{t.meal}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[meal])} disabled={busy}
             onPress={() => { Keyboard.dismiss(); setChoosingMeal((open) => !open); }} style={styles.servingPill}>
-            <Text style={styles.pillText}>{mealLabels[meal]}</Text>
+            <Text style={styles.pillText}>{t.meals[meal]}</Text>
             <MaterialIcons name="keyboard-arrow-down" size={18} color={foodBlue} />
           </Pressable>
         </View>
@@ -321,18 +331,21 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
           {meals.map((slot) => <Pressable key={slot} accessibilityRole="button"
             accessibilityState={{ selected: slot === meal }} style={styles.mealRow}
             onPress={() => { onMealChange(slot); setChoosingMeal(false); }}>
-            <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{mealLabels[slot]}</Text>
+            <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{t.meals[slot]}</Text>
             {slot === meal && <MaterialIcons name="check" size={20} color={foodBlue} />}
           </Pressable>)}
         </Card>}
         <PortionMacros food={food} scale={scale} />
         <Card>
-          <Text accessibilityRole="header" style={styles.heading}>Nutrition Facts</Text>
-          {nutrientFields.filter(([key]) => food[key] != null).map(([key, , label, unit]) => <View key={key} style={styles.nutrient}>
-            <Text>{key === 'sodiumMg' ? 'Salt' : label}</Text>
-            <Text>{key === 'sodiumMg' ? saltG((Number(food[key]) || 0) * scale).toFixed(1) + ' g'
-              : formatDisplayNumber((Number(food[key]) || 0) * scale) + ' ' + unit}</Text>
-          </View>)}
+          <Text accessibilityRole="header" style={styles.heading}>{copy.portion.facts}</Text>
+          {nutrientFields.filter(([key]) => food[key] != null).map(([key]) => {
+            const value = (Number(food[key]) || 0) * scale;
+            const shown = key === 'sodiumMg' ? showNumber(language, saltG(value), 1) : foodNumber(language, value);
+            return <View key={key} style={styles.nutrient}>
+              <Text style={styles.nutrientName}>{nutrientNames[language][key]}</Text>
+              <Text>{shown} {nutrientUnit(language, key)}</Text>
+            </View>;
+          })}
         </Card>
         <Message error={error} />
         {busy && <Loading />}
@@ -342,10 +355,12 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
 }
 
 function PortionMacros({ food, scale }: { food: FoodDetails; scale: number }) {
+  const { language } = useLabelLanguage();
+  const t = todayCopy[language];
   const macros = [
-    { label: 'Carbs', grams: (Number(food.totalCarbohydratesG) || 0) * scale, factor: 4, color: '#E65100' },
-    { label: 'Fat', grams: (Number(food.totalFatG) || 0) * scale, factor: 9, color: '#6A1B9A' },
-    { label: 'Protein', grams: (Number(food.proteinG) || 0) * scale, factor: 4, color: '#1565C0' },
+    { label: t.carbs, grams: (Number(food.totalCarbohydratesG) || 0) * scale, factor: 4, color: '#E65100' },
+    { label: t.fat, grams: (Number(food.totalFatG) || 0) * scale, factor: 9, color: '#6A1B9A' },
+    { label: t.protein, grams: (Number(food.proteinG) || 0) * scale, factor: 4, color: '#1565C0' },
   ];
   const length = 2 * Math.PI * 43;
   const macroCalories = macros.reduce((sum, macro) => sum + Math.max(0, macro.grams) * macro.factor, 0);
@@ -356,9 +371,9 @@ function PortionMacros({ food, scale }: { food: FoodDetails; scale: number }) {
     offset += fraction;
     return slice;
   });
-  const calories = Math.round((Number(food.calories) || 0) * scale);
+  const calories = showNumber(language, (Number(food.calories) || 0) * scale);
   return <Card>
-    <Text style={styles.heading} accessibilityRole="header">Nutrition Summary</Text>
+    <Text style={styles.heading} accessibilityRole="header">{foodCopy[language].portion.summary}</Text>
     <View style={styles.macroPreview}>
       <View accessible accessibilityLabel={calories + ' kcal'} style={styles.ring}>
         <Svg height={108} width={108} style={StyleSheet.absoluteFill}>
@@ -375,7 +390,7 @@ function PortionMacros({ food, scale }: { food: FoodDetails; scale: number }) {
         {slices.map(({ label, color, grams, fraction }) => <View key={label} style={styles.macroValue}>
           <View style={[styles.dot, { backgroundColor: color }]} />
           <Text style={styles.macroName}>{label}</Text>
-          <Text style={styles.brandText}>{grams.toFixed(1)} g · {Math.round(fraction * 100)}%</Text>
+          <Text style={styles.brandText}>{showNumber(language, grams, 1)} g · {Math.round(fraction * 100)}%</Text>
         </View>)}
       </View>
     </View>
@@ -425,6 +440,7 @@ const styles = StyleSheet.create({
   macroValue: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center' },
   macroName: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  nutrientName: { flexShrink: 1 },
   nutrient: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 7,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
 });

@@ -116,8 +116,8 @@ test('logs with one tap to the day and meal chosen, once for a double tap', asyn
   await open();
   expect(await screen.findByText('180 kcal · Muối 1,0 g · 1,5 × 100 g')).toBeOnTheScreen();
   expect(screen.getByText('90 kcal · Muối — · 1 phần')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: /select meal/i }));
-  fireEvent.press(screen.getByRole('button', { name: 'Lunch' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Chọn bữa: Bữa sáng' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Bữa trưa' }));
   client.setQueryData(['advice', 1], 'old');
   fireEvent.press(await again());
   fireEvent.press(await again());
@@ -327,14 +327,14 @@ test('takes another meal after an error as a new request, and going back as the 
   answerCopy = async () => { throw lostReply(); };
   await open();
   const choose = (from: string, to: string) => {
-    fireEvent.press(screen.getByRole('button', { name: `Select meal: ${from}` }));
+    fireEvent.press(screen.getByRole('button', { name: `Chọn bữa: ${from}` }));
     fireEvent.press(screen.getByRole('button', { name: to }));
   };
   await tap();
   expect(await screen.findByText('Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.')).toBeOnTheScreen();
-  choose('Breakfast', 'Lunch');
+  choose('Bữa sáng', 'Bữa trưa');
   await tap();
-  choose('Lunch', 'Breakfast');
+  choose('Bữa trưa', 'Bữa sáng');
   await tap();
   expect(copies().map(({ meal, requestId }) => [meal, requestId])).toEqual([
     ['breakfast', 'request-1'], ['lunch', 'request-2'], ['breakfast', 'request-1'],

@@ -8,6 +8,8 @@ import QuickFood from '../../../app/food/quick';
 import SearchFood from '../../../app/food/search';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { todayCopy } from '../../diary/today-copy';
+import { nutrientNames } from '../../nutrition/nutrient-names';
+import { foodCopy, withUnit } from '../food-copy';
 
 type Options = { method?: string; body: Record<string, unknown> };
 const mockRequest = jest.fn();
@@ -67,39 +69,41 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-function show(element: ReactElement) {
+async function show(element: ReactElement) {
   jest.mocked(useLocalSearchParams).mockReturnValue({ date: DAY, meal: 'lunch' });
   client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } } });
   client.setQueryData(['diary', DAY], { totalCalories: 0 });
   render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+  // The saved language is read first.
+  await act(async () => undefined);
 }
 
 const ways: [string, () => Promise<void>, () => Promise<unknown>][] = [
-  ['the row plus', async () => { show(<SearchFood />); await screen.findByRole('button', { name: 'Add Banana' }); press('Add Banana'); },
-    () => screen.findByText(/^Added Banana to Lunch/)],
+  ['the row plus', async () => { await show(<SearchFood />); await screen.findByRole('button', { name: 'Thêm Banana' }); press('Thêm Banana'); },
+    () => screen.findByText(/^Đã thêm Banana vào bữa trưa/)],
   ['the portion editor', async () => {
-    show(<SearchFood />);
+    await show(<SearchFood />);
     fireEvent.press(await screen.findByRole('button', { name: 'Banana' }));
-    fireEvent.changeText(screen.getByLabelText('Number of servings'), '1,337');
-    press('Add to diary');
-  }, () => screen.findByText(/^Added Banana to Lunch/)],
+    fireEvent.changeText(screen.getByLabelText('Số phần'), '1,337');
+    press('Thêm vào nhật ký');
+  }, () => screen.findByText(/^Đã thêm Banana vào bữa trưa/)],
   ['a saved meal', async () => {
-    show(<SearchFood />);
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
-    fireEvent.press(await screen.findByRole('button', { name: 'Add meal: Bento' }));
-    fireEvent.changeText(screen.getByLabelText('Number of portions'), '1,5');
-    press('Add to diary');
-  }, () => screen.findByText(/^Added Bento to Lunch/)],
+    await show(<SearchFood />);
+    fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Thêm bữa ăn: Bento' }));
+    fireEvent.changeText(screen.getByLabelText('Số phần'), '1,5');
+    press('Thêm vào nhật ký');
+  }, () => screen.findByText(/^Đã thêm Bento vào bữa trưa/)],
   ['quick add', async () => {
-    show(<QuickFood />);
-    fireEvent.changeText(screen.getByLabelText('Calories'), '250,555');
-    press('Add to diary');
+    await show(<QuickFood />);
+    fireEvent.changeText(screen.getByLabelText('Năng lượng (kcal)'), '250,555');
+    press('Thêm vào nhật ký');
   }, () => waitFor(() => expect(router.back).toHaveBeenCalledTimes(1))],
   ['quick add with a name', async () => {
-    show(<QuickFood />);
-    fireEvent.changeText(screen.getByLabelText('Calories'), '250');
-    fireEvent.changeText(screen.getByLabelText('Name'), 'Trà');
-    press('Add to diary');
+    await show(<QuickFood />);
+    fireEvent.changeText(screen.getByLabelText('Năng lượng (kcal)'), '250');
+    fireEvent.changeText(screen.getByLabelText('Tên'), 'Trà');
+    press('Thêm vào nhật ký');
   }, () => waitFor(() => expect(router.back).toHaveBeenCalledTimes(1))],
 ];
 
@@ -139,7 +143,7 @@ describe.each(ways)('%s', (_name, add, added) => {
   test('says that it failed when the day does not have it, and refreshes the diary', async () => {
     afterStore = () => { lunch = []; lost(); };
     await add();
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(/^Chưa (thêm|lưu) được/)).toBeOnTheScreen();
     expect(refreshed()).toBe(true);
   });
 });
@@ -148,10 +152,10 @@ test.each<LabelLanguage>(['vi', 'ja', 'en'])('asks in %s before going over a lim
   await AsyncStorage.setItem('label-language', language);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const t = todayCopy[language];
-  show(<QuickFood />);
-  await act(async () => undefined);
-  fireEvent.changeText(screen.getByLabelText('Calories'), '2500');
-  press('Add to diary');
+  const { add } = foodCopy[language].portion;
+  await show(<QuickFood />);
+  fireEvent.changeText(screen.getByLabelText(withUnit(language, nutrientNames[language].calories, 'kcal')), '2500');
+  press(add);
   await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
   const [title, text, buttons] = alert.mock.calls[0];
   expect(title).toBe(t.overLimits);
@@ -161,8 +165,8 @@ test.each<LabelLanguage>(['vi', 'ja', 'en'])('asks in %s before going over a lim
   expect(buttons!.map((button) => button.text)).toEqual([t.cancel, t.addAnyway]);
   await act(async () => buttons![0].onPress!());
   expect(posts()).toHaveLength(0);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Add to diary' })).toBeEnabled());
-  press('Add to diary');
+  await waitFor(() => expect(screen.getByRole('button', { name: add })).toBeEnabled());
+  press(add);
   await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
   await act(async () => alert.mock.calls[1][2]![1].onPress!());
   await waitFor(() => expect(posts()).toHaveLength(1));

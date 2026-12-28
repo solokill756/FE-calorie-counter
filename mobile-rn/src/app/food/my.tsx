@@ -4,14 +4,20 @@ import { useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
+import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
+import { savedUnit, SERVING } from '../../features/food/serving-unit';
+import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
+import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG, sodiumMgFromSalt } from '../../features/nutrition/salt';
 
 /** Creates a food, or edits the one in `edit`. The list itself is the Mine tab of food search. */
 export default function MyFood() {
   const { api } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const id = edit && edit !== 'new' ? Number(edit) : undefined;
   const food = useQuery({
@@ -25,9 +31,9 @@ export default function MyFood() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag">
       {id === undefined || food.data ? <FoodForm key={id ?? 'new'} value={food.data} /> : <>
-        <Stack.Screen options={{ title: 'Edit Food' }} />
+        <Stack.Screen options={{ title: foodCopy[language].food.edit }} />
         {food.isPending && <Loading />}
-        <Message error={food.error} retry={() => void food.refetch()} />
+        <Message error={food.isError && foodCopy[language].form.loadFailed} retry={() => void food.refetch()} />
       </>}
     </ScrollView>
   );
@@ -38,12 +44,10 @@ function close() {
   else router.replace('/food/search');
 }
 
-const nutrientLabel = (key: NutrientKey, label: string) => key === 'sodiumMg' ? 'Salt' : label;
-
-function savedText(food: FoodDetails | undefined, key: NutrientKey) {
+function savedText(language: LabelLanguage, food: FoodDetails | undefined, key: NutrientKey) {
   const value = food?.[key];
   if (value == null) return '';
-  return String(key === 'sodiumMg' ? saltG(Number(value)) : value);
+  return typedNumber(language, key === 'sodiumMg' ? saltG(Number(value)) : Number(value));
 }
 
 // The server saves 0 for these when a new food leaves them out. Goes away once their columns can be null.
@@ -60,21 +64,29 @@ function amountOf(text: string) {
 function FoodForm({ value }: { value?: FoodDetails }) {
   const { api } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
+  const copy = foodCopy[language];
+  const t = copy.food;
+  const sizeLabel = todayCopy[language].servingSize();
   const [saved] = useState(value);
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     description: saved?.description ?? '', brandName: saved?.brandName ?? '',
-    servingSize: String(saved?.servingSize ?? '1'), servingUnit: saved?.servingUnit ?? 'serving',
-    servingsPerContainer: String(saved?.servingsPerContainer ?? '1'),
-    ...Object.fromEntries(nutrientFields.map(([key]) => [key, savedText(saved, key)])),
+    servingSize: typedNumber(language, Number(saved?.servingSize ?? 1)),
+    servingsPerContainer: typedNumber(language, Number(saved?.servingsPerContainer ?? 1)),
+    ...Object.fromEntries(nutrientFields.map(([key]) => [key, savedText(language, saved, key)])),
   }));
+  // Shown in the language of the app until it is typed over.
+  const [typedUnit, setTypedUnit] = useState<string>();
+  const unit = savedUnit(saved?.servingUnit ?? SERVING);
+  const servingUnit = typedUnit ?? (unit === SERVING ? t.serving : unit);
   const set = (key: string) => (text: string) => setDraft((current) => ({ ...current, [key]: text }));
   const positive = (key: string) => {
     const amount = amountOf(draft[key]);
     return amount !== undefined && Number.isFinite(amount) && amount > 0;
   };
   const labels = (rows: readonly (typeof nutrientFields)[number][]) =>
-    rows.map(([key, , label]) => nutrientLabel(key, label)).join(', ');
+    copy.form.list(rows.map(([key]) => nutrientNames[language][key]));
   const wrong = nutrientFields.filter(([key]) => {
     const amount = amountOf(draft[key]);
     return amount !== undefined && !(Number.isFinite(amount) && amount >= 0);
@@ -82,12 +94,12 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   // Lists would show calories worked out from the macros, while the diary would get the saved 0.
   const needsCalories = !draft.calories.trim() && macros.some(positive);
   // The server skips what is missing or null in an edit, so a saved number can be changed but not removed.
-  const emptied = nutrientFields.filter(([key]) => savedText(saved, key) && !draft[key].trim() &&
+  const emptied = nutrientFields.filter(([key]) => savedText(language, saved, key) && !draft[key].trim() &&
     !(key === 'calories' && needsCalories));
   const zeros = saved || needsCalories ? [] : mainNutrientFields.filter(([key]) => zeroWhenEmpty.includes(key) && !draft[key].trim());
-  const notPositive = [['servingSize', 'Serving size'], ['servingsPerContainer', 'Servings per container']]
-    .filter(([key]) => !positive(key)).map(([, label]) => label).join(', ');
-  const valid = Boolean(draft.description.trim() && draft.servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
+  const notPositive = copy.form.list([['servingSize', sizeLabel], ['servingsPerContainer', t.perContainer]]
+    .filter(([key]) => !positive(key)).map(([, label]) => label));
+  const valid = Boolean(draft.description.trim() && servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
 
   // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
   // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
@@ -95,7 +107,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     return Object.fromEntries(nutrientFields.flatMap(([key]) => {
       const amount = amountOf(draft[key]);
       if (amount === undefined) return [];
-      if (key !== 'calories' && amount === amountOf(savedText(saved, key))) return [];
+      if (key !== 'calories' && amount === amountOf(savedText(language, saved, key))) return [];
       return [[key, key === 'sodiumMg' ? sodiumMgFromSalt(amount) : amount]];
     }));
   }
@@ -104,7 +116,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const save = useMutation({
     mutationFn: () => createFoodApi(api).saveFood({
       description: draft.description.trim(), category: draft.description.trim(),
-      brandName: draft.brandName.trim(), servingUnit: draft.servingUnit.trim(), servingSize: amountOf(draft.servingSize),
+      brandName: draft.brandName.trim(), servingUnit: savedUnit(servingUnit), servingSize: amountOf(draft.servingSize),
       servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
     }, saved?.id),
     onSuccess: async (item) => {
@@ -125,40 +137,38 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     // Given here, so it is skipped when the person has already left the screen.
     save.mutate(undefined, { onSuccess: close });
   }
-  const nutrientRow = ([key, , label, unit]: (typeof nutrientFields)[number]) => <FormRow key={key}
-    label={`${nutrientLabel(key, label)} (${key === 'sodiumMg' ? 'g' : unit})`} numeric placeholder="—"
+  const nutrientRow = ([key]: (typeof nutrientFields)[number]) => <FormRow key={key}
+    label={withUnit(language, nutrientNames[language][key], nutrientUnit(language, key))} numeric placeholder="—"
     value={draft[key]} onChangeText={set(key)} />;
 
   return (
     <>
       <Stack.Screen options={{
-        title: saved ? 'Edit Food' : 'Create Food',
+        title: saved ? t.edit : t.create,
         headerStyle: { backgroundColor: colors.surface },
         headerBackVisible: false,
-        headerLeft: () => <IconAction label="Go back" icon="arrow-back" color={colors.ink}
+        headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink}
           disabled={save.isPending} onPress={close} />,
-        headerRight: () => <IconAction label="Save food" icon="check" disabled={!valid || save.isPending}
+        headerRight: () => <IconAction label={t.save} icon="check" disabled={!valid || save.isPending}
           onPress={submit} />,
       }} />
-      <Message error={save.error} />
+      <Message error={save.isError && formFailure(language, save.error, !saved)} />
       <View style={styles.fieldGroup}>
-        <FormRow label="Food name" placeholder="e.g. Chicken soup" value={draft.description} onChangeText={set('description')} />
-        <FormRow label="Brand" placeholder="Optional" value={draft.brandName} onChangeText={set('brandName')} />
-        <FormRow label="Serving size" numeric value={draft.servingSize} onChangeText={set('servingSize')} />
-        <FormRow label="Serving unit" value={draft.servingUnit} onChangeText={set('servingUnit')} />
-        <FormRow label="Servings per container" numeric value={draft.servingsPerContainer}
+        <FormRow label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
+        <FormRow label={t.brand} placeholder={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
+        <FormRow label={sizeLabel} numeric value={draft.servingSize} onChangeText={set('servingSize')} />
+        <FormRow label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />
+        <FormRow label={t.perContainer} numeric value={draft.servingsPerContainer}
           onChangeText={set('servingsPerContainer')} />
       </View>
-      <Message error={notPositive && `Enter a number above 0 for: ${notPositive}.`} />
-      <SectionTitle>Nutrition per serving</SectionTitle>
-      <Message error={wrong.length > 0 && `Enter a number for: ${labels(wrong)}.`} />
-      <Message error={needsCalories && 'Enter the calories too: this food has protein, carbs or fat.'} />
-      {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
-        {`Left empty, these are saved as 0: ${labels(zeros)}.`}</Text>}
-      {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
-        {`A saved number can be changed but not removed. These stay as they were: ${labels(emptied)}.`}</Text>}
+      <Message error={notPositive && t.aboveZero(notPositive)} />
+      <SectionTitle>{t.perServing}</SectionTitle>
+      <Message error={wrong.length > 0 && t.notNumbers(labels(wrong))} />
+      <Message error={needsCalories && t.needsCalories} />
+      {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.savedAsZero(labels(zeros))}</Text>}
+      {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.notRemoved(labels(emptied))}</Text>}
       <View style={styles.fieldGroup}>{mainNutrientFields.map(nutrientRow)}</View>
-      <Action title={more ? 'Fewer nutrients' : 'More nutrients'} variant="text" expanded={more}
+      <Action title={more ? t.less : t.more} variant="text" expanded={more}
         onPress={() => setMore(!more)} />
       {more && <View style={styles.fieldGroup}>{otherNutrientFields.map(nutrientRow)}</View>}
     </>

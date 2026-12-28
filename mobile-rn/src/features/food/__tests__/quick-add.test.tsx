@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import QuickFood from '../../../app/food/quick';
+import { ApiError } from '../../../lib/api-client';
+import { todayCopy } from '../../diary/today-copy';
 
 const mockRequest = jest.fn();
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -16,7 +18,7 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request:
 
 const posts = () => mockRequest.mock.calls.filter(([, options]) => options?.method === 'POST');
 
-beforeEach(() => {
+beforeEach(async () => {
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string) => (path.startsWith('api/Diary/') ? {} : undefined));
   render(
@@ -24,7 +26,9 @@ beforeEach(() => {
       <QuickFood />
     </QueryClientProvider>,
   );
-  fireEvent.changeText(screen.getByLabelText('Calories'), '250');
+  // The saved language is read first.
+  await act(async () => undefined);
+  fireEvent.changeText(screen.getByLabelText('Energy (kcal)'), '250');
 });
 
 async function save() {
@@ -64,11 +68,11 @@ test('adds one entry when Save is tapped twice', async () => {
 
 test('lets the person try again after a failed save', async () => {
   mockRequest.mockImplementation(async (path: string) => {
-    if (path === 'api/LogFood') throw new Error('No connection');
+    if (path === 'api/LogFood') throw new ApiError(500, 'Internal server error');
     return {};
   });
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
-  expect(await screen.findByText('No connection')).toBeOnTheScreen();
+  expect(await screen.findByText(todayCopy.en.saveFailed)).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
   await waitFor(() => expect(posts()).toHaveLength(2));
 });
