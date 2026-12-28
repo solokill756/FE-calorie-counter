@@ -27,6 +27,11 @@ type OnboardingCopy = {
   weight: string;
   goalWeight: string;
   invalidNumber: string;
+  minorGoalWeight: string;
+  loadError: string;
+  calculateError: string;
+  saveError: string;
+  reloadError: string;
   allergies: string;
   otherAllergy: string;
   noAllergies: string;
@@ -58,7 +63,7 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     saving: 'Đang lưu…',
     language: 'Ngôn ngữ',
     steps: {
-      goal: { title: 'Mục tiêu', heading: 'Bạn tên gì và muốn gì?', description: 'Chọn một mục tiêu chính.' },
+      goal: { title: 'Mục tiêu', heading: 'Tên và mục tiêu của bạn', description: 'Chọn một mục tiêu chính.' },
       body: { title: 'Cơ thể', heading: 'Một chút về bạn', description: 'Dùng để tính mức calo mỗi ngày.' },
       activity: { title: 'Vận động', heading: 'Bạn vận động ở mức nào?', description: 'Tính cả tập luyện' },
       health: { title: 'Sức khoẻ', heading: 'Dị ứng và bệnh', description: 'App không thay cho bác sĩ.' },
@@ -71,7 +76,12 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     height: 'Chiều cao (cm)',
     weight: 'Cân nặng (kg)',
     goalWeight: 'Cân nặng mục tiêu (kg, không bắt buộc)',
-    invalidNumber: 'Kiểm tra lại: tuổi là số nguyên từ 1 đến 130, chiều cao từ 1 đến 300 cm, cân nặng từ 1 kg.',
+    invalidNumber: 'Kiểm tra lại: tuổi là số nguyên từ 1 đến 130, chiều cao từ 1 đến 300 cm, cân nặng từ 20 đến 400 kg.',
+    minorGoalWeight: 'Dưới 18 tuổi, app không nhận cân nặng mục tiêu thấp hơn cân nặng hiện tại, hãy sửa hoặc để trống.',
+    loadError: 'Chưa tải được phần thiết lập. Kiểm tra kết nối rồi thử lại.',
+    calculateError: 'Chưa tính được kết quả. Kiểm tra kết nối rồi thử lại.',
+    saveError: 'Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.',
+    reloadError: 'Đã lưu nhưng chưa tải lại được hồ sơ. Kiểm tra kết nối rồi thử lại.',
     allergies: 'Dị ứng thực phẩm',
     otherAllergy: 'Dị ứng khác (cách nhau bằng dấu phẩy)',
     noAllergies: 'Không có dị ứng',
@@ -112,12 +122,17 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     height: '身長（cm）',
     weight: '体重（kg）',
     goalWeight: '目標体重（kg、任意）',
-    invalidNumber: '入力を確認してください。年齢は1〜130の整数、身長は1〜300cm、体重は1kg以上です。',
+    invalidNumber: '入力を確認してください。年齢は1〜130の整数、身長は1〜300cm、体重は20〜400kgです。',
+    minorGoalWeight: '18歳未満の場合、今の体重より低い目標体重は設定できないため、直すか空欄にしてください。',
+    loadError: '設定を読み込めませんでした。接続を確認して、もう一度お試しください。',
+    calculateError: '計算できませんでした。接続を確認して、もう一度お試しください。',
+    saveError: 'プロフィールを保存できませんでした。接続を確認して、もう一度お試しください。',
+    reloadError: '保存しましたが、プロフィールを再読み込みできませんでした。接続を確認して、もう一度お試しください。',
     allergies: '食物アレルギー',
     otherAllergy: 'その他のアレルギー（読点で区切る）',
-    noAllergies: 'アレルギーはない',
+    noAllergies: 'アレルギーなし',
     conditions: '現在の病気',
-    noConditions: '病気はない',
+    noConditions: '病気なし',
     none: 'なし',
     minor: '18歳未満のため、減量の目標は設定しません。目標を「体重を維持する」に変更しました。',
     calculating: '計算中…',
@@ -153,12 +168,17 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     height: 'Height (cm)',
     weight: 'Weight (kg)',
     goalWeight: 'Goal weight (kg, optional)',
-    invalidNumber: 'Check your numbers: age is a whole number from 1 to 130, height 1 to 300 cm, weight 1 kg or more.',
+    invalidNumber: 'Check your numbers: age is a whole number from 1 to 130, height 1 to 300 cm, weight 20 to 400 kg.',
+    minorGoalWeight: 'Under 18, the app takes no goal weight below your current weight, so change it or leave it empty.',
+    loadError: 'Setup could not be loaded. Check your connection and try again.',
+    calculateError: 'Your result could not be calculated. Check your connection and try again.',
+    saveError: 'Your profile could not be saved. Check your connection and try again.',
+    reloadError: 'Saved, but your profile could not be reloaded. Check your connection and try again.',
     allergies: 'Food allergies',
     otherAllergy: 'Other allergies (comma-separated)',
-    noAllergies: 'No allergies',
+    noAllergies: 'None, no allergies',
     conditions: 'Medical conditions',
-    noConditions: 'No conditions',
+    noConditions: 'None, no conditions',
     none: 'None',
     minor: 'You are under 18, so the app sets no weight-loss goal. Your goal is now to maintain weight.',
     calculating: 'Calculating…',

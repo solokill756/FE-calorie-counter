@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, type MaterialIconName, Message, Screen, SectionTitle } from '../components/ui';
@@ -9,7 +9,7 @@ import {
   activityOptions, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
 } from '../features/account/onboarding';
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
-import { conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
+import { allergyValue, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
 import { useSession } from '../features/account/session';
 import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
 import type { GoalType } from '../features/profile/api';
@@ -20,11 +20,11 @@ const parse = (value: string) => /^\d+([.,]\d+)?$/.test(value.trim()) ? Number(v
 const format = (value: number | null | undefined, language: LabelLanguage) =>
   value ? String(value).replace('.', language === 'vi' ? ',' : '.') : '';
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const known = (options: readonly string[], value: string) => options.find((option) => same(option, value)) ?? value;
 const unique = (values: string[]) => values.filter((value, index) => values.findIndex((other) => same(value, other)) === index);
 // An empty stored list may mean "never asked", so it is not taken as "none".
-const answered = (values: string[] | undefined, options: readonly string[]) =>
-  values?.length ? unique(values.map((value) => known(options, value))) : null;
+const answered = (values: string[] | undefined, stored: (value: string) => string) =>
+  values?.length ? unique(values.map(stored)) : null;
+const validKg = (value: string) => parse(value) >= 20 && parse(value) <= 400;
 /** The offered options, then the chosen values that are not among them. */
 const choices = (options: readonly string[], selected: string[] | null) =>
   unique([...options, ...(selected ?? [])]);
@@ -47,7 +47,7 @@ export default function Onboarding() {
   return (
     <Screen title={copy.setup}>
       {draft.error ? <>
-        <Message error={draft.error} />
+        <Message error={copy.loadError} />
         <Action title={copy.retry} onPress={() => void draft.refetch()} />
       </> : <ActivityIndicator accessibilityLabel={copy.loading} color={colors.action} />}
     </Screen>
@@ -55,7 +55,7 @@ export default function Onboarding() {
 }
 
 function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
-  const { api, profile, restore, signOut } = useSession();
+  const { api, profile, restore, signOut, error: sessionError } = useSession();
   const { language, setLanguage } = useLabelLanguage();
   const copy = onboardingCopy[language];
   const options = profileOptionsCopy[language];
@@ -68,13 +68,16 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const [heightText, setHeight] = useState<string>();
   const [weightText, setWeight] = useState<string>();
   const [goalWeightText, setGoalWeight] = useState<string>();
-  const [activityLevel, setActivityLevel] = useState<string>(
-    activityOptions.find(([value]) => value === draft?.activityLevel)?.[0] ?? '');
+  // Not taken from the draft: the question used to leave workouts out, so it is asked again.
+  const [activityLevel, setActivityLevel] = useState('');
+  const [ageFocused, setAgeFocused] = useState(false);
+  const steppedAt = useRef(0);
+  const storedGoalWeight = useRef(Boolean(draft?.goalWeightKg));
   // null: not answered yet. []: the person said "none".
-  const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyOptions));
+  const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValue));
   const [otherAllergy, setOtherAllergy] = useState('');
   const [selectedConditions, setConditions] = useState(
-    () => answered(draft?.conditionTypes, conditions.map(([value]) => value)));
+    () => answered(draft?.conditionTypes, (value) => conditions.find(([key]) => same(key, value))?.[0] ?? value));
 
   const age = ageText ?? format(draft?.age, language);
   const height = heightText ?? format(draft?.heightCm, language);
@@ -82,24 +85,27 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const goalWeight = goalWeightText ?? format(draft?.goalWeightKg, language);
   const validAge = /^\d+$/.test(age.trim()) && parse(age) >= 1 && parse(age) <= 130;
   const validHeight = parse(height) >= 1 && parse(height) <= 300;
-  const validWeight = parse(weight) >= 1;
-  const validGoalWeight = !goalWeight.trim() || parse(goalWeight) >= 1;
+  const validWeight = validKg(weight);
+  const validGoalWeight = !goalWeight.trim() || validKg(goalWeight);
   const invalidNumber = (age.trim() && !validAge) || (height.trim() && !validHeight) ||
     (weight.trim() && !validWeight) || !validGoalWeight;
   const minor = validAge && parse(age) < adultAge;
   const losingAsMinor = minor && chosenGoal === 'weight_loss';
   const goalType: GoalType = losingAsMinor ? 'maintenance' : chosenGoal;
+  const lowGoalAsMinor = minor && validWeight && parse(goalWeight) < parse(weight);
+  // Only the sentences wait for the age to be finished ("3" on the way to "35"), what is allowed does not.
+  const typingAge = stepIndex === 1 && ageFocused;
 
   const typed = otherAllergy.split(/[,、，]/).map((value) => value.trim()).filter(Boolean);
   const barriers = typed.length
-    ? unique([...(allergies ?? []), ...typed.map((value) => known(allergyOptions, value))]) : allergies;
+    ? unique([...(allergies ?? []), ...typed.map(allergyValue)]) : allergies;
 
   const data: OnboardingData = {
     displayName: name.trim(), gender, age: parse(age), heightCm: parse(height), currentWeightKg: parse(weight),
     goalWeightKg: goalWeight.trim() ? parse(goalWeight) : undefined,
     goalType, activityLevel, conditionTypes: selectedConditions ?? [], barriers: barriers ?? [],
   };
-  const bodyReady = Boolean(gender && validAge && validHeight && validWeight && validGoalWeight);
+  const bodyReady = Boolean(gender && validAge && validHeight && validWeight && validGoalWeight && !lowGoalAsMinor);
   const healthReady = barriers !== null && selectedConditions !== null;
   const valid = Boolean(data.displayName && bodyReady && activityLevel && healthReady);
 
@@ -111,10 +117,17 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     queryFn: () => service.preview(data),
     enabled: isReview && valid,
   });
-  const save = useMutation({ mutationFn: () => service.save(data), onSuccess: restore });
+  const save = useMutation({
+    mutationFn: () => {
+      const clearGoalWeight = !data.goalWeightKg && storedGoalWeight.current;
+      if (data.goalWeightKg) storedGoalWeight.current = true;
+      return service.save(data, clearGoalWeight);
+    },
+    onSuccess: restore,
+  });
   const estimatedCalories = preview.data?.nutritionPlan?.targetCalories ?? preview.data?.targetCalories;
   const busy = save.isPending;
-  const minorNotice = losingAsMinor && <Text accessibilityRole="alert" style={styles.note}>{copy.minor}</Text>;
+  const minorNotice = losingAsMinor && !typingAge && <Text accessibilityRole="alert" style={styles.note}>{copy.minor}</Text>;
 
   const steps: (typeof copy.steps.goal & { icon: MaterialIconName; content: ReactNode; ready: boolean })[] = [
     {
@@ -148,10 +161,12 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
             </View>
           ))}
         </View>
-        <Field label={copy.age} value={age} onChangeText={setAge} keyboardType="number-pad" />
+        <Field label={copy.age} value={age} onChangeText={setAge} keyboardType="number-pad"
+          onFocus={() => setAgeFocused(true)} onBlur={() => setAgeFocused(false)} />
         <Field label={copy.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
         <Field label={copy.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
         <Field label={copy.goalWeight} value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" />
+        {lowGoalAsMinor && !typingAge && <Message error={copy.minorGoalWeight} />}
         {Boolean(invalidNumber) && <Message error={copy.invalidNumber} />}
         {minorNotice}
       </>,
@@ -199,19 +214,30 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
           </Text>
         </Card>
         {preview.error && !preview.isFetching && <>
-          <Message error={preview.error} />
+          <Message error={copy.calculateError} />
           <Action title={copy.retry} variant="outline" onPress={() => void preview.refetch()} />
         </>}
-        <Message error={save.error} />
+        {save.error && <Message error={copy.saveError} />}
+        {save.isSuccess && sessionError && <Message error={copy.reloadError} />}
       </>,
     },
   ];
   const step = steps[stepIndex];
 
+  // The second tap of a double tap lands on the next step's button.
+  const justStepped = () => Date.now() - steppedAt.current < 500;
+
+  function goTo(index: number) {
+    if (justStepped()) return;
+    steppedAt.current = Date.now();
+    Keyboard.dismiss();
+    setAgeFocused(false);
+    setStepIndex(index);
+  }
+
   function goBack() {
     save.reset();
-    Keyboard.dismiss();
-    setStepIndex((index) => Math.max(0, index - 1));
+    goTo(Math.max(0, stepIndex - 1));
   }
 
   function confirmSignOut() {
@@ -261,11 +287,9 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
           </Pressable>}
           <View style={styles.primaryButton}>
             {isReview ? <Action title={save.isPending ? copy.saving : copy.save}
-              disabled={!valid || busy} onPress={() => save.mutate()} />
-              : <Action title={copy.next} disabled={!step.ready} onPress={() => {
-                Keyboard.dismiss();
-                setStepIndex((index) => Math.min(index + 1, steps.length - 1));
-              }} />}
+              disabled={!valid || busy || preview.isFetching}
+              onPress={() => { if (!justStepped()) save.mutate(); }} />
+              : <Action title={copy.next} disabled={!step.ready} onPress={() => goTo(stepIndex + 1)} />}
           </View>
         </View>
       </View>

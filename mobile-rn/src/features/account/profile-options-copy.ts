@@ -28,7 +28,7 @@ export const profileOptionsCopy: Record<LabelLanguage, OptionsCopy> = {
       very_active: 'Vận động rất nhiều',
     },
     allergies: {
-      Peanuts: 'Đậu phộng', 'Tree nuts': 'Các loại hạt cây', 'Milk or lactose': 'Sữa hoặc lactose', Eggs: 'Trứng',
+      Peanuts: 'Đậu phộng', 'Tree nuts': 'Các loại hạt (hạt điều, hạnh nhân, óc chó…)', 'Milk or lactose': 'Sữa hoặc lactose', Eggs: 'Trứng',
       Fish: 'Cá', Shellfish: 'Tôm, cua, sò, ốc', Soy: 'Đậu nành', 'Wheat or gluten': 'Lúa mì hoặc gluten',
       Sesame: 'Mè (vừng)', 'Buckwheat (soba)': 'Kiều mạch (mì soba)',
     },
@@ -45,8 +45,8 @@ export const profileOptionsCopy: Record<LabelLanguage, OptionsCopy> = {
       modify_diet: '食事を見直す', plan_meals: '献立を立てる', manage_stress: 'ストレスを管理する', stay_active: '活動的に過ごす',
     },
     activity: {
-      sedentary: 'ほとんど運動しない', light: '軽い運動をする', moderate: '適度に運動する', active: 'よく運動する',
-      very_active: '非常によく運動する',
+      sedentary: 'ほとんど動かない（座っていることが多い）', light: '少し動く', moderate: 'ふつうに動く', active: 'よく動く',
+      very_active: 'とてもよく動く',
     },
     allergies: {
       Peanuts: 'ピーナッツ', 'Tree nuts': '木の実類', 'Milk or lactose': '乳・乳糖', Eggs: '卵', Fish: '魚',
@@ -81,6 +81,24 @@ export const profileOptionsCopy: Record<LabelLanguage, OptionsCopy> = {
     noConditionLimit: 'The app has no separate limits for this condition. Ask your doctor.',
   },
 };
+
+const plain = (value: string) => value.normalize('NFKC').trim().toLowerCase();
+
+/** A label, what stands before and inside its brackets, and each of the names it lists. */
+const namesIn = (label: string) =>
+  [label, ...label.split(/[()（）,、・…]| or | hoặc /)].map(plain).filter(Boolean);
+
+const allergyValues = new Map(Object.values(profileOptionsCopy).flatMap(({ allergies }) =>
+  Object.entries(allergies).flatMap(([value, label]) =>
+    [value, ...namesIn(value), ...namesIn(label)].map((name) => [plain(name), value] as const))));
+
+/**
+ * The value to store for a typed allergy: the listed one when it is named in any of the three languages, so that the
+ * server knows it. Anything else stays as typed.
+ */
+export function allergyValue(typed: string) {
+  return allergyValues.get(plain(typed)) ?? typed.trim();
+}
 
 /** The label of a stored value. A value the app does not offer, such as a typed allergy, is shown as it is. */
 export function optionLabel(labels: Record<string, string>, value: string) {
