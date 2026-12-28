@@ -77,9 +77,13 @@ test.each([
   expect(screen.getByText('home')).toBeOnTheScreen();
 });
 
-function tapMealReminder(identifier: string) {
+function sendMealTap(identifier: string) {
   const tap = jest.mocked(Notifications.addNotificationResponseReceivedListener).mock.lastCall![0];
-  act(() => tap({ notification: { request: { identifier, content: { data: { kind: 'meal' } } } } } as never));
+  tap({ notification: { request: { identifier, content: { data: { kind: 'meal' } } } } } as never);
+}
+
+function tapMealReminder(identifier: string) {
+  act(() => sendMealTap(identifier));
   settle();
   settle();
 }
@@ -129,4 +133,34 @@ test.each([
   expect(screen.getByText('home')).toBeOnTheScreen();
   expect(screen.queryByText(/^screen /)).toBeNull();
   expect(router.canGoBack()).toBe(false);
+});
+
+// As on a phone: React renders when it wants to, not before the tap handler returns.
+test('a reminder tapped outside act, with real timers, reaches home every time', async () => {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const app = open('/');
+  jest.useRealTimers();
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    const landed: string[] = [];
+    for (let round = 0; round < 5; round += 1) {
+      router.push('/more');
+      await wait();
+      router.push('/add');
+      await wait();
+      expect(app.getPathname()).toBe('/add');
+      await new Promise((resolve) => setImmediate(resolve));
+      sendMealTap('real-' + round);
+      // A busy phone: a timer set by the tap is due before React has rendered.
+      const busyUntil = Date.now() + 5;
+      while (Date.now() < busyUntil);
+      await wait();
+      landed.push(app.getPathname());
+    }
+    expect(landed).toEqual(Array(5).fill('/'));
+    expect(router.canGoBack()).toBe(false);
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+  }
 });
