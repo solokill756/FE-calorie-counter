@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
   period: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   periodLabel: { flex: 1, textAlign: 'center', color: colors.ink, fontWeight: '600', fontSize: 14 },
   calories: { color: colors.action, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  nutrient: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
+  nutrient: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     flexWrap: 'wrap', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 9 },
   macro: { gap: 6, paddingBottom: 6 },
   muted: { color: colors.muted, fontSize: 14 },

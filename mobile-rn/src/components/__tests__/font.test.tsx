@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { PixelRatio, StyleSheet } from 'react-native';
 import { AppFont } from '../font';
-import { Field, Text, TextInput } from '../ui';
+import { colors, Field, Text, TextInput } from '../ui';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -35,7 +35,7 @@ test('a text inside a text keeps the font and the colour around it, unless it ha
 
 test('text fields follow the same rule', () => {
   render(<AppFont value><TextInput accessibilityLabel="a" style={{ fontWeight: '600' }} /><Field label="b" /></AppFont>);
-  expect(StyleSheet.flatten(screen.getAllByLabelText('a')[0].props.style)).toEqual({ fontFamily: 'BeVietnamPro_600SemiBold' });
+  expect(StyleSheet.flatten(screen.getAllByLabelText('a')[0].props.style)).toEqual({ color: colors.ink, fontFamily: 'BeVietnamPro_600SemiBold' });
   expect(StyleSheet.flatten(screen.getAllByLabelText('b')[0].props.style)).toMatchObject({ fontFamily: 'BeVietnamPro_400Regular' });
 });
 

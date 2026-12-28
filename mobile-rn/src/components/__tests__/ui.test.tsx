@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { resetLanguageForTests } from '../../features/labels/language';
 import { ApiError } from '../../lib/api-client';
-import { Action, Card, ChoiceTabs, colors, Field, Loading, Message, PickRow, Sheet, Text } from '../ui';
+import { Action, Card, ChoiceTabs, colors, Field, Loading, Message, PickRow, Sheet, Text, TextInput } from '../ui';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -96,6 +96,36 @@ it('shows which row is picked, and tells it', () => {
   expect(pick).toHaveBeenCalledTimes(1);
 });
 
+it('takes no answer while it is disabled, and says so', () => {
+  const answer = jest.fn();
+  render(<Card>
+    <ChoiceTabs options={['Ngày', 'Tuần']} value="Ngày" onChange={answer} disabled />
+    <PickRow label="Giảm cân" selected onPress={answer} disabled />
+    <PickRow label="Giữ cân" detail="như bây giờ" selected={false} onPress={answer} disabled />
+  </Card>);
+  const parts = [
+    screen.getByRole('tab', { name: 'Ngày', selected: true, disabled: true }),
+    screen.getByRole('tab', { name: 'Tuần', selected: false, disabled: true }),
+    screen.getByRole('radio', { name: 'Giảm cân', checked: true, disabled: true }),
+    screen.getByRole('radio', { name: 'Giữ cân, như bây giờ', checked: false, disabled: true }),
+  ];
+  for (const part of parts) {
+    fireEvent.press(part);
+    expect(part).toHaveStyle({ opacity: 0.65 });
+  }
+  expect(answer).not.toHaveBeenCalled();
+  expect(screen.getByText('như bây giờ')).toHaveStyle({ color: colors.ink });
+});
+
+it.each([['ios', colors.action], ['android', undefined]] as const)('a bare text field can be read on %s', (os, selection) => {
+  const system = jest.replaceProperty(Platform, 'OS', os);
+  render(<TextInput accessibilityLabel="Tên" />);
+  expect(screen.getByLabelText('Tên')).toHaveStyle({ color: colors.ink });
+  // On Android it would also colour the marked text, which `cursorColor` leaves alone.
+  expect(screen.getByLabelText('Tên').props.selectionColor).toBe(selection);
+  system.restore();
+});
+
 it('keeps pills and rows apart from the card or sheet they are on', () => {
   const parts = <>
     <ChoiceTabs options={['Ngày', 'Tuần']} value="Ngày" onChange={jest.fn()} />
@@ -125,7 +155,8 @@ it('closes the sheet by what is behind it and by the back button, but not while 
   const close = jest.fn();
   const sheet = (closable?: boolean) => <Sheet onClose={close} closeLabel="Đóng" closable={closable}><Text>nội dung</Text></Sheet>;
   render(sheet());
-  expect(screen.getByText('nội dung')).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('nội dung'));
+  expect(close).not.toHaveBeenCalled();
   fireEvent.press(screen.getByRole('button', { name: 'Đóng' }));
   act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
   expect(close).toHaveBeenCalledTimes(2);
