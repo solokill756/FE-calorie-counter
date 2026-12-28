@@ -15,7 +15,7 @@ export function AdviceText({ view }: { view: AdviceView }) {
   ].filter((note) => note !== false);
 
   return <>
-    <SectionTitle icon="auto-awesome">
+    <SectionTitle icon={origin === 'ai' ? 'auto-awesome' : undefined}>
       {title ?? (origin === 'figures_only' ? copy.figuresTitle : copy.adviceTitle)}
     </SectionTitle>
     {origin === 'not_enough_data' && <Body>{copy.daysNeeded(daysNeeded)}</Body>}
@@ -31,8 +31,8 @@ export function AdviceText({ view }: { view: AdviceView }) {
 /** Shows nothing while there is nothing to say, also when the server cannot be reached. */
 export function AdviceCard() {
   const { view, queryKey } = useDailyAdvice();
-  const feedback = useAdviceFeedback(queryKey);
-  const consent = useAdviceConsent();
+  const feedback = useAdviceFeedback(queryKey, view);
+  const consent = useAdviceConsent(view);
   if (!view) return null;
 
   const { id, origin } = view;
@@ -47,14 +47,15 @@ export function AdviceCard() {
         {id !== null && choices.map(([value, label]) => {
           const selected = view.feedback === value;
           return <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected }}
-            disabled={feedback.isPending} onPress={() => { if (!selected) feedback.mutate({ id, value }); }}
+            disabled={feedback.isPending} onPress={() => { if (!selected) feedback.send({ id, value }); }}
             style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
             <Text style={styles.choiceText}>{label}</Text>
           </Pressable>;
         })}
       </View>}
-      {view.consent === null && view.aiAvailable && <ConsentQuestion copy={copy} failed={consent.isError}
-        disabled={consent.isPending} onAnswer={(allowed) => consent.mutate(allowed)} />}
+      {feedback.failed && <Text accessibilityLiveRegion="polite" style={styles.note}>{copy.feedbackError}</Text>}
+      {consent.allowed === null && view.aiAvailable && <ConsentQuestion copy={copy} failed={consent.failed}
+        disabled={consent.isSaving} onAnswer={consent.choose} />}
     </Card>
   );
 }

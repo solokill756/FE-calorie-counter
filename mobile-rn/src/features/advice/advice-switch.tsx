@@ -9,7 +9,7 @@ import { useAdvice, useAdviceConsent } from './use-advice';
 export function AdviceSwitch() {
   const { language } = useLabelLanguage();
   const { query } = useAdvice();
-  const consent = useAdviceConsent();
+  const consent = useAdviceConsent(query.data);
   const copy = adviceCopy[language];
 
   if (!query.data) {
@@ -24,11 +24,12 @@ export function AdviceSwitch() {
   return <View style={styles.block}>
     <View style={styles.row}>
       <View style={styles.label}><Body>{copy.aiSwitch}</Body></View>
-      <Switch accessibilityRole="switch" accessibilityLabel={copy.aiSwitch} value={query.data.consent === true}
-        disabled={consent.isPending} trackColor={{ true: colors.action }} onValueChange={(allowed) => consent.mutate(allowed)} />
+      <Switch accessibilityRole="switch" accessibilityLabel={copy.aiSwitch} value={consent.allowed === true}
+        disabled={consent.isSaving} trackColor={{ true: colors.action }} onValueChange={consent.choose} />
     </View>
+    {!query.data.aiAvailable && <Text style={styles.note}>{copy.aiUnavailable}</Text>}
     <Text style={styles.note}>{copy.consentBody}</Text>
-    {consent.isError && <Text accessibilityRole="alert" style={styles.error}>{copy.aiSwitchError}</Text>}
+    {consent.failed && <Text accessibilityRole="alert" style={styles.error}>{copy.aiSwitchError}</Text>}
   </View>;
 }
 

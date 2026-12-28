@@ -20,17 +20,17 @@ it.each(['vi', 'ja', 'en'] as const)('has only filled and careful sentences in %
 it('asks for consent in the agreed words', () => {
   expect(adviceCopy.vi).toMatchObject({
     consentTitle: 'Cho phép AI viết lời khuyên cho bạn?',
-    consentBody: 'Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài: chủ đề hôm nay (ví dụ muối), tên tối đa 5 món trong nhật ký của bạn, và các lời khuyên gần đây, kể cả câu bạn đã chấm “Không hợp”. App chọn chủ đề và món dựa trên số liệu, mục tiêu, dị ứng và bệnh bạn đã khai, nhưng không gửi các thông tin đó. App cũng không gửi tên, email hay ảnh. Bạn có thể tắt trong Hồ sơ.',
+    consentBody: 'Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài: chủ đề hôm nay (ví dụ muối), ngôn ngữ bạn chọn, tên tối đa 5 món trong nhật ký, và các lời khuyên gần đây (có thể có tên món khác), kể cả câu bạn đã chấm “Không hợp”. App chọn chủ đề và món dựa trên số liệu trong nhật ký và thông tin bạn đã khai (như tuổi, cân nặng, mục tiêu, dị ứng, bệnh), nhưng không gửi các số liệu và thông tin đó. App cũng không gửi tên, email hay ảnh. Bạn có thể tắt trong Hồ sơ.',
     consentYes: 'Cho phép', consentNo: 'Không, cảm ơn',
   });
   expect(adviceCopy.ja).toMatchObject({
     consentTitle: 'AIによるアドバイスの作成を許可しますか？',
-    consentBody: 'アドバイスを作るため、次の情報を外部のAIサービスに送信します：今日のテーマ（食塩など）、記録した食品のうち最大5品の名前、最近のアドバイス（「合わない」を選んだものを含む）。テーマと食品は、記録した数値、目標、登録したアレルギーや病気をもとにアプリが選びますが、これらの情報は送信しません。氏名、メールアドレス、写真も送信しません。プロフィールでいつでもオフにできます。',
+    consentBody: 'アドバイスを作るため、次の情報を外部のAIサービスに送信します：今日のテーマ（食塩など）、選んだ言語、記録した食品のうち最大5品の名前、最近のアドバイス（ほかの食品名を含む場合があり、「合わない」を選んだものも含みます）。テーマと食品は、記録した数値や登録した情報（年齢、体重、目標、アレルギー、病気など）をもとにアプリが選びますが、数値や登録した情報そのものは送信しません。氏名、メールアドレス、写真も送信しません。プロフィールでいつでもオフにできます。',
     consentYes: '許可する', consentNo: '許可しない',
   });
   expect(adviceCopy.en).toMatchObject({
     consentTitle: 'Let AI write your advice?',
-    consentBody: 'To write advice, the app sends an outside AI service: today\'s topic (such as salt), the names of up to 5 foods from your diary, and recent advice, including any you marked “Not for me”. The app picks the topic and foods from your figures, targets, allergies and conditions, but does not send those. It does not send your name, email or photos either. You can turn this off in Profile.',
+    consentBody: 'To write advice, the app sends an outside AI service: today\'s topic (such as salt), your chosen language, the names of up to 5 foods from your diary, and recent advice (which may name other foods), including any you marked “Not for me”. The app picks the topic and foods from your diary figures and the details you gave (such as age, weight, goals, allergies and conditions), but does not send those figures or details. It does not send your name, email or photos either. You can turn this off in Profile.',
     consentYes: 'Allow', consentNo: 'No thanks',
   });
 });
@@ -57,4 +57,6 @@ it('uses the agreed words', () => {
     why: 'Why?', helpful: 'Helpful', notForMe: 'Not for me',
   });
   expect(adviceCopy.en.daysNeeded(2)).toBe('Log 2 more days for your first advice.');
+  expect(adviceCopy.en.daysNeeded(1)).toBe('Log 1 more day for your first advice.');
+  expect(adviceCopy.ja.foodsNote).toBe('記録1回あたりの平均量（わかっている分のみ）');
 });

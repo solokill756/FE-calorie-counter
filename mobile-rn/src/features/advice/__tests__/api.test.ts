@@ -31,14 +31,27 @@ it('sends feedback for one piece of advice', async () => {
 it.each([true, false])('saves the choice %s', async (allowed) => {
   const { request, advice } = setup({ ok: true });
   await advice.setConsent(allowed);
-  expect(request).toHaveBeenCalledWith('api/advice/consent', { method: 'PUT', body: { allowed } });
+  expect(request).toHaveBeenCalledWith('api/advice/consent', {
+    method: 'PUT', body: { allowed }, signal: expect.any(AbortSignal),
+  });
 });
 
-describe('waiting for new advice', () => {
+describe('waiting for an answer', () => {
   beforeEach(() => { jest.useFakeTimers(); });
   afterEach(() => { jest.useRealTimers(); });
 
-  it('stops by itself after 25 seconds', async () => {
+  it('gives up on saving the choice after 15 seconds, also when the request does not stop', async () => {
+    const request = jest.fn((_path: string, _options?: RequestOptions) => new Promise(() => undefined));
+    const failed = expect(createAdviceApi({ request } as unknown as ApiClient).setConsent(false)).rejects.toThrow();
+    const signal = request.mock.calls[0][1]?.signal;
+    jest.advanceTimersByTime(14_999);
+    expect(signal?.aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(signal?.aborted).toBe(true);
+    await failed;
+  });
+
+  it('stops asking for new advice after 25 seconds', async () => {
     const request = jest.fn((_path: string, options?: RequestOptions) => new Promise((_resolve, reject) => {
       options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
     }));
@@ -54,6 +67,7 @@ describe('waiting for new advice', () => {
 
   it('leaves no timer behind once answered', async () => {
     await setup({}).advice.generate('en');
+    await setup({}).advice.setConsent(true);
     expect(jest.getTimerCount()).toBe(0);
   });
 });

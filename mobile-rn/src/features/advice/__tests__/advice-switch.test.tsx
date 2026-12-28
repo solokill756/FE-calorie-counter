@@ -82,6 +82,13 @@ test('goes back and says so when the choice could not be saved', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Chưa lưu được lựa chọn này. Hãy thử lại.');
 });
 
+test.each([[false, true], [true, false]])('with aiAvailable %s it says so: %s', async (aiAvailable, says) => {
+  today.mockResolvedValue(view(true, aiAvailable));
+  open();
+  await waitFor(() => expect(toggle()).toBeOnTheScreen());
+  expect(screen.queryAllByText('Hiện chưa có lời khuyên từ AI cho bạn. Lựa chọn này vẫn được lưu.')).toHaveLength(says ? 1 : 0);
+});
+
 test('is left out when the server has no advice', async () => {
   today.mockRejectedValue(new ApiError(404, 'Not found'));
   open();
