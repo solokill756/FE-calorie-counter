@@ -24,6 +24,10 @@ export function createProgressApi(api: ApiClient) {
     ),
     trends: (from: string, to: string) => api.request<{
       summary: { adherenceScore: number; currentStreak: number; bestStreak: number };
+      days?: {
+        date: string; weightKg: number | null; caloriesIn: number; netCalories: number;
+        waterMl: number; diaryCompleted: boolean; calorieTarget: number;
+      }[];
     }>('api/progress/trends', { query: { from, to } }),
 
   };

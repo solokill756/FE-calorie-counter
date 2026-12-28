@@ -16,7 +16,12 @@ export type RecipeDraft = {
   ingredients: Ingredient[]; steps: Step[]; shareWith: number;
   sourceType?: string; dateKey?: string; mealSlot?: Meal; score?: number; warnings?: string[];
 };
-export type Recipe = RecipeDraft & { id: number };
+export type Recipe = RecipeDraft & {
+  id: number;
+  nutritionPerServing?: Pick<Ingredient, 'calories' | 'protein' | 'carbs' | 'fat'>;
+  safetyWarnings?: string[];
+  generationWarnings?: string[];
+};
 
 type Generated = {
   recipe: Partial<Omit<RecipeDraft, 'ingredients'>> & {
@@ -36,7 +41,7 @@ type StapleFood = Omit<FoodDetails, 'id' | 'description'> & {
   foodName?: string;
 };
 
-type Detection = {
+export type Detection = {
   clientIngredientId: string; detectedName: string;
   candidates: { foodId: number; foodName: string; brandName?: string }[];
 };
@@ -109,6 +114,7 @@ export function createRecipeApi(api: ApiClient) {
     generate: (foodIds: number[], mealSlot: Meal, date: string, constraints?: { maxTimeMinutes?: number }, signal?: AbortSignal) =>
       api.request<Generated>('recipe-builder/generate', { method: 'POST', signal, body: { foodIds, mealSlot, date, constraints } }),
     list: () => api.request<Recipe[]>('recipe-builder/recipes'),
+    listCommunity: () => api.request<Recipe[]>('recipe-builder/recipes', { query: { includeCommunity: true } }),
     detail: (id: number) => api.request<Recipe>(`recipe-builder/recipes/${id}`),
     save: (body: RecipeDraft, id?: number, signal?: AbortSignal) => api.request<Recipe>(
       id ? `recipe-builder/recipes/${id}` : 'recipe-builder/recipes', { method: id ? 'PUT' : 'POST', body: recipePayload(body), signal },

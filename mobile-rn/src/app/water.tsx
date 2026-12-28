@@ -1,10 +1,15 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Action, Body, Card, Field, Loading, Message, Screen } from '../components/ui';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { createWaterApi } from '../features/water/api';
-import { localDateKey, nextDate } from '../lib/local-date';
+import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
+
+const historyDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' });
 
 export default function Water() {
   const { api } = useSession();
@@ -12,8 +17,10 @@ export default function Water() {
   const service = createWaterApi(api);
   const date = localDateKey(new Date());
   const mealWater = useQuery({ queryKey: ['water', date], queryFn: service.today });
-  const history = useQuery({ queryKey: ['water', 'history', date], queryFn: () => service.history(nextDate(date, -6), date) });
+  const history = useQuery({ queryKey: ['water', 'history', date], queryFn: () => service.history(nextDate(date, -13), date) });
   const [amount, setAmount] = useState('');
+  const [showEntry, setShowEntry] = useState(false);
+  const [custom, setCustom] = useState(false);
   const value = Number(amount);
   const valid = amount.trim().length > 0 && Number.isInteger(value) && value >= 0;
   const save = useMutation({
@@ -21,27 +28,91 @@ export default function Water() {
       action === 'add' ? service.add(volume, date) : service.set(volume),
     onSuccess: async () => {
       setAmount('');
+      setShowEntry(false);
       await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, date)]);
     },
   });
+  const entries = [...(history.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
+
+  function openEntry() {
+    save.reset();
+    setAmount('');
+    setCustom(false);
+    setShowEntry(true);
+  }
 
   return (
-    <Screen title="Water">
-      {mealWater.isPending && <Loading />}
-      <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
-      {mealWater.data && <Card><Body>{mealWater.data.amountMl} / {mealWater.data.targetMl} ml today</Body></Card>}
-      <Action title="Add 250 ml" disabled={save.isPending} onPress={() => save.mutate({ action: 'add', volume: 250 })} />
-      <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
-      <Action title="Add amount" disabled={!valid || value === 0 || save.isPending} onPress={() => save.mutate({ action: 'add', volume: value })} />
-      <Action title="Set today's total" disabled={!valid || save.isPending} onPress={() => save.mutate({ action: 'set', volume: value })} />
-      <Message error={save.error} />
-      <Card>
-        <Body>Last 7 days</Body>
+    <View style={styles.page}>
+      <Screen>
+        <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
+        {mealWater.data && <Card>
+          <SectionTitle icon="water-drop">Today</SectionTitle>
+          <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>/ {mealWater.data.targetMl} ml</Text></Text>
+        </Card>}
+        <SectionTitle>Last 14 days</SectionTitle>
         {history.isPending && <Loading />}
-        {history.data?.length === 0 && <Body>No water logged.</Body>}
-        {history.data?.map((item) => <Body key={item.date}>{item.date} · {item.amountMl} ml</Body>)}
         <Message error={history.error} retry={() => void history.refetch()} />
-      </Card>
-    </Screen>
+        {history.isSuccess && !entries.length && <Card><Body>No water entries in this range.</Body></Card>}
+        {entries.map((item) => {
+          const day = parseLocalDate(item.date);
+          return <Card key={item.date}>
+            <View style={styles.row}>
+              <MaterialIcons name="water-drop" size={26} color={colors.tertiary} />
+              <Text style={styles.day}>{day ? historyDate.format(day) : item.date}</Text>
+              <Text style={styles.amount}>{item.amountMl} ml</Text>
+            </View>
+          </Card>;
+        })}
+      </Screen>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
+        <Pressable accessibilityRole="button" onPress={openEntry} disabled={save.isPending}
+          style={({ pressed }) => [styles.log, (pressed || save.isPending) && styles.pressed]}>
+          <MaterialIcons name="water-drop" color={colors.surface} size={21} />
+          <Text style={styles.logText}>Log water</Text>
+        </Pressable>
+      </SafeAreaView>
+      <Modal visible={showEntry} transparent animationType="slide"
+        onRequestClose={() => { if (!save.isPending) setShowEntry(false); }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modal}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close water entry" style={StyleSheet.absoluteFill}
+            disabled={save.isPending} onPress={() => setShowEntry(false)} />
+          <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
+            <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+              <View style={styles.grabber} />
+              <SectionTitle>Add water</SectionTitle>
+              {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${volume} ml`} variant="outline"
+                disabled={save.isPending} onPress={() => save.mutate({ action: 'add', volume })} />)}
+              {!custom && <Action title="Custom amount" variant="text" onPress={() => setCustom(true)} />}
+              {custom && <>
+                <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
+                <Action title="Add amount" disabled={!valid || value === 0 || save.isPending}
+                  onPress={() => save.mutate({ action: 'add', volume: value })} />
+                <Action title="Set today's total" variant="outline" disabled={!valid || save.isPending}
+                  onPress={() => save.mutate({ action: 'set', volume: value })} />
+              </>}
+              <Message error={save.error} />
+            </ScrollView>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.background },
+  total: { color: colors.tertiary, fontSize: 29, fontWeight: '700' },
+  totalLabel: { color: colors.muted, fontSize: 15, fontWeight: '500' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  day: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  amount: { color: colors.muted, fontSize: 15, fontWeight: '600' },
+  footer: { alignItems: 'flex-end', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
+  log: { minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: colors.tertiary,
+    flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logText: { color: colors.surface, fontSize: 15, fontWeight: '600' },
+  pressed: { opacity: 0.75 },
+  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000065' },
+  sheet: { maxHeight: '90%', borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: colors.surface },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, gap: 10 },
+  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 8 },
+});

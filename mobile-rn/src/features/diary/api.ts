@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { ApiClient } from '../../lib/api-client';
 import type { FoodDetails } from '../food/api';
+import type { FoodNutrientFilters } from '../food/nutrient-filters';
 import { localDateKey, nextDate } from '../../lib/local-date';
 
 export const meals = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
@@ -39,15 +40,28 @@ export type Diary = {
 };
 
 type Macro = { current: number; target: number };
+type DashboardAlert = {
+  id: string;
+  type?: string;
+  severity?: string;
+  title?: string;
+  message: string;
+  current?: number | null;
+  limit?: number | null;
+  unit?: string;
+};
 
 export type Dashboard = {
   date: string;
-  user?: { displayName: string };
-  calories: { target: number; consumed: number; remaining: number; burned: number };
+  user?: { displayName: string; avatarUrl?: string | null };
+  calories: { target: number; consumed: number; remaining: number; burned: number; status?: string };
   macros?: { protein: Macro; carbs: Macro; fat: Macro };
   water?: { currentMl: number; targetMl: number };
   exercise?: { minutes: number; caloriesBurned: number; workoutCount: number };
   weight?: { currentKg?: number | null; goalKg?: number | null };
+  alerts?: DashboardAlert[];
+  aiSuggestion?: { title: string; message: string };
+  checklist?: { foodLogged: boolean; waterLogged: boolean; exerciseLogged: boolean; weightLogged: boolean };
 };
 
 
@@ -68,9 +82,9 @@ export function createDiaryApi(api: ApiClient) {
     getSuggestion: (date: string) => api.request<{ title: string; message: string }>('api/dashboard/today/suggestion', {
       query: { date },
     }),
-    async recentFoods(date: string) {
+    async recentFoods(date: string, startDate = nextDate(date, -30)) {
       const { items } = await api.request<{ items: { food?: FoodDetails | null }[] }>('api/LogFood', {
-        query: { startDate: nextDate(date, -30), endDate: date, page: 1, pageSize: 30 },
+        query: { startDate, endDate: date, page: 1, pageSize: 30 },
       });
       const recent = new Map<number, FoodDetails>();
       for (const item of items) {
@@ -79,8 +93,11 @@ export function createDiaryApi(api: ApiClient) {
       }
       return [...recent.values()];
     },
-    searchFoods: (query: string, page: number) => api.request<FoodPage>('api/Food', {
-      query: { search: query || undefined, includeAll: true, page, pageSize: 20 },
+    searchFoods: (query: string, page: number, filters?: FoodNutrientFilters) => api.request<FoodPage>('api/Food', {
+      query: {
+        search: query || undefined, includeAll: true, page, pageSize: 20,
+        nutrientFilters: filters && JSON.stringify(filters),
+      },
     }),
     logFood: (input: FoodLogInput) => api.request<void>('api/LogFood', {
       method: 'POST',
@@ -117,10 +134,14 @@ export function entriesForMeal(diary: Diary, meal: Meal) {
 }
 
 export async function refreshDiaryViews(queryClient: QueryClient, dateKey: string) {
+  // Refresh AI suggestions in the background so they do not delay a saved log.
+  void queryClient.invalidateQueries({ queryKey: ['suggestion', dateKey] });
+
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['diary', dateKey] }),
     queryClient.invalidateQueries({ queryKey: ['dashboard', dateKey] }),
     queryClient.invalidateQueries({ queryKey: ['nutrition'] }),
+    queryClient.invalidateQueries({ queryKey: ['progress', 'trends'] }),
     queryClient.invalidateQueries({ queryKey: ['recent-foods'] }),
   ]);
 }

@@ -19,7 +19,8 @@ export function createExerciseApi(api: ApiClient) {
     list: (query: string, page: number, mineOnly: boolean) => api.request<Page<Exercise>>('api/exercises', {
       query: { q: query || undefined, page, limit: 20, mineOnly: mineOnly || undefined },
     }),
-    logs: (page: number) => api.request<Page<ExerciseLog>>('api/exercise-logs', { query: { page, limit: 20 } }),
+    logs: (page: number, range?: { from: string; to: string }) =>
+      api.request<Page<ExerciseLog>>('api/exercise-logs', { query: { page, limit: 20, ...range } }),
     save: (body: Omit<Exercise, 'id'>, id?: number) =>
       api.request<Exercise>(id ? `api/exercises/${id}` : 'api/exercises', { method: id ? 'PATCH' : 'POST', body }),
     deleteExercise: (id: number) => api.request<void>(`api/exercises/${id}`, { method: 'DELETE' }),

@@ -4,6 +4,7 @@ import SearchFood from '../../../app/food/search';
 import { logFoodAndRefresh } from '../../diary/api';
 
 jest.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
   router: { back: jest.fn() },
   useLocalSearchParams: () => ({ date: '2026-11-21', meal: 'breakfast' }),
 }));
@@ -24,9 +25,9 @@ test('rounds food labels while keeping full serving precision in the diary reque
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   render(<QueryClientProvider client={client}><SearchFood /></QueryClientProvider>);
 
-  expect(await screen.findByText('12.35 kcal')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: 'Select' }));
-  expect(screen.getByText('Protein · 0.3 g')).toBeOnTheScreen();
+  expect(await screen.findByText(/12[.]35 kcal/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Banana' }));
+  expect(screen.getByText('0.3 g')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
   await waitFor(() => expect(logFoodAndRefresh).toHaveBeenCalledWith(expect.anything(), client,
     expect.objectContaining({ foodId: 1, servingSize: 120.34567 })));

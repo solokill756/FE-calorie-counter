@@ -1,20 +1,52 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
-import { Action, Screen } from '../components/ui';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, Screen, type MaterialIconName } from '../components/ui';
 import { localDateKey } from '../lib/local-date';
+
+function AddOption({ title, icon, color, compact = false, onPress }: {
+  title: string; icon: MaterialIconName; color: string; compact?: boolean; onPress(): void;
+}) {
+  return <Pressable accessibilityRole="button" onPress={onPress}
+    style={({ pressed }) => [styles.option, compact && styles.compact, pressed && styles.pressed]}>
+    <View style={[styles.icon, { backgroundColor: color + '16' }]}>
+      <MaterialIcons name={icon} size={compact ? 22 : 26} color={color} />
+    </View>
+    <Text style={[styles.label, compact && styles.compactLabel]}>{title}</Text>
+    {compact && <MaterialIcons name="chevron-right" size={21} color={colors.muted} />}
+  </Pressable>;
+}
 
 export default function Add() {
   const date = localDateKey(new Date());
-  function open(path: '/water' | '/weight/form' | '/exercise' | '/recipes' | '/recipes/photo') {
-    router.replace(path);
-  }
   return (
-    <Screen title="Add">
-      <Action title="Log food" onPress={() => router.replace({ pathname: '/food/search', params: { date, meal: 'breakfast' } })} />
-      <Action title="Add water" onPress={() => open('/water')} />
-      <Action title="Record weight" onPress={() => open('/weight/form')} />
-      <Action title="Log exercise" onPress={() => open('/exercise')} />
-      <Action title="Suggest a recipe" onPress={() => open('/recipes')} />
-      <Action title="Use an ingredient photo" onPress={() => open('/recipes/photo')} />
+    <Screen>
+      <View style={styles.row}>
+        <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
+          router.replace({ pathname: '/food/search', params: { date, meal: 'breakfast' } })} />
+        <AddOption title="Log Water" icon="water-drop" color={colors.tertiary} onPress={() => router.replace('/water')} />
+      </View>
+      <View style={styles.row}>
+        <AddOption title="AI Suggest Recipe" icon="auto-awesome" color={colors.secondary}
+          onPress={() => router.replace({ pathname: '/recipes', params: { suggest: '1' } })} />
+        <AddOption title="AI Photo Recipe" icon="image-search" color={colors.action}
+          onPress={() => router.replace('/recipes/photo')} />
+      </View>
+      <AddOption title="Weight" icon="monitor-weight" color={colors.secondary} compact
+        onPress={() => router.replace('/weight/form')} />
+      <AddOption title="Exercise" icon="fitness-center" color="#C4471F" compact
+        onPress={() => router.replace('/exercise')} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12 },
+  option: { minHeight: 91, flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8,
+    borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  compact: { minHeight: 55, flex: 0, flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 12, gap: 12 },
+  pressed: { backgroundColor: colors.track },
+  icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  label: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  compactLabel: { flex: 1, textAlign: 'left' },
+});

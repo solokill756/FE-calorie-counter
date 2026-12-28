@@ -1,12 +1,38 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
-import { Action, Body, Card, Message, Screen } from '../../components/ui';
+import type { ComponentProps } from 'react';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Card, colors, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+
+const destinations = [
+  { label: 'Profile', icon: 'person-outline', href: '/profile' },
+  { label: 'Goal', icon: 'flag', href: '/profile/goal' },
+  { label: 'Exercise', icon: 'fitness-center', href: '/exercise' },
+  { label: 'Pantry', icon: 'inventory-2', href: '/pantry' },
+  { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes' },
+] as const;
+
+function MenuRow({ label, icon, onPress, destructive = false, disabled = false }: {
+  label: string; icon: ComponentProps<typeof MaterialIcons>['name']; onPress: () => void;
+  destructive?: boolean; disabled?: boolean;
+}) {
+  const accent = destructive ? colors.error : colors.action;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.menuRow, (pressed || disabled) && styles.pressed]}>
+    <View style={[styles.menuIcon, destructive && styles.destructiveIcon]}>
+      <MaterialIcons name={icon} size={21} color={accent} />
+    </View>
+    <Text style={[styles.menuText, destructive && styles.destructiveText]}>{label}</Text>
+    <MaterialIcons name="chevron-right" size={21} color={colors.muted} />
+  </Pressable>;
+}
 
 export default function More() {
   const { account, profile, signOut } = useSession();
   const remove = useMutation({ mutationFn: account.deleteAccount });
+  const name = profile?.displayName?.trim() || 'Guest';
 
   function confirmDelete() {
     Alert.alert('Delete your account?', 'Your account and its data will be permanently deleted.', [
@@ -16,19 +42,51 @@ export default function More() {
   }
 
   return (
-    <Screen title="More">
+    <Screen>
       <Card>
-        <Body>{profile?.displayName}</Body>
-        <Body>{profile?.email}</Body>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open profile"
+          style={styles.profile} onPress={() => router.push('/profile')}>
+          <View style={styles.avatar}>
+            {profile?.avatarUrl ? <Image source={{ uri: profile.avatarUrl }} style={styles.avatarImage} />
+              : <Text style={styles.initial}>{name[0].toUpperCase()}</Text>}
+          </View>
+          <View style={styles.identity}>
+            <Text accessibilityRole="header" style={styles.name}>{name}</Text>
+            {profile?.email && <Text style={styles.email}>{profile.email}</Text>}
+          </View>
+          <MaterialIcons name="chevron-right" size={23} color={colors.muted} />
+        </Pressable>
       </Card>
-      <Action title="Profile" onPress={() => router.push('/profile')} />
-      <Action title="Goal" onPress={() => router.push('/profile/goal')} />
-      <Action title="Exercise" onPress={() => router.push('/exercise')} />
-      <Action title="Pantry" onPress={() => router.push('/pantry')} />
-      <Action title="Recipes" onPress={() => router.push('/recipes')} />
-      <Action title="Sign out" onPress={() => void signOut().catch(() => undefined)} />
-      <Action title="Delete account" disabled={remove.isPending} onPress={confirmDelete} />
+      <View style={styles.menu}>
+        {destinations.map(({ label, icon, href }) =>
+          <MenuRow key={href} label={label} icon={icon} onPress={() => router.push(href)} />)}
+      </View>
+      <View style={styles.menu}>
+        <MenuRow label="Sign out" icon="logout" onPress={() => void signOut().catch(() => undefined)} />
+        <MenuRow label="Delete account" icon="delete-outline" destructive disabled={remove.isPending} onPress={confirmDelete} />
+      </View>
       <Message error={remove.error} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 58, height: 58, borderRadius: 29, overflow: 'hidden', backgroundColor: colors.action,
+    alignItems: 'center', justifyContent: 'center' },
+  avatarImage: { width: '100%', height: '100%' },
+  initial: { color: colors.surface, fontSize: 22, fontWeight: '700' },
+  identity: { flex: 1, gap: 4 },
+  name: { color: colors.ink, fontSize: 18, fontWeight: '600' },
+  email: { color: colors.muted, fontSize: 14 },
+  menu: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.line,
+    overflow: 'hidden', gap: StyleSheet.hairlineWidth },
+  menuRow: { minHeight: 57, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
+    paddingVertical: 8, gap: 12, borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
+  pressed: { opacity: 0.55 },
+  menuIcon: { borderRadius: 10, width: 38, height: 38, backgroundColor: colors.actionContainer,
+    alignItems: 'center', justifyContent: 'center' },
+  destructiveIcon: { backgroundColor: '#F9DEDC' },
+  menuText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '500' },
+  destructiveText: { color: colors.error },
+});

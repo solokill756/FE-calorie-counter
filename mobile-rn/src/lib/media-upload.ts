@@ -1,13 +1,19 @@
+import { isRunningInExpoGo } from 'expo';
+import * as picker from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
-import { getDownloadURL, getStorage, putFile, ref } from '@react-native-firebase/storage';
+import { createRecipeApi, type Detection } from '../features/recipes/api';
+import type { ApiClient } from './api-client';
 
 export async function pickImage(source: 'camera' | 'library') {
-  const picker = await import('expo-image-picker');
   if (source === 'camera') {
     const permission = await picker.requestCameraPermissionsAsync();
     if (!permission.granted) throw new Error('Camera access is required to take a photo.');
   }
-  const options = { mediaTypes: ['images'] as ['images'], quality: 0.8 };
+  const options = {
+    mediaTypes: ['images'] as ['images'],
+    quality: 0.8,
+    preferredAssetRepresentationMode: picker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+  };
   const result = source === 'camera' ? await picker.launchCameraAsync(options)
     : await picker.launchImageLibraryAsync(options);
   return result.canceled ? null : result.assets[0];
@@ -15,10 +21,47 @@ export async function pickImage(source: 'camera' | 'library') {
 
 type Destination = 'avatar-images' | 'ingredient-images' | 'recipe-images' | 'meal-images' | 'weight';
 
-export async function uploadImage(asset: ImagePickerAsset, folder: Destination, ownerId: number) {
+function photoFile(asset: ImagePickerAsset) {
   const extension = asset.fileName?.match(/\.(jpg|jpeg|png|webp|gif|heic|heif)$/i)?.[1]?.toLowerCase()
     ?? asset.mimeType?.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
-  const object = ref(getStorage(), `${folder}/${ownerId}/${Date.now()}.${extension}`);
-  await putFile(object, asset.uri, { contentType: asset.mimeType ?? 'image/jpeg' });
+  return { uri: asset.uri, name: 'photo.' + extension, type: asset.mimeType ?? 'image/jpeg' };
+}
+
+function photoForm(asset: ImagePickerAsset) {
+  const form = new FormData();
+  form.append('file', asset.file ?? (photoFile(asset) as unknown as Blob));
+  return form;
+}
+
+export async function uploadImage(
+  api: ApiClient,
+  asset: ImagePickerAsset,
+  folder: Destination,
+  ownerId: number,
+  apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '',
+) {
+  if (isRunningInExpoGo()) {
+    const { path } = await api.request<{ path: string }>(`api/photos/${folder}`, {
+      method: 'POST',
+      body: photoForm(asset),
+    });
+    return apiUrl.replace(/\/+$/, '') + '/' + path;
+  }
+
+  const { getDownloadURL, getStorage, putFile, ref } = await import('@react-native-firebase/storage');
+  const file = photoFile(asset);
+  const object = ref(getStorage(), `${folder}/${ownerId}/${Date.now()}.${file.name.split('.').pop()}`);
+  await putFile(object, file.uri, { contentType: file.type });
   return getDownloadURL(object);
+}
+
+export async function recognizePhoto(api: ApiClient, asset: ImagePickerAsset, ownerId: number) {
+  if (isRunningInExpoGo()) {
+    return api.request<{ ingredients: Detection[] }>('recipe-builder/vision/recognize-photo', {
+      method: 'POST',
+      body: photoForm(asset),
+    });
+  }
+  const url = await uploadImage(api, asset, 'ingredient-images', ownerId);
+  return createRecipeApi(api).recognize(url);
 }

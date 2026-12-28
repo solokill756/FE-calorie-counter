@@ -1,12 +1,16 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
-import { Action, Body, Card, Field, Loading, Message, Screen } from '../../components/ui';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Action, Body, Card, colors, Field, Loading, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, entriesForMeal, entryName, mealLabels, meals, refreshDiaryViews } from '../../features/diary/api';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
+
+const mealIcons = { breakfast: 'free-breakfast', lunch: 'lunch-dining', dinner: 'dinner-dining', snack: 'cookie' } as const;
+const diaryDateFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' });
 
 export default function Diary() {
   const { api } = useSession();
@@ -38,31 +42,53 @@ export default function Diary() {
   }
 
   return (
-    <Screen title="Diary">
+    <Screen>
       <View style={styles.dates}>
-        <Action title="Previous" onPress={() => setDate(nextDate(date, -1))} />
-        <Body>{date}</Body>
-        <Action title="Next" onPress={() => setDate(nextDate(date, 1))} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous day" style={styles.dateButton}
+          onPress={() => setDate(nextDate(date, -1))}>
+          <MaterialIcons name="chevron-left" size={25} color={colors.action} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {date === localDateKey(new Date()) ? 'Today · ' : ''}{diaryDateFormat.format(parseLocalDate(date))}
+        </Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next day" style={styles.dateButton}
+          onPress={() => setDate(nextDate(date, 1))}>
+          <MaterialIcons name="chevron-right" size={25} color={colors.action} />
+        </Pressable>
       </View>
       {isPending && <Loading />}
       <Message error={error} retry={() => void refetch()} />
       <Message error={remove.error ?? update.error} />
       {data && <>
-        <Body>{formatDisplayNumber(data.totalCalories)} kcal logged</Body>
+        <Card>
+          <Text style={styles.sectionTitle}>Calories</Text>
+          <View style={styles.summary}>
+            <Text style={styles.calories}>{formatDisplayNumber(data.totalCalories)} kcal</Text>
+            {data.targetCalories != null && <Text style={styles.muted}>Goal {data.targetCalories} kcal</Text>}
+          </View>
+          <View style={styles.summary}>
+            <Text style={styles.muted}>Protein {formatDisplayNumber(data.totalProtein ?? 0)} g</Text>
+            <Text style={styles.muted}>Carbs {formatDisplayNumber(data.totalCarbs ?? 0)} g</Text>
+            <Text style={styles.muted}>Fat {formatDisplayNumber(data.totalFat ?? 0)} g</Text>
+          </View>
+        </Card>
         {meals.map((meal) => {
           const entries = entriesForMeal(data, meal);
           return (
             <Card key={meal}>
-              <Body>{mealLabels[meal]}</Body>
-              {entries.length === 0 && <Body>No foods logged.</Body>}
+              <View style={styles.mealTitle}>
+                <MaterialIcons name={mealIcons[meal]} size={23} color={colors.action} />
+                <Text style={styles.sectionTitle}>{mealLabels[meal]}</Text>
+              </View>
+              {entries.length === 0 && <Text style={styles.muted}>No foods logged.</Text>}
               {entries.map((entry) => (
                 <View key={entry.id} style={styles.entry}>
                   <Body>{entryName(entry)} · {formatDisplayNumber(entry.calories ?? 0)} kcal</Body>
-                  <Action title="Remove" disabled={remove.isPending}
+                  <Action title="Remove" variant="text" disabled={remove.isPending}
                     onPress={() => confirmRemoval(entry.id, entryName(entry))} />
                 </View>
               ))}
-              <Action title={`Add to ${mealLabels[meal].toLowerCase()}`} onPress={() => router.push({
+              <Action title={`Add to ${mealLabels[meal].toLowerCase()}`} variant="outline" onPress={() => router.push({
                 pathname: '/food/search', params: { date, meal },
               })} />
             </Card>
@@ -100,6 +126,13 @@ function DiaryNote({ initial, disabled, save }: { initial: string; disabled: boo
 }
 
 const styles = StyleSheet.create({
-  dates: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  dates: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+    borderRadius: 16, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 4 },
+  dateButton: { minWidth: 44, height: 48, justifyContent: 'center', alignItems: 'center' },
+  sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  summary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 6 },
+  calories: { color: colors.action, fontSize: 22, fontWeight: '700' },
+  muted: { color: colors.muted, fontSize: 14 },
+  mealTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   entry: { gap: 6, alignItems: 'flex-start' },
 });

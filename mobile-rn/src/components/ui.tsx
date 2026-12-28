@@ -1,20 +1,30 @@
-import type { PropsWithChildren } from 'react';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useState, type ComponentProps, type PropsWithChildren, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
 export const colors = {
-  ink: '#15262c',
-  muted: '#54676e',
-  action: '#046965',
+  ink: '#1C1B1F',
+  muted: '#45474E',
+  action: '#156FB8',
+  actionContainer: '#D3E9FB',
+  secondary: '#3949AB',
+  secondaryContainer: '#E8EAF6',
+  tertiary: '#00796B',
+  tertiaryContainer: '#B2DFDB',
   surface: '#ffffff',
-  background: '#f0f6f4',
-  line: '#cadbd7',
-  error: '#982628',
+  background: '#F5F8FC',
+  track: '#E6EDF5',
+  line: '#DDE4EC',
+  error: '#B3261E',
 };
 
-export function Screen({ children, title }: PropsWithChildren<{ title: string }>) {
+export function Screen({ children, title, white = false, padded = false }: PropsWithChildren<{
+  title?: string; white?: boolean; padded?: boolean;
+}>) {
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+    <ScrollView style={white ? styles.white : styles.background}
+      contentContainerStyle={[styles.screen, padded && styles.padded]} keyboardShouldPersistTaps="handled">
+      {title && <Text accessibilityRole="header" style={styles.heading}>{title}</Text>}
       {children}
     </ScrollView>
   );
@@ -28,24 +38,67 @@ export function Body({ children }: PropsWithChildren) {
   return <Text style={styles.body}>{children}</Text>;
 }
 
-export function Action({ title, onPress, disabled }: {
+export type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
+
+export function SectionTitle({ children, icon }: PropsWithChildren<{ icon?: MaterialIconName }>) {
+  return <View style={styles.sectionTitleRow}>
+    {icon && <MaterialIcons name={icon} color={colors.action} size={22} />}
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{children}</Text>
+  </View>;
+}
+
+export function IconAction({ label, icon, onPress, disabled, color = colors.action }: {
+  label: string; icon: MaterialIconName; onPress(): void; disabled?: boolean; color?: string;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.iconAction, (pressed || disabled) && styles.dimmed]}>
+    <MaterialIcons name={icon} size={23} color={color} />
+  </Pressable>;
+}
+
+export function ChoiceTabs<T extends string>({ options, value, onChange }: {
+  options: readonly T[]; value: T; onChange(value: NoInfer<T>): void;
+}) {
+  return <View accessibilityRole="tablist" style={styles.tabs}>
+    {options.map((option) => <Pressable key={option} accessibilityRole="tab"
+      accessibilityState={{ selected: value === option }} onPress={() => onChange(option)}
+      style={[styles.tab, value === option && styles.tabSelected]}>
+      <Text style={[styles.tabText, value === option && styles.tabTextSelected]}>{option}</Text>
+    </Pressable>)}
+  </View>;
+}
+
+export function Action({ title, icon, onPress, disabled, variant = 'filled' }: {
   title: string;
+  icon?: MaterialIconName;
   onPress(): void;
   disabled?: boolean;
+  variant?: 'filled' | 'outline' | 'text';
 }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.action, (pressed || disabled) && styles.dimmed]}>
-      <Text style={styles.actionText}>{title}</Text>
+      style={({ pressed }) => [styles.action, variant === 'outline' && styles.outline,
+        variant === 'text' && styles.textAction, (pressed || disabled) && styles.dimmed]}>
+      {icon && <MaterialIcons name={icon} color={variant === 'filled' ? colors.surface : colors.action} size={20} />}
+      <Text style={[styles.actionText, variant !== 'filled' && styles.outlineText]}>{title}</Text>
     </Pressable>
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, trailing, onFocus, onBlur, style, ...props }: TextInputProps & {
+  label: string; trailing?: ReactNode;
+}) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.body}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={colors.muted} style={styles.input} {...props} />
+      <View>
+        <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.muted}
+          style={[styles.input, focused && styles.inputFocused, Boolean(trailing) && styles.inputWithTrailing, style]}
+          onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+          onBlur={(event) => { setFocused(false); onBlur?.(event); }} />
+        {trailing && <View style={styles.trailing}>{trailing}</View>}
+      </View>
     </View>
   );
 }
@@ -71,15 +124,35 @@ export function Loading() {
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 20, gap: 16, flexGrow: 1, backgroundColor: colors.background },
-  heading: { color: colors.ink, fontSize: 32, fontWeight: '700', marginBottom: 4 },
+  screen: { padding: 16, gap: 16, flexGrow: 1 },
+  padded: { paddingHorizontal: 24, paddingTop: 24 },
+  white: { backgroundColor: colors.surface },
+  background: { backgroundColor: colors.background },
+  heading: { color: colors.ink, fontSize: 24, fontWeight: '700', marginBottom: 4 },
   body: { color: colors.ink, fontSize: 16, lineHeight: 23 },
   card: { gap: 10, padding: 16, backgroundColor: colors.surface, borderRadius: 16, borderColor: colors.line, borderWidth: 1 },
   field: { gap: 6 },
-  input: { minHeight: 48, paddingHorizontal: 12, color: colors.ink, backgroundColor: colors.surface, borderRadius: 9, borderColor: colors.line, borderWidth: 1 },
-  action: { minHeight: 46, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.action, justifyContent: 'center', alignItems: 'center', borderRadius: 9 },
+  input: { minHeight: 50, paddingHorizontal: 16, color: colors.ink, backgroundColor: colors.surface, borderRadius: 8, borderColor: colors.line, borderWidth: 1 },
+  inputFocused: { borderColor: colors.action },
+  inputWithTrailing: { paddingRight: 52 },
+  trailing: { position: 'absolute', right: 3, top: 0, bottom: 0, justifyContent: 'center' },
+  action: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.action,
+    justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8, borderRadius: 8 },
+  outline: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  textAction: { backgroundColor: 'transparent' },
+  outlineText: { color: colors.action },
   dimmed: { opacity: 0.65 },
-  actionText: { color: '#ffffff', fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  actionText: { color: '#ffffff', fontSize: 15, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
+  iconAction: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { flexShrink: 1, color: colors.ink, fontSize: 17, fontWeight: '600' },
+  tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden',
+    borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5,
+    paddingVertical: 6, borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  tabSelected: { borderBottomColor: colors.action },
+  tabText: { color: colors.muted, fontSize: 14, fontWeight: '500', textAlign: 'center' },
+  tabTextSelected: { color: colors.ink, fontWeight: '600' },
   error: { color: colors.error, fontSize: 15 },
   loading: { padding: 24, alignItems: 'center' },
 });

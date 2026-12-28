@@ -8,11 +8,17 @@ const appleSignIn = process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1';
 const config: ExpoConfig = {
   name: 'Calorie Counter RN',
   slug: 'calorie-counter-rn',
+  owner: 'hosithao',
   version: '1.0.0',
   orientation: 'portrait',
   scheme: 'calorie-counter-rn',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
+  extra: {
+    eas: {
+      projectId: 'c348f45b-2576-4381-9de7-c65630bfcd53',
+    },
+  },
   ios: {
     bundleIdentifier: 'com.trietngan.caloriecounter.rn',
     supportsTablet: true,
@@ -25,6 +31,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-asset',
     'expo-font',
     'expo-secure-store',
     ['expo-image-picker', { microphonePermission: false }],

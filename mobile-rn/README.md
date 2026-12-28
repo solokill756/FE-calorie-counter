@@ -8,6 +8,16 @@ Cài dependencies bằng `npm ci`. Sao chép `.env.example` thành `.env.local` 
 
 Sau khi cài APK debug hoặc development build, chạy `npm start` để mở Metro. Chọn máy chủ Metro có thể truy cập được từ thiết bị hoặc emulator. ID phát triển là `com.trietngan.caloriecounter.rn`.
 
+## Quét QR trên iPhone từ Windows/WSL
+
+1. Mở [trang cài Expo Go của Expo](https://sign.expo.dev/) trên Windows, chọn **SDK 55** và làm theo hướng dẫn để cài lên iPhone bằng Apple Account miễn phí. Bật Chế độ nhà phát triển nếu iOS yêu cầu. Chữ ký miễn phí có hạn khoảng 7 ngày.
+2. Trong `mobile-rn`, chạy `npm ci` và đặt `EXPO_PUBLIC_API_URL` trong `.env.local` thành URL backend kiểm thử mà iPhone truy cập được. Dùng HTTPS nếu có. `localhost` trên iPhone trỏ về chính iPhone.
+3. Nếu Expo Go yêu cầu đăng nhập, dùng cùng tài khoản Expo trên iPhone và trong terminal qua `npx expo login`. Chạy `npm run start:go -- --tunnel` rồi quét QR trong terminal bằng camera iPhone. Cài `@expo/ngrok` nếu CLI yêu cầu. Tunnel chỉ kết nối iPhone với Metro, nên backend vẫn cần có URL riêng mà iPhone truy cập được.
+
+Trong Expo Go, đăng nhập bằng email. Camera và thư viện ảnh dùng được khi backend có API `POST /api/photos/:folder` và `POST /recipe-builder/vision/recognize-photo`. Ảnh đại diện, bữa ăn và cân nặng được lưu trên backend. Ảnh nguyên liệu được gửi trực tiếp đến API nhận diện. Tính năng đăng nhập Google/Apple cần development build riêng.
+
+`npm run start:go` tạo mã QR mở trực tiếp Expo Go. Nếu trình duyệt vẫn hiện trang chọn bản chạy hoặc terminal báo `runtime 'custom'`, đóng trang cũ và quét lại mã QR mới từ lệnh này.
+
 ## Kiểm tra mã
 
 Chạy `npm run typecheck`, `npm run lint` và `npm test -- --runInBand` từ thư mục này.

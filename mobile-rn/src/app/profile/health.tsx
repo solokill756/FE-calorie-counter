@@ -1,10 +1,15 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Action, Body, Card, Field, Loading, Message, Screen } from '../../components/ui';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Action, Body, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
 import type { MealSplits, UserProfile } from '../../features/account/api';
 import { conditions, genderOptions } from '../../features/account/onboarding';
 import { useSession } from '../../features/account/session';
 import { createProfileApi, type HealthProfilePatch } from '../../features/profile/api';
+
+const commonAllergies = ['Peanuts', 'Tree nuts', 'Milk or lactose', 'Eggs', 'Fish', 'Shellfish', 'Soy', 'Wheat or gluten', 'Sesame'];
 
 const mealSlots = [
   ['breakfast', 'Breakfast'],
@@ -142,53 +147,117 @@ function HealthForm({ profile }: { profile: UserProfile }) {
     patch.mealSplits = parsedSplits;
   }
 
+  const allergyChoices = [
+    ...commonAllergies.flatMap((value) => {
+      const matching = allergies.filter((item) => item.toLowerCase() === value.toLowerCase());
+      return matching.length ? matching : [value];
+    }),
+    ...allergies.filter((value) => !commonAllergies.some((item) => item.toLowerCase() === value.toLowerCase())),
+  ];
+  const canAddAllergy = Boolean(allergy && !duplicateAllergy && !save.isPending);
+  function addAllergy() {
+    if (!canAddAllergy) return;
+    edit({ allergies: [...allergies, allergy] });
+    setNewAllergy('');
+  }
+
   return (
-    <Screen title="Health profile">
-      <Card>
+    <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safe}>
+      <Screen padded>
         <Field label="Age" value={age} onChangeText={(value) => edit({ age: value })}
           keyboardType="number-pad" editable={!save.isPending} />
+        <View style={styles.section}>
+          <Body>Sex for nutrition calculation</Body>
+          {gender && !genderOptions.some((option) => option === gender) && <Body>Current value · {gender}</Body>}
+          <View style={styles.choices}>
+            {genderOptions.map((value) => <Chip key={value} label={value === 'male' ? 'Male' : 'Female'}
+              selected={value === gender} disabled={save.isPending} onPress={() => edit({ gender: value })} />)}
+          </View>
+        </View>
         <Field label="Height (cm)" value={height} onChangeText={(value) => edit({ heightCm: value })}
           keyboardType="decimal-pad" editable={!save.isPending} />
-        <Body>Sex for nutrition calculation</Body>
-        {gender && !genderOptions.some((option) => option === gender) && <Body>Current value · {gender}</Body>}
-        {genderOptions.map((value) => <Action key={value} title={value === gender ? `✓ ${value}` : value}
-          disabled={save.isPending} onPress={() => edit({ gender: value })} />)}
-      </Card>
-      <Card>
-        <Body>Health conditions</Body>
-        {conditionOptions.map(([value, label]) => {
-          const isSelected = selectedConditions.some((item) => item.toLowerCase() === value.toLowerCase());
-          return <Action key={value} title={isSelected ? `✓ ${label}` : label} disabled={save.isPending}
-            onPress={() => edit({
-              conditionTypes: isSelected
-                ? selectedConditions.filter((item) => item.toLowerCase() !== value.toLowerCase())
-                : [...selectedConditions, value],
-            })} />;
-        })}
-        <Body>Food allergies</Body>
-        {allergies.map((value) => <Action key={value} title={`Remove ${value}`} disabled={save.isPending}
-          onPress={() => edit({ allergies: allergies.filter((item) => item !== value) })} />)}
-        <Field label="Add food allergy" value={newAllergy} onChangeText={setNewAllergy} editable={!save.isPending} />
-        <Action title="Add allergy" disabled={!allergy || duplicateAllergy || save.isPending} onPress={() => {
-          edit({ allergies: [...allergies, allergy] });
-          setNewAllergy('');
-        }} />
-        {allergy && duplicateAllergy && <Body>This allergy is already listed.</Body>}
-      </Card>
-      <Card>
-        <Body>Daily calories by meal</Body>
-        {mealSlots.map(([slot, label]) => <Field key={slot} label={`${label} (%)`} value={mealSplits[slot]}
-          keyboardType="number-pad" editable={!save.isPending}
-          onChangeText={(value) => edit({ mealSplits: { ...mealSplits, [slot]: value } })} />)}
-        <Body>{Number.isFinite(total) ? `Total · ${total}%` : 'Total · —'}</Body>
-        <Action title="Reset meal splits to defaults" onPress={() => edit({ mealSplits: null })} disabled={save.isPending} />
-        {edits.mealSplits === null && <Body>Save to apply the default meal splits.</Body>}
-      </Card>
-      <Message error={validation ?? save.error} />
-      {save.isSuccess && <Body>Health profile saved.</Body>}
-      <Action title={save.isPending ? 'Saving…' : 'Save health profile'}
-        disabled={Boolean(validation || !Object.keys(patch).length || newAllergy.trim() || save.isPending)}
-        onPress={() => save.mutate(patch)} />
-    </Screen>
+        <View style={styles.section}>
+          <SectionTitle>Medical conditions</SectionTitle>
+          <View style={styles.choices}>
+            {conditionOptions.map(([value, label]) => {
+              const isSelected = selectedConditions.some((item) => item.toLowerCase() === value.toLowerCase());
+              return <Chip key={value} label={label} selected={isSelected} disabled={save.isPending}
+                accessibilityLabel={isSelected ? `✓ ${label}` : label}
+                onPress={() => edit({
+                  conditionTypes: isSelected
+                    ? selectedConditions.filter((item) => item.toLowerCase() !== value.toLowerCase())
+                    : [...selectedConditions, value],
+                })} />;
+            })}
+          </View>
+        </View>
+        <View style={styles.section}>
+          <SectionTitle>Food allergies</SectionTitle>
+          <View style={styles.choices}>
+            {allergyChoices.map((value) => {
+              const selected = allergies.includes(value);
+              return <Chip key={value} label={value} selected={selected}
+                accessibilityLabel={selected ? `Remove ${value}` : `Select ${value}`} disabled={save.isPending}
+                onPress={() => edit({ allergies: selected ? allergies.filter((item) => item !== value) : [...allergies, value] })} />;
+            })}
+          </View>
+          <Field label="Add food allergy" value={newAllergy} onChangeText={setNewAllergy} editable={!save.isPending}
+            returnKeyType="done" onSubmitEditing={addAllergy} trailing={
+              <IconAction label="Add allergy" icon="add" disabled={!canAddAllergy} onPress={addAllergy} />
+            } />
+          {allergy && duplicateAllergy && <Body>This allergy is already listed.</Body>}
+        </View>
+        <View style={styles.section}>
+          <SectionTitle>Meal calorie split</SectionTitle>
+          <Text style={styles.supporting}>Assign a whole percentage to each meal. The total must be 100%.</Text>
+          {mealSlots.map(([slot, label]) => <Field key={slot} label={`${label} (%)`} value={mealSplits[slot]}
+            keyboardType="number-pad" editable={!save.isPending}
+            onChangeText={(value) => edit({ mealSplits: { ...mealSplits, [slot]: value } })} />)}
+          <Text style={styles.total}>{Number.isFinite(total) ? `Total · ${total}%` : 'Total · —'}</Text>
+          <View style={styles.reset}>
+            <Action title="Reset meal splits to defaults" variant="text"
+              onPress={() => edit({ mealSplits: null })} disabled={save.isPending} />
+          </View>
+          {edits.mealSplits === null && <Body>Save to apply the default meal splits.</Body>}
+        </View>
+        <Message error={validation ?? save.error} />
+        {save.isSuccess && <Body>Health profile saved.</Body>}
+        <Action title={save.isPending ? 'Saving…' : 'Save health profile'}
+          disabled={Boolean(validation || !Object.keys(patch).length || newAllergy.trim() || save.isPending)}
+          onPress={() => save.mutate(patch)} />
+      </Screen>
+    </SafeAreaView>
   );
 }
+
+function Chip({ label, accessibilityLabel = label, selected, disabled, onPress }: {
+  label: string;
+  accessibilityLabel?: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress(): void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected, disabled }}
+      disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.chip, selected && styles.selected, (pressed || disabled) && styles.dimmed]}>
+      {selected && <MaterialIcons name="check" size={17} color={colors.action} />}
+      <Text style={[styles.chipText, selected && styles.selectedText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  section: { gap: 10, marginTop: 6 },
+  choices: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 44, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.line,
+    backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  selected: { borderColor: colors.action, backgroundColor: colors.actionContainer },
+  chipText: { color: colors.ink, fontSize: 14 },
+  selectedText: { color: colors.action, fontWeight: '600' },
+  dimmed: { opacity: 0.62 },
+  supporting: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  total: { color: colors.ink, fontWeight: '600' },
+  reset: { alignSelf: 'flex-start' },
+});

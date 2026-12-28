@@ -1,0 +1,109 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import SearchFood from '../../../app/food/search';
+import { logFoodAndRefresh } from '../../diary/api';
+
+const mockSearchFoods = jest.fn(async (_query: string, page: number, filters?: object) => {
+  if (filters) {
+    return {
+      total: 21,
+      items: page === 1
+        ? Array.from({ length: 20 }, (_, index) => ({ id: index + 1, description: index === 0 ? 'Oats' : `Oats ${index}` }))
+        : [{ id: 21, description: 'Oat bran' }],
+    };
+  }
+  return { items: [{ id: 1, description: 'Banana', calories: 100, servingSize: 120.34567, servingUnit: 'g' }] };
+});
+
+jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
+  useLocalSearchParams: () => ({ date: '2026-11-21', meal: 'breakfast' }),
+}));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: {} }) }));
+jest.mock('../warning-dialog', () => ({ confirmNutritionLog: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../diary/api', () => ({
+  ...jest.requireActual('../../diary/api'),
+  createDiaryApi: () => ({
+    searchFoods: (...args: Parameters<typeof mockSearchFoods>) => mockSearchFoods(...args),
+    recentFoods: async () => [],
+  }),
+  logFoodAndRefresh: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('../api', () => ({
+  createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [{ id: 2, name: 'Breakfast plate', nutritionSummary: { calories: 7 * 0.1 } }] }),
+    listCommunityMeals: async () => ({ items: [] }) }),
+}));
+
+test('can switch the meal and log one portion with the row plus, then browse saved food in place', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } } })}>
+      <SearchFood />
+    </QueryClientProvider>,
+  );
+
+  fireEvent.press(screen.getByRole('button', { name: /select meal/i }));
+  fireEvent.press(screen.getByRole('button', { name: 'Lunch' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'Add Banana' }));
+  await waitFor(() => expect(logFoodAndRefresh).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+    expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
+  expect(await screen.findByText('Added Banana to Lunch.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'My Foods' }));
+  expect(await screen.findByText('No saved foods.')).toBeOnTheScreen();
+  expect(router.push).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole('tab', { name: 'All' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Banana' }));
+  fireEvent.changeText(screen.getByLabelText('Number of servings'), '2');
+  expect(screen.getByLabelText('200 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
+  await waitFor(() => expect(logFoodAndRefresh).toHaveBeenLastCalledWith(expect.anything(), expect.anything(),
+    expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 2, servingSize: 120.34567 })));
+  await waitFor(() => expect(screen.queryByRole('header', { name: 'Add Food' })).toBeNull());
+});
+
+test('rounds serving sizes and saved meal calories in list rows', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })}>
+      <SearchFood />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(/120\.35 g/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'My Meals' }));
+  expect(await screen.findByText('0.7 kcal')).toBeOnTheScreen();
+});
+
+test('combines nutrient filters with search and clears them', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } } })}>
+      <SearchFood />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('button', { name: 'Banana' })).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Search foods'), 'oats');
+  fireEvent.press(screen.getByRole('button', { name: 'Nutrient filters' }));
+  fireEvent.changeText(screen.getByLabelText('Minimum Protein (g)'), '20');
+  fireEvent.changeText(screen.getByLabelText('Maximum Protein (g)'), '10');
+  expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
+  expect(screen.getByText('Protein minimum must be at most the maximum.')).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Maximum Protein (g)'), '');
+  fireEvent.press(screen.getByRole('button', { name: 'Sugars' }));
+  fireEvent.changeText(screen.getByLabelText('Maximum Sugars (g)'), '5,5');
+  fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+
+  expect(await screen.findByRole('button', { name: 'Oats' })).toBeOnTheScreen();
+  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 1, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } });
+  expect(screen.queryByRole('button', { name: 'Banana' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Load more' }));
+  expect(await screen.findByRole('button', { name: 'Oat bran' })).toBeOnTheScreen();
+  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 2, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } });
+  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Nutrient filters' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(await screen.findByRole('button', { name: 'Banana' })).toBeOnTheScreen();
+});
