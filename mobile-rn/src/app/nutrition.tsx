@@ -9,7 +9,7 @@ import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, S
 import { useSession } from '../features/account/session';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
-import { mainNutrients, nutrientFields } from '../features/nutrition/fields';
+import { mainNutrientFields, nutrientFields, otherNutrientFields } from '../features/nutrition/fields';
 import { saltG } from '../features/nutrition/salt';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
@@ -23,8 +23,6 @@ const macroRows = [
   { label: 'Fat', key: 'totalFat', targetKey: 'fatG', color: '#6A1B9A', energyPerGram: 9 },
 ] as const;
 type TotalKey = (typeof nutrientFields)[number][1];
-const mainRows = mainNutrients.flatMap((main) => nutrientFields.filter(([key]) => key === main));
-const otherRows = nutrientFields.filter(([key]) => !mainNutrients.includes(key));
 const thresholdNames: Partial<Record<TotalKey, string>> = {
   totalCarbs: 'carbs', totalProtein: 'protein', totalFat: 'fat',
   totalSodiumMg: 'sodium', totalDietaryFibersG: 'fiber', totalSugarsG: 'sugars',
@@ -180,7 +178,7 @@ export default function Nutrition() {
           <Text style={styles.tableCell}>Goal</Text>
           <Text style={styles.tableCell}>Left</Text>
         </View>
-        {(showAll ? [...mainRows, ...otherRows] : mainRows).map(([, key, label, unit]) => {
+        {(showAll ? [...mainNutrientFields, ...otherNutrientFields] : mainNutrientFields).map(([, key, label, unit]) => {
           // Salt is what Japanese labels and limits use; the server counts milligrams of sodium.
           const salt = key === 'totalSodiumMg';
           const show = (value: number) => salt ? saltG(value).toFixed(1) + ' g' : amountLabel(value, unit);

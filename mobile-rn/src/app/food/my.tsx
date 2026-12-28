@@ -1,139 +1,136 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
+import { useRef, useState } from 'react';
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { meals } from '../../features/diary/api';
-import { createFoodApi, type FoodDetails } from '../../features/food/api';
-import { nutrientFields } from '../../features/nutrition/fields';
-import { formatDisplayNumber } from '../../lib/format-display-number';
-import { parseLocalDate } from '../../lib/local-date';
+import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
+import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
+import { saltG, sodiumMgFromSalt } from '../../features/nutrition/salt';
 
-export default function MyFoods() {
+/** Creates a food, or edits the one in `edit`. The list itself is the Mine tab of food search. */
+export default function MyFood() {
   const { api } = useSession();
   const client = useQueryClient();
-  const service = createFoodApi(api);
-  const { date, meal, edit } = useLocalSearchParams<{ date?: string; meal?: string; edit?: string }>();
-  const slot = meals.find((value) => value === meal);
-  const foods = useQuery({ queryKey: ['foods', 'mine'], queryFn: service.listMyFoods });
-  const [editing, setEditing] = useState<FoodDetails | 'new' | undefined>(edit === 'new' ? 'new' : undefined);
-  const [filter, setFilter] = useState('');
-  const remove = useMutation({
-    mutationFn: service.deleteFood,
-    onSuccess: () => client.invalidateQueries({ queryKey: ['foods'] }),
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const id = edit && edit !== 'new' ? Number(edit) : undefined;
+  const food = useQuery({
+    queryKey: ['food-form', id], enabled: id !== undefined, queryFn: () => createFoodApi(api).getFood(Number(id)),
+    // Kept only while open and not refreshed with the lists, so the next edit starts from the saved values.
+    gcTime: 0,
+    // Opens at once, also offline, from the list the person came from.
+    initialData: () => client.getQueryData<{ items: FoodDetails[] }>(['foods', 'mine'])?.items.find((item) => item.id === id),
   });
-  const needle = filter.trim().toLowerCase();
-  const visible = foods.data?.items.filter((food) =>
-    food.description.toLowerCase().includes(needle) || food.brandName?.toLowerCase().includes(needle));
   return (
-    <ScrollView key={editing ? 'editor' : 'list'} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag">
-      {!editing && <Stack.Screen options={{
-        title: 'My Foods', headerStyle: { backgroundColor: colors.surface },
-        headerBackVisible: true, headerRight: undefined, headerLeft: undefined,
-      }} />}
-      {editing ? <FoodForm key={editing === 'new' ? 'new' : editing.id}
-        value={editing === 'new' ? undefined : editing} close={() => {
-          if (edit === 'new' && router.canGoBack()) router.back();
-          else setEditing(undefined);
-        }} />
-        : <>
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" style={styles.tile} onPress={() => setEditing('new')}>
-              <MaterialIcons name="add-circle-outline" color={colors.action} size={24} />
-              <Text style={styles.tileText}>Create a Food</Text>
-            </Pressable>
-            {date && parseLocalDate(date) && slot && <Pressable accessibilityRole="button" style={styles.tile}
-              onPress={() => router.push({ pathname: '/food/quick', params: { date, meal: slot } })}>
-              <MaterialIcons name="flash-on" color={colors.action} size={24} />
-              <Text style={styles.tileText}>Quick add</Text>
-            </Pressable>}
-          </View>
-          <View style={styles.search}>
-            <MaterialIcons name="search" size={22} color={colors.muted} />
-            <TextInput accessibilityLabel="Search my foods" placeholder="Search my foods" placeholderTextColor={colors.muted}
-              value={filter} onChangeText={setFilter} style={styles.searchInput} autoCorrect={false} />
-            {Boolean(filter) && <IconAction label="Clear filter" icon="close" color={colors.muted} onPress={() => setFilter('')} />}
-          </View>
-          {foods.isPending && <Loading />}
-          <Message error={foods.error} retry={() => void foods.refetch()} />
-          <Message error={remove.error} />
-          {visible?.length === 0 && <View style={styles.empty}>
-            <MaterialIcons name="inbox" size={56} color="#9E9E9E" />
-            <Text style={styles.emptyTitle}>{needle ? 'No matching foods' : 'No saved foods'}</Text>
-            <Text style={styles.muted}>{needle ? 'Try a different keyword' : 'Create your first food item'}</Text>
-          </View>}
-          {Boolean(visible?.length) && <View>
-            {visible?.map((food) => (
-              <View key={food.id} style={styles.foodRow}>
-                <Pressable accessibilityRole="button" accessibilityLabel={food.description} style={styles.foodDetails}
-                  onPress={() => setEditing(food)}>
-                  <Text style={styles.foodName}>{food.description}</Text>
-                  {food.brandName ? <Text style={styles.muted}>{food.brandName}</Text> : null}
-                  <Text style={styles.muted}>
-                    {[food.servingSize ? formatDisplayNumber(food.servingSize) : '', food.servingUnit].filter(Boolean).join(' ')}
-                    {food.servingSize || food.servingUnit ? '  ·  ' : ''}{formatDisplayNumber(food.calories ?? 0)} kcal
-                  </Text>
-                </Pressable>
-                <IconAction label={`Edit food: ${food.description}`} icon="edit" onPress={() => setEditing(food)} />
-                <IconAction label={`Delete food: ${food.description}`} icon="delete-outline" color={colors.error}
-                  disabled={remove.isPending} onPress={() => {
-                    Alert.alert('Delete food?', food.description, [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(food.id) },
-                    ]);
-                  }} />
-              </View>
-            ))}
-          </View>}
-        </>}
+      {id === undefined || food.data ? <FoodForm key={id ?? 'new'} value={food.data} /> : <>
+        <Stack.Screen options={{ title: 'Edit Food' }} />
+        {food.isPending && <Loading />}
+        <Message error={food.error} retry={() => void food.refetch()} />
+      </>}
     </ScrollView>
   );
 }
 
-function FoodForm({ value, close }: { value?: FoodDetails; close(): void }) {
+function close() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/food/search');
+}
+
+const nutrientLabel = (key: NutrientKey, label: string) => key === 'sodiumMg' ? 'Salt' : label;
+
+function savedText(food: FoodDetails | undefined, key: NutrientKey) {
+  const value = food?.[key];
+  if (value == null) return '';
+  return String(key === 'sodiumMg' ? saltG(Number(value)) : value);
+}
+
+// The server saves 0 for these when a new food leaves them out. Goes away once their columns can be null.
+const zeroWhenEmpty: readonly NutrientKey[] = [
+  'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'dietaryFibersG',
+];
+const macros: readonly NutrientKey[] = ['proteinG', 'totalFatG', 'totalCarbohydratesG'];
+
+/** An empty field is unknown, which is not 0. */
+function amountOf(text: string) {
+  return text.trim() ? Number(text.trim().replace(',', '.')) : undefined;
+}
+
+function FoodForm({ value }: { value?: FoodDetails }) {
   const { api } = useSession();
   const client = useQueryClient();
-  const [draft, setDraft] = useState<Record<string, string>>(() => {
-    const record: Record<string, string> = {
-      description: value?.description ?? '', brandName: value?.brandName ?? '',
-      servingSize: String(value?.servingSize ?? '1'), servingUnit: value?.servingUnit ?? 'serving',
-      servingsPerContainer: String(value?.servingsPerContainer ?? '1'),
-    };
-    for (const [key] of nutrientFields) record[key] = value?.[key] == null ? '' : String(value[key]);
-    return record;
-  });
-  const number = (key: string) => Number(draft[key].trim().replace(',', '.'));
+  const [saved] = useState(value);
+  const [more, setMore] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>(() => ({
+    description: saved?.description ?? '', brandName: saved?.brandName ?? '',
+    servingSize: String(saved?.servingSize ?? '1'), servingUnit: saved?.servingUnit ?? 'serving',
+    servingsPerContainer: String(saved?.servingsPerContainer ?? '1'),
+    ...Object.fromEntries(nutrientFields.map(([key]) => [key, savedText(saved, key)])),
+  }));
   const set = (key: string) => (text: string) => setDraft((current) => ({ ...current, [key]: text }));
-  const valid = draft.description.trim() && draft.servingUnit.trim() &&
-    number('servingSize') > 0 && number('servingsPerContainer') > 0 &&
-    nutrientFields.every(([key]) => Number.isFinite(number(key)) && number(key) >= 0);
+  const positive = (key: string) => {
+    const amount = amountOf(draft[key]);
+    return amount !== undefined && Number.isFinite(amount) && amount > 0;
+  };
+  const labels = (rows: readonly (typeof nutrientFields)[number][]) =>
+    rows.map(([key, , label]) => nutrientLabel(key, label)).join(', ');
+  const wrong = nutrientFields.filter(([key]) => {
+    const amount = amountOf(draft[key]);
+    return amount !== undefined && !(Number.isFinite(amount) && amount >= 0);
+  });
+  // The server skips what is missing or null in an edit, so a saved number can be changed but not removed.
+  const emptied = nutrientFields.filter(([key]) => savedText(saved, key) && !draft[key].trim());
+  // Lists would show calories worked out from the macros, while the diary would get the saved 0.
+  const needsCalories = !draft.calories.trim() && macros.some(positive);
+  const zeros = saved || needsCalories ? [] : mainNutrientFields.filter(([key]) => zeroWhenEmpty.includes(key) && !draft[key].trim());
+  const notPositive = [['servingSize', 'Serving size'], ['servingsPerContainer', 'Servings per container']]
+    .filter(([key]) => !positive(key)).map(([, label]) => label).join(', ');
+  const valid = Boolean(draft.description.trim() && draft.servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
+
+  // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
+  // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
+  function typedNutrients() {
+    return Object.fromEntries(nutrientFields.flatMap(([key]) => {
+      const amount = amountOf(draft[key]);
+      if (amount === undefined) return [];
+      if (key !== 'calories' && amount === amountOf(savedText(saved, key))) return [];
+      return [[key, key === 'sodiumMg' ? sodiumMgFromSalt(amount) : amount]];
+    }));
+  }
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const save = useMutation({
     mutationFn: () => createFoodApi(api).saveFood({
-      description: draft.description.trim(), category: value?.category ?? draft.description.trim(),
-      brandName: draft.brandName.trim(), servingUnit: draft.servingUnit.trim(), servingSize: number('servingSize'),
-      servingsPerContainer: number('servingsPerContainer'),
-      ...Object.fromEntries(nutrientFields.map(([name]) => [name, number(name)])),
-    }, value?.id),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ['foods'] });
-      close();
+      description: draft.description.trim(), category: draft.description.trim(),
+      brandName: draft.brandName.trim(), servingUnit: draft.servingUnit.trim(), servingSize: amountOf(draft.servingSize),
+      servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
+    }, saved?.id),
+    onSuccess: async (item) => {
+      await refreshFoods(client);
+      client.setQueryData<{ items: FoodDetails[] }>(['foods', 'mine'],
+        (list) => list && { ...list, items: [...list.items.filter(({ id }) => id !== item.id), item] });
     },
+    onError: () => { saving.current = false; },
   });
   function submit() {
+    if (saving.current) return;
+    saving.current = true;
     Keyboard.dismiss();
-    save.mutate();
+    // Given here, so it is skipped when the person has already left the screen.
+    save.mutate(undefined, { onSuccess: close });
   }
+  const nutrientRow = ([key, , label, unit]: (typeof nutrientFields)[number]) => <FormRow key={key}
+    label={`${nutrientLabel(key, label)} (${key === 'sodiumMg' ? 'g' : unit})`} numeric placeholder="—"
+    value={draft[key]} onChangeText={set(key)} />;
 
   return (
     <>
       <Stack.Screen options={{
-        title: value ? 'Edit Food' : 'Create Food',
+        title: saved ? 'Edit Food' : 'Create Food',
         headerStyle: { backgroundColor: colors.surface },
         headerBackVisible: false,
-        headerLeft: () => <IconAction label="Go back to My Foods" icon="arrow-back" color={colors.ink}
+        headerLeft: () => <IconAction label="Go back" icon="arrow-back" color={colors.ink}
           disabled={save.isPending} onPress={close} />,
         headerRight: () => <IconAction label="Save food" icon="check" disabled={!valid || save.isPending}
           onPress={submit} />,
@@ -147,11 +144,18 @@ function FoodForm({ value, close }: { value?: FoodDetails; close(): void }) {
         <FormRow label="Servings per container" numeric value={draft.servingsPerContainer}
           onChangeText={set('servingsPerContainer')} />
       </View>
+      <Message error={notPositive && `Enter a number above 0 for: ${notPositive}.`} />
       <SectionTitle>Nutrition per serving</SectionTitle>
-      <View style={styles.fieldGroup}>
-        {nutrientFields.map(([key, , label, unit]) => <FormRow key={key} label={`${label} (${unit})`}
-          numeric placeholder="0" value={draft[key]} onChangeText={set(key)} />)}
-      </View>
+      <Message error={wrong.length > 0 && `Enter a number for: ${labels(wrong)}.`} />
+      <Message error={needsCalories && 'Enter the calories too: this food has protein, carbs or fat.'} />
+      {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
+        {`Left empty, these are saved as 0: ${labels(zeros)}.`}</Text>}
+      {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
+        {`A saved number can be changed but not removed. These stay as they were: ${labels(emptied)}.`}</Text>}
+      <View style={styles.fieldGroup}>{mainNutrientFields.map(nutrientRow)}</View>
+      <Action title={more ? 'Fewer nutrients' : 'More nutrients'} variant="text" expanded={more}
+        onPress={() => setMore(!more)} />
+      {more && <View style={styles.fieldGroup}>{otherNutrientFields.map(nutrientRow)}</View>}
     </>
   );
 }
@@ -172,17 +176,7 @@ function FormRow({ label, value, onChangeText, numeric, placeholder }: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 20, paddingBottom: 40, gap: 16 },
-  actions: { flexDirection: 'row', gap: 12 },
-  tile: { flex: 1, minHeight: 84, borderWidth: 1, borderColor: '#BBDEFB', borderRadius: 8, backgroundColor: '#E3F2FD', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8 },
-  tileText: { fontSize: 14, color: colors.action, fontWeight: '500', textAlign: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 48, borderRadius: 12, backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: '#BBDEFB' },
-  searchInput: { flex: 1, minHeight: 46, fontSize: 16, color: colors.ink },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 40 },
-  emptyTitle: { color: colors.muted, fontSize: 16, fontWeight: '500' },
-  muted: { color: colors.muted, fontSize: 14 },
-  foodRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  foodDetails: { flex: 1, gap: 3, paddingVertical: 12 },
-  foodName: { color: colors.ink, fontSize: 16, fontWeight: '500' },
+  note: { color: colors.muted, fontSize: 14 },
   fieldGroup: { borderColor: colors.line, borderWidth: 1, borderRadius: 12 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, marginHorizontal: 12, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   fieldLabel: { flex: 2, color: colors.ink, fontSize: 15, fontWeight: '500' },

@@ -3,7 +3,7 @@ import type { PropsWithChildren } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, type MaterialIconName } from '../../components/ui';
-import type { FoodDetails } from './api';
+import { foodTitle, type FoodDetails } from './api';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 
 export const foodBlue = '#1E88E5';
@@ -51,29 +51,35 @@ export function LogFoodSheet({ title, open, close, children }: PropsWithChildren
   </Modal>;
 }
 
-export function FoodRow({ food, added = false, busy, onOpen, onAdd }: {
-  food: FoodDetails; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
-}) {
+/** `kind` tells foods from meals where both are listed; `children` go on a line under the text. */
+export function FoodRow({ food, kind, added = false, busy, onOpen, onAdd, children }: PropsWithChildren<{
+  food: FoodDetails; kind?: string; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
+}>) {
   const serving = [food.servingSize ? formatDisplayNumber(food.servingSize) : '', food.servingUnit].filter(Boolean).join(' ');
+  const calories = food.calories == null ? undefined : formatDisplayNumber(food.calories) + ' kcal';
   const nutrients = [
     ['C', food.totalCarbohydratesG], ['P', food.proteinG], ['F', food.totalFatG],
   ];
   const macros = nutrients.some(([, value]) => value != null)
-    ? nutrients.map(([label, value]) => label + ': ' + (Number(value) || 0).toFixed(1) + 'g').join(' • ')
+    ? nutrients.map(([label, value]) => label + ': ' + (value == null ? '—' : (Number(value) || 0).toFixed(1) + 'g')).join(' • ')
     : '';
-  return <View style={styles.row}>
-    <Pressable accessibilityRole="button" accessibilityLabel={food.description} style={styles.details}
-      onPress={onOpen} disabled={busy}>
-      <Text style={styles.foodName}>{food.description}</Text>
-      {food.brandName ? <Text numberOfLines={1} style={styles.brand}>{food.brandName}</Text> : null}
-      <Text style={styles.serving}>{[serving, food.calories != null ? formatDisplayNumber(food.calories) + ' kcal' : '—']
-        .filter(Boolean).join('  ')}</Text>
-      {Boolean(macros) && <Text style={styles.macros}>{macros}</Text>}
-    </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={'Add ' + food.description} onPress={onAdd}
-      disabled={busy} hitSlop={5} style={[styles.add, added && styles.added, busy && styles.pressed]}>
-      <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.surface} />
-    </Pressable>
+  return <View style={styles.block}>
+    <View style={styles.row}>
+      <Pressable accessibilityRole="button" style={styles.details} onPress={onOpen} disabled={busy}
+        accessibilityLabel={kind ? [foodTitle(food), kind, calories ?? 'calories unknown'].join(', ') : food.description}>
+        <Text style={styles.foodName}>{food.description}</Text>
+        {kind && <Text style={styles.kind}>{kind}</Text>}
+        {food.brandName ? <Text numberOfLines={1} style={styles.brand}>{food.brandName}</Text> : null}
+        <Text style={styles.serving}>{[serving, calories ?? '—'].filter(Boolean).join('  ')}</Text>
+        {Boolean(macros) && <Text style={styles.macros}>{macros}</Text>}
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={onAdd}
+        accessibilityLabel={kind ? `Add ${kind.toLowerCase()}: ${foodTitle(food)}` : 'Add ' + food.description}
+        disabled={busy} hitSlop={5} style={[styles.add, added && styles.added, busy && styles.pressed]}>
+        <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.surface} />
+      </Pressable>
+    </View>
+    {children}
   </View>;
 }
 
@@ -91,10 +97,11 @@ const styles = StyleSheet.create({
   sheetContent: { padding: 20, gap: 12 },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D4D4D4', alignSelf: 'center', marginBottom: 6 },
   sheetTitle: { color: colors.ink, fontSize: 18, fontWeight: '600' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#DDDDDD' },
+  block: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#DDDDDD' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   details: { flex: 1, paddingVertical: 12, gap: 3 },
   foodName: { fontSize: 16, fontWeight: '500', color: colors.ink },
+  kind: { fontSize: 12, fontWeight: '600', color: colors.tertiary },
   brand: { fontSize: 13, color: '#616161' },
   serving: { fontSize: 14, color: '#545454' },
   macros: { fontSize: 12, color: '#696969' },

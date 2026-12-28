@@ -30,3 +30,5 @@ export type NutrientKey = (typeof nutrientFields)[number][0];
 export const mainNutrients: readonly NutrientKey[] = [
   'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'sugarsG', 'saturatedFatG', 'dietaryFibersG',
 ];
+export const mainNutrientFields = mainNutrients.flatMap((main) => nutrientFields.filter(([key]) => key === main));
+export const otherNutrientFields = nutrientFields.filter(([key]) => !mainNutrients.includes(key));

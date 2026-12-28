@@ -51,8 +51,8 @@ test('can switch the meal and log one portion with the row plus, then browse sav
   await waitFor(() => expect(logFoodAndRefresh).toHaveBeenCalledWith(expect.anything(), expect.anything(),
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
   expect(await screen.findByText('Added Banana to Lunch.')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('tab', { name: 'My Foods' }));
-  expect(await screen.findByText('No saved foods.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  expect(await screen.findByText('Breakfast plate')).toBeOnTheScreen();
   expect(router.push).not.toHaveBeenCalled();
 
   fireEvent.press(screen.getByRole('tab', { name: 'All' }));
@@ -73,7 +73,7 @@ test('rounds serving sizes and saved meal calories in list rows', async () => {
   );
 
   expect(await screen.findByText(/120\.35 g/)).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('tab', { name: 'My Meals' }));
+  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
   expect(await screen.findByText('0.7 kcal')).toBeOnTheScreen();
 });
 
