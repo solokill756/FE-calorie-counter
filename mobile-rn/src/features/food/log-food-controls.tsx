@@ -4,19 +4,24 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, type MaterialIconName } from '../../components/ui';
 import { foodTitle, type FoodDetails } from './api';
-import { formatDisplayNumber } from '../../lib/format-display-number';
+import { showNumber, todayCopy } from '../diary/today-copy';
+import { useLabelLanguage } from '../labels/language';
+import { foodCopy, foodNumber, sizeText } from './food-copy';
 
 export const foodBlue = '#1E88E5';
 
-export function FoodSearchField({ value, change, placeholder = 'Search foods', submit }: {
+export function FoodSearchField({ value, change, placeholder, submit }: {
   value: string; change(value: string): void; placeholder?: string; submit?(): void;
 }) {
+  const { language } = useLabelLanguage();
+  const t = foodCopy[language].search;
+  const label = placeholder ?? t.placeholder;
   return <View style={styles.search}>
     <MaterialIcons name="search" size={23} color="#757575" />
-    <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={colors.muted}
+    <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={colors.muted}
       value={value} onChangeText={change} onSubmitEditing={submit} returnKeyType="search"
       autoCorrect={false} style={styles.searchInput} />
-    {Boolean(value) && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8}
+    {Boolean(value) && <Pressable accessibilityRole="button" accessibilityLabel={t.clear} hitSlop={8}
       style={styles.clear} onPress={() => change('')}>
       <MaterialIcons name="close" size={20} color={colors.muted} />
     </Pressable>}
@@ -33,12 +38,13 @@ export function FoodTile({ title, icon, onPress, disabled = false }: {
   </Pressable>;
 }
 
-export function LogFoodSheet({ title, open, close, closeLabel = 'Dismiss dialog', children }: PropsWithChildren<{
+export function LogFoodSheet({ title, open, close, closeLabel, children }: PropsWithChildren<{
   title: string; open: boolean; close(): void; closeLabel?: string;
 }>) {
+  const { language } = useLabelLanguage();
   return <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
     <KeyboardAvoidingView accessibilityViewIsModal style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} style={StyleSheet.absoluteFill}
+      <Pressable accessibilityRole="button" accessibilityLabel={closeLabel ?? todayCopy[language].close} style={StyleSheet.absoluteFill}
         onPress={close} />
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
@@ -51,30 +57,32 @@ export function LogFoodSheet({ title, open, close, closeLabel = 'Dismiss dialog'
   </Modal>;
 }
 
-/** `kind` tells foods from meals where both are listed; `children` go on a line under the text. */
-export function FoodRow({ food, kind, added = false, busy, onOpen, onAdd, children }: PropsWithChildren<{
-  food: FoodDetails; kind?: string; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
+/** `labelled` says that it is a food, where meals are listed too; `children` go on a line under the text. */
+export function FoodRow({ food, labelled = false, added = false, busy, onOpen, onAdd, children }: PropsWithChildren<{
+  food: FoodDetails; labelled?: boolean; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
 }>) {
-  const serving = [food.servingSize ? formatDisplayNumber(food.servingSize) : '', food.servingUnit].filter(Boolean).join(' ');
-  const calories = food.calories == null ? undefined : formatDisplayNumber(food.calories) + ' kcal';
-  const nutrients = [
-    ['C', food.totalCarbohydratesG], ['P', food.proteinG], ['F', food.totalFatG],
-  ];
+  const { language } = useLabelLanguage();
+  const t = todayCopy[language];
+  const copy = foodCopy[language];
+  const kind = labelled ? copy.mine.kinds.food : undefined;
+  const serving = sizeText(language, food.servingSize, food.servingUnit);
+  const calories = food.calories == null ? undefined : foodNumber(language, food.calories) + ' kcal';
+  const nutrients = [[t.protein, food.proteinG], [t.fat, food.totalFatG], [t.carbs, food.totalCarbohydratesG]];
   const macros = nutrients.some(([, value]) => value != null)
-    ? nutrients.map(([label, value]) => label + ': ' + (value == null ? '—' : (Number(value) || 0).toFixed(1) + 'g')).join(' • ')
+    ? nutrients.map(([label, value]) => `${label} ${value == null ? '—' : showNumber(language, Number(value) || 0, 1) + ' g'}`).join(' • ')
     : '';
   return <View style={styles.block}>
     <View style={styles.row}>
       <Pressable accessibilityRole="button" style={styles.details} onPress={onOpen} disabled={busy}
-        accessibilityLabel={kind ? [foodTitle(food), kind, calories ?? 'calories unknown'].join(', ') : food.description}>
+        accessibilityLabel={kind ? [foodTitle(food), kind.label, calories ?? copy.mine.unknownEnergy].join(', ') : food.description}>
         <Text style={styles.foodName}>{food.description}</Text>
-        {kind && <Text style={styles.kind}>{kind}</Text>}
+        {kind && <Text style={styles.kind}>{kind.label}</Text>}
         {food.brandName ? <Text numberOfLines={1} style={styles.brand}>{food.brandName}</Text> : null}
         <Text style={styles.serving}>{[serving, calories ?? '—'].filter(Boolean).join('  ')}</Text>
         {Boolean(macros) && <Text style={styles.macros}>{macros}</Text>}
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onAdd}
-        accessibilityLabel={kind ? `Add ${kind.toLowerCase()}: ${foodTitle(food)}` : 'Add ' + food.description}
+        accessibilityLabel={kind ? kind.add(foodTitle(food)) : copy.search.add(food.description)}
         disabled={busy} hitSlop={5} style={[styles.add, added && styles.added, busy && styles.pressed]}>
         <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.surface} />
       </Pressable>

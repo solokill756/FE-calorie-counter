@@ -102,6 +102,13 @@ describe('editing an entry', () => {
     expect(screen.getByText('150 kcal · Muối 1,0 g')).toBeOnTheScreen();
   });
 
+  test('does not show the English unit of a food counted in servings', async () => {
+    days[TODAY] = { breakfast: [{ ...rice, servingSize: 1, unit: 'serving' }] };
+    await openRice();
+    expect(screen.getByLabelText('Lượng mỗi phần').props.value).toBe('1');
+    expect(screen.queryByText(/serving/)).toBeNull();
+  });
+
   test('sends 1,5 as 1.5, once for a double tap, and closes', async () => {
     let finish!: () => void;
     answerSave = () => new Promise<void>((resolve) => { finish = resolve; });

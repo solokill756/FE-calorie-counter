@@ -6,16 +6,23 @@ import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi } from '../../features/diary/api';
-import { READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
+import { isRefusal, READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
+import { todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type SavedMeal } from '../../features/food/api';
-import { formatDisplayNumber } from '../../lib/format-display-number';
+import { foodCopy, foodNumber, formFailure, sizeText } from '../../features/food/food-copy';
+import { useLabelLanguage } from '../../features/labels/language';
+import { profileCopy } from '../../features/profile/profile-copy';
 import { pickImage, uploadImage } from '../../lib/media-upload';
 import { within } from '../../lib/time-limit';
+
+/** The meal itself was not sent. */
+class PhotoNotSentError extends Error {}
 
 /** Creates a saved meal, or edits the one in `edit`. The list itself is the Mine tab of food search. */
 export default function SavedMealEditor() {
   const { api } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const id = edit && edit !== 'new' ? Number(edit) : undefined;
   const meal = useQuery({
@@ -29,9 +36,9 @@ export default function SavedMealEditor() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}
       keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
       {id === undefined || meal.data ? <MealForm key={id ?? 'new'} value={meal.data} /> : <>
-        <Stack.Screen options={{ title: 'Edit Meal' }} />
+        <Stack.Screen options={{ title: foodCopy[language].meal.edit }} />
         {meal.isPending && <Loading />}
-        <Message error={meal.error} retry={() => void meal.refetch()} />
+        <Message error={meal.isError && foodCopy[language].form.loadFailed} retry={() => void meal.refetch()} />
       </>}
     </ScrollView>
   );
@@ -46,11 +53,14 @@ function MealForm({ value }: { value?: SavedMeal }) {
   const { api, profile } = useSession();
   const client = useQueryClient();
   const service = createFoodApi(api);
+  const { language } = useLabelLanguage();
+  const copy = foodCopy[language];
+  const t = copy.meal;
   const [saved, setSaved] = useState(value);
   const [name, setName] = useState(value?.name ?? '');
   const [directions, setDirections] = useState(value?.directions ?? '');
   const [image, setImage] = useState<ImagePickerAsset>();
-  const [photoError, setPhotoError] = useState<unknown>();
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('1');
@@ -70,7 +80,8 @@ function MealForm({ value }: { value?: SavedMeal }) {
   const saving = useRef(false);
   const update = useMutation({
     mutationFn: async () => {
-      const imageUrl = image && profile ? await uploadImage(api, image, 'meal-images', profile.id) : undefined;
+      const imageUrl = image && profile
+        ? await uploadImage(api, image, 'meal-images', profile.id).catch(() => { throw new PhotoNotSentError(); }) : undefined;
       return service.saveMeal({ name: name.trim(), directions, imageUrl }, saved?.id);
     },
     onSuccess: async (item) => {
@@ -91,15 +102,20 @@ function MealForm({ value }: { value?: SavedMeal }) {
   const photo = image?.uri ?? saved?.imageUrl;
   const validQuantity = Number.isFinite(quantity) && quantity > 0;
   const pending = update.isPending || modifyItem.isPending;
+  let error: string | undefined;
+  if (photoFailed) error = profileCopy[language].account.photoError;
+  else if (update.error instanceof PhotoNotSentError) error = t.photoNotSent;
+  else if (update.isError) error = formFailure(language, update.error, !saved);
+  else if (modifyItem.isError) error = isRefusal(modifyItem.error) ? t.changeFailed : t.changeUnknown;
 
   return (
     <>
       <Stack.Screen options={{
-        title: saved ? 'Edit Meal' : 'Create Meal',
+        title: saved ? t.edit : t.create,
         headerStyle: { backgroundColor: colors.surface },
         headerBackVisible: false,
-        headerLeft: () => <IconAction label="Close editor" icon="arrow-back" color={colors.ink} disabled={pending} onPress={close} />,
-        headerRight: () => <IconAction label="Save meal" icon="check" disabled={!name.trim() || pending}
+        headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink} disabled={pending} onPress={close} />,
+        headerRight: () => <IconAction label={t.save} icon="check" disabled={!name.trim() || pending}
           onPress={() => {
             if (saving.current) return;
             saving.current = true;
@@ -108,43 +124,43 @@ function MealForm({ value }: { value?: SavedMeal }) {
           }} />,
       }} />
       <Card>
-        <SectionTitle>Meal details</SectionTitle>
-        <Field label="Meal name" value={name} onChangeText={setName} />
-        <Field label="Directions" value={directions} onChangeText={setDirections} multiline style={styles.directions} />
+        <SectionTitle>{t.details}</SectionTitle>
+        <Field label={t.name} value={name} onChangeText={setName} />
+        <Field label={t.directions} value={directions} onChangeText={setDirections} multiline style={styles.directions} />
       </Card>
       <Card>
-        <SectionTitle>Photo</SectionTitle>
+        <SectionTitle>{t.photo}</SectionTitle>
         {photo && <Image source={{ uri: photo }} style={styles.photo} />}
-        <Action title="Choose meal photo" icon="photo-library" variant="outline" disabled={pending} onPress={() => {
-          setPhotoError(undefined);
-          void pickImage('library').then((asset) => { if (asset) setImage(asset); }).catch(setPhotoError);
+        <Action title={t.choosePhoto} icon="photo-library" variant="outline" disabled={pending} onPress={() => {
+          setPhotoFailed(false);
+          void pickImage('library').then((asset) => { if (asset) setImage(asset); }).catch(() => setPhotoFailed(true));
         }} />
       </Card>
-      <Message error={photoError ?? update.error ?? modifyItem.error} />
+      <Message error={error} />
       {saved && <Card>
-        <SectionTitle>Ingredients</SectionTitle>
-        <Field label="Quantity for next add or update" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+        <SectionTitle>{t.ingredients}</SectionTitle>
+        <Field label={t.quantity} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
         {saved.items.map((item) => <View key={item.id} style={styles.row}>
           <View style={styles.itemText}>
-            <Text style={styles.itemName}>{item.food?.description ?? 'Food'}</Text>
-            <Text style={styles.meta}>{formatDisplayNumber(item.quantity)} {item.unit}</Text>
+            <Text style={styles.itemName}>{item.food?.description ?? todayCopy[language].unnamed}</Text>
+            <Text style={styles.meta}>{sizeText(language, item.quantity, item.unit)}</Text>
           </View>
-          <IconAction label="Update quantity" icon="edit" disabled={pending || !validQuantity}
+          <IconAction label={t.updateQuantity} icon="edit" disabled={pending || !validQuantity}
             onPress={() => modifyItem.mutate(() => service.updateMealItem(saved.id, item.id, quantity))} />
-          <IconAction label="Remove from meal" icon="remove-circle-outline" color={colors.error} disabled={pending}
+          <IconAction label={t.removeItem} icon="remove-circle-outline" color={colors.error} disabled={pending}
             onPress={() => modifyItem.mutate(() => service.removeMealItem(saved.id, item.id))} />
         </View>)}
-        <Field label="Find an ingredient" value={search} onChangeText={setSearch} returnKeyType="search"
+        <Field label={t.find} value={search} onChangeText={setSearch} returnKeyType="search"
           onSubmitEditing={() => setQuery(search.trim())} />
-        <Action title="Search ingredients" icon="search" variant="outline" onPress={() => setQuery(search.trim())} />
+        <Action title={t.search} icon="search" variant="outline" onPress={() => setQuery(search.trim())} />
         {foods.isFetching && <Loading />}
-        <Message error={foods.error} />
+        <Message error={foods.isError && copy.search.loadFailed} />
         {foods.data?.items.map((item) => <View key={item.id} style={styles.row}>
           <View style={styles.itemText}>
             <Text style={styles.itemName}>{item.description}</Text>
-            {item.calories != null && <Text style={styles.meta}>{formatDisplayNumber(item.calories)} kcal</Text>}
+            {item.calories != null && <Text style={styles.meta}>{foodNumber(language, item.calories)} kcal</Text>}
           </View>
-          <IconAction label={`Add ${item.description}`} icon="add" disabled={pending || !validQuantity}
+          <IconAction label={copy.search.add(item.description)} icon="add" disabled={pending || !validQuantity}
             onPress={() => modifyItem.mutate(() => service.addMealItem(saved.id, item.id, quantity))} />
         </View>)}
       </Card>}

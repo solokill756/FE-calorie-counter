@@ -6,14 +6,15 @@ import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { entryKey, hundredths, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
-import { UnknownOutcomeError } from '../../features/diary/confirm-save';
+import { entryKey, hundredths, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { logNew } from '../../features/diary/log-new';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { OtherDay, useOtherDay } from '../../features/diary/other-day';
-import { todayCopy } from '../../features/diary/today-copy';
+import { failureText, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi } from '../../features/food/api';
+import { foodCopy, withUnit } from '../../features/food/food-copy';
 import { useLabelLanguage } from '../../features/labels/language';
+import { nutrientNames } from '../../features/nutrition/nutrient-names';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
 import { parseLocalDate } from '../../lib/local-date';
 
@@ -21,6 +22,9 @@ export default function QuickFood() {
   const { api, profile } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
+  const t = todayCopy[language];
+  const copy = foodCopy[language];
+  const names = nutrientNames[language];
   const { date = '', meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
   const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? mealForTime(new Date()));
   const [showMeals, setShowMeals] = useState(false);
@@ -66,10 +70,10 @@ export default function QuickFood() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{
-        title: 'Quick Add',
+        title: copy.quick.title,
         headerStyle: { backgroundColor: colors.surface },
         headerRight: () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Add to diary" disabled={!canSave}
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.portion.add} disabled={!canSave}
             style={styles.headerAction} onPress={() => {
               if (saving.current) return;
               saving.current = true;
@@ -83,31 +87,31 @@ export default function QuickFood() {
       }} />
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Select meal, ${mealLabels[selectedMeal]}`} accessibilityValue={{ text: otherDay }}
+        <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[selectedMeal])} accessibilityValue={{ text: otherDay }}
           style={[styles.row, styles.mealRow]} disabled={save.isPending}
           onPress={() => { Keyboard.dismiss(); setShowMeals(true); }}>
-          <Text style={styles.label}>Meal</Text>
-          <View><Text style={styles.selectedMeal}>{mealLabels[selectedMeal]}</Text><OtherDay date={date} /></View>
+          <Text style={styles.label}>{t.meal}</Text>
+          <View><Text style={styles.selectedMeal}>{t.meals[selectedMeal]}</Text><OtherDay date={date} /></View>
         </Pressable>
         <View style={styles.fields}>
-          <QuickField label="Name" value={name} onChangeText={setName} text />
-          <QuickField label="Calories" value={calories} onChangeText={setCalories} required />
-          <QuickField label="Total Fat (g)" value={fat} onChangeText={setFat} />
-          <QuickField label="Total Carbohydrates (g)" value={carbs} onChangeText={setCarbs} />
-          <QuickField label="Protein (g)" value={protein} onChangeText={setProtein} />
-          <QuickField label="Salt (g)" value={salt} onChangeText={setSalt} />
+          <QuickField label={copy.quick.name} hint={copy.quick.optional} value={name} onChangeText={setName} text />
+          <QuickField label={withUnit(language, names.calories, 'kcal')} hint={copy.quick.caloriesHint} value={calories} onChangeText={setCalories} />
+          <QuickField label={withUnit(language, names.totalFatG, 'g')} hint={copy.quick.optional} value={fat} onChangeText={setFat} />
+          <QuickField label={withUnit(language, names.totalCarbohydratesG, 'g')} hint={copy.quick.optional} value={carbs} onChangeText={setCarbs} />
+          <QuickField label={withUnit(language, names.proteinG, 'g')} hint={copy.quick.optional} value={protein} onChangeText={setProtein} />
+          <QuickField label={withUnit(language, names.sodiumMg, 'g')} hint={copy.quick.optional} value={salt} onChangeText={setSalt} />
         </View>
-        {Boolean(save.error || !day) && <View style={styles.feedback}>
-          <Message error={save.error instanceof UnknownOutcomeError ? todayCopy[language].saveUnknown : save.error ?? (!day && 'Choose a day in your diary first.')} />
+        {(save.isError || !day) && <View style={styles.feedback}>
+          <Message error={save.isError ? failureText(language, save.error) : copy.search.badDay} />
         </View>}
       </ScrollView>
       <Modal visible={showMeals} transparent animationType="slide" onRequestClose={() => setShowMeals(false)}>
         <View style={styles.overlay}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close meal selector"
+          <Pressable accessibilityRole="button" accessibilityLabel={t.close}
             style={StyleSheet.absoluteFill} onPress={() => setShowMeals(false)} />
           <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
             <View style={styles.handle} />
-            <Text accessibilityRole="header" style={styles.sheetTitle}>Select Meal</Text>
+            <Text accessibilityRole="header" style={styles.sheetTitle}>{copy.search.chooseMeal}</Text>
             {meals.map((option) => {
               const selected = option === selectedMeal;
               const color = selected ? colors.action : colors.ink;
@@ -115,7 +119,7 @@ export default function QuickFood() {
                 <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }}
                   style={styles.mealOption} onPress={() => { setSelectedMeal(option); setShowMeals(false); }}>
                   <MaterialIcons name={mealIcons[option]} size={24} color={color} />
-                  <Text style={[styles.optionLabel, { color }]}>{mealLabels[option]}</Text>
+                  <Text style={[styles.optionLabel, { color }]}>{t.meals[option]}</Text>
                   {selected && <MaterialIcons name="check" size={20} color={colors.action} />}
                 </Pressable>
               );
@@ -127,14 +131,14 @@ export default function QuickFood() {
   );
 }
 
-function QuickField({ label, value, onChangeText, required, text }: {
-  label: string; value: string; onChangeText(value: string): void; required?: boolean; text?: boolean;
+function QuickField({ label, hint, value, onChangeText, text }: {
+  label: string; hint: string; value: string; onChangeText(value: string): void; text?: boolean;
 }) {
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
       <TextInput accessibilityLabel={label} keyboardType={text ? 'default' : 'decimal-pad'}
-        placeholder={required ? 'Enter calorie amount' : 'Optional'} placeholderTextColor="#757575"
+        placeholder={hint} placeholderTextColor="#757575"
         value={value} onChangeText={onChangeText} style={styles.input} />
     </View>
   );
