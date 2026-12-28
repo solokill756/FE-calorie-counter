@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Nutrition from '../../../app/nutrition';
+import { nutritionCsv } from '../export';
+import { mainNutrients, nutrientFields } from '../fields';
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
@@ -16,18 +18,54 @@ jest.mock('../api', () => ({
   }),
 }));
 
-test('switches from the calorie summary to nutrients and macros without leaving the report', async () => {
+function show() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })}>
       <Nutrition />
     </QueryClientProvider>,
   );
+}
+
+test('shows the eight main nutrients and the rest behind Show all', async () => {
+  show();
+  expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
+  for (const label of ['Calories', 'Protein', 'Fat', 'Carbs', 'Salt', 'Sugars', 'Saturated fat', 'Fiber']) {
+    expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+  }
+  expect(screen.getByText('2000 kcal')).toBeOnTheScreen();
+  for (const label of ['Vitamin C', 'Cholesterol', 'Potassium']) expect(screen.queryByText(label)).not.toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Show all' })).toBeCollapsed();
+  fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
+  expect(screen.getByRole('button', { name: 'Show main only' })).toBeExpanded();
+  expect(screen.getByText('Vitamin C')).toBeOnTheScreen();
+  expect(screen.getByText('Cholesterol')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Show main only' }));
+  expect(screen.queryByText('Vitamin C')).not.toBeOnTheScreen();
+});
+
+test('names the main nutrients by their food field', () => {
+  expect(mainNutrients).toEqual(['calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'sugarsG',
+    'saturatedFatG', 'dietaryFibersG']);
+});
+
+test('keeps every nutrient in the CSV, with sodium still in milligrams', () => {
+  const [header, row] = nutritionCsv([{ loggedOn: '2026-12-28', sodiumMg: 433, folateDfeUg: 7 }]).split('\r\n');
+  for (const [, , label, unit] of nutrientFields) expect(header.split(',')).toContain(`${label} (${unit})`);
+  expect(header).toContain('Sodium (mg)');
+  expect(row.split(',')).toContain('433');
+});
+
+test('switches from the calorie summary to nutrients and macros without leaving the report', async () => {
+  show();
 
   expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
-  expect(screen.getByText('350 mg')).toBeOnTheScreen();
-  expect(screen.getByText('≤1500 mg')).toBeOnTheScreen();
-  expect(screen.getByText('1150 mg')).toBeOnTheScreen();
+  expect(screen.getByText('Salt')).toBeOnTheScreen();
+  expect(screen.getByText('0.9 g')).toBeOnTheScreen();
+  expect(screen.getByText('≤3.8 g')).toBeOnTheScreen();
+  expect(screen.getByText('2.9 g')).toBeOnTheScreen();
+  expect(screen.queryByText('Sodium')).not.toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
   expect(screen.getByText('40 g')).toBeOnTheScreen();
 });

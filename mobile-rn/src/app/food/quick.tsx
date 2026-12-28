@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, Message } from '../../components/ui';
@@ -9,6 +9,7 @@ import { useSession } from '../../features/account/session';
 import { createDiaryApi, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { createFoodApi } from '../../features/food/api';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
+import { sodiumMgFromSalt } from '../../features/nutrition/salt';
 import { parseLocalDate } from '../../lib/local-date';
 
 export default function QuickFood() {
@@ -17,25 +18,37 @@ export default function QuickFood() {
   const { date = '', meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
   const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? 'breakfast');
   const [showMeals, setShowMeals] = useState(false);
+  const [name, setName] = useState('');
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
   const [fat, setFat] = useState('');
+  const [salt, setSalt] = useState('');
   const parse = (value: string) => Number(value.trim().replace(',', '.'));
-  const valid = parse(calories) > 0 && [calories, protein, carbs, fat].map(parse).every((value) => Number.isFinite(value) && value >= 0);
+  const valid = parse(calories) > 0 && [calories, protein, carbs, fat, salt].map(parse).every((value) => Number.isFinite(value) && value >= 0);
   const day = parseLocalDate(date);
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const save = useMutation({
     mutationFn: async () => {
-      const values = { calories: parse(calories), proteinG: parse(protein), totalCarbohydratesG: parse(carbs), totalFatG: parse(fat) };
+      const values = {
+        calories: parse(calories), proteinG: parse(protein), totalCarbohydratesG: parse(carbs), totalFatG: parse(fat),
+        ...(salt.trim() ? { sodiumMg: sodiumMgFromSalt(parse(salt)) } : {}),
+      };
       if (!(await confirmNutritionLog(() => createDiaryApi(api).getDiary(date), values, profile))) return false;
-      await createFoodApi(api).quickAdd(date, selectedMeal, values);
+      await createFoodApi(api).quickAdd(date, selectedMeal,
+        name.trim() ? { ...values, foodName: name.trim() } : values);
       return true;
     },
     onSuccess: async (saved) => {
-      if (!saved) return;
+      if (!saved) {
+        saving.current = false;
+        return;
+      }
       await refreshDiaryViews(client, date);
       router.back();
     },
+    onError: () => { saving.current = false; },
   });
   const canSave = Boolean(valid && day && !save.isPending);
   return (
@@ -45,7 +58,12 @@ export default function QuickFood() {
         headerStyle: { backgroundColor: colors.surface },
         headerRight: () => (
           <Pressable accessibilityRole="button" accessibilityLabel="Add to diary" disabled={!canSave}
-            style={styles.headerAction} onPress={() => { Keyboard.dismiss(); save.mutate(); }}>
+            style={styles.headerAction} onPress={() => {
+              if (saving.current) return;
+              saving.current = true;
+              Keyboard.dismiss();
+              save.mutate();
+            }}>
             {save.isPending ? <ActivityIndicator color={colors.action} /> :
               <MaterialIcons name="check" size={25} color={canSave ? colors.action : '#9E9E9E'} />}
           </Pressable>
@@ -60,10 +78,12 @@ export default function QuickFood() {
           <Text style={styles.selectedMeal}>{mealLabels[selectedMeal]}</Text>
         </Pressable>
         <View style={styles.fields}>
+          <QuickField label="Name" value={name} onChangeText={setName} text />
           <QuickField label="Calories" value={calories} onChangeText={setCalories} required />
           <QuickField label="Total Fat (g)" value={fat} onChangeText={setFat} />
           <QuickField label="Total Carbohydrates (g)" value={carbs} onChangeText={setCarbs} />
           <QuickField label="Protein (g)" value={protein} onChangeText={setProtein} />
+          <QuickField label="Salt (g)" value={salt} onChangeText={setSalt} />
         </View>
         {Boolean(save.error || !day) && <View style={styles.feedback}>
           <Message error={save.error ?? (!day && 'Choose a day in your diary first.')} />
@@ -95,13 +115,13 @@ export default function QuickFood() {
   );
 }
 
-function QuickField({ label, value, onChangeText, required }: {
-  label: string; value: string; onChangeText(value: string): void; required?: boolean;
+function QuickField({ label, value, onChangeText, required, text }: {
+  label: string; value: string; onChangeText(value: string): void; required?: boolean; text?: boolean;
 }) {
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} keyboardType="decimal-pad"
+      <TextInput accessibilityLabel={label} keyboardType={text ? 'default' : 'decimal-pad'}
         placeholder={required ? 'Enter calorie amount' : 'Optional'} placeholderTextColor="#757575"
         value={value} onChangeText={onChangeText} style={styles.input} />
     </View>

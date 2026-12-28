@@ -23,3 +23,10 @@ export const nutrientFields = [
   ['vitaminB12Ug', 'totalVitaminB12Ug', 'Vitamin B12', 'mcg'],
   ['folateDfeUg', 'totalFolateDfeUg', 'Folate DFE', 'mcg'],
 ] as const;
+
+export type NutrientKey = (typeof nutrientFields)[number][0];
+
+/** Shown first wherever nutrients are read or typed; the rest wait behind a button. */
+export const mainNutrients: readonly NutrientKey[] = [
+  'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'sugarsG', 'saturatedFatG', 'dietaryFibersG',
+];

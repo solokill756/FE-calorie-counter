@@ -68,15 +68,18 @@ export function ChoiceTabs<T extends string>({ options, value, onChange }: {
   </View>;
 }
 
-export function Action({ title, icon, onPress, disabled, variant = 'filled' }: {
+export function Action({ title, icon, onPress, disabled, variant = 'filled', expanded }: {
   title: string;
   icon?: MaterialIconName;
   onPress(): void;
   disabled?: boolean;
   variant?: 'filled' | 'outline' | 'text';
+  /** For a button that opens and closes a section. */
+  expanded?: boolean;
 }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       style={({ pressed }) => [styles.action, variant === 'outline' && styles.outline,
         variant === 'text' && styles.textAction, (pressed || disabled) && styles.dimmed]}>
       {icon && <MaterialIcons name={icon} color={variant === 'filled' ? colors.surface : colors.action} size={20} />}
