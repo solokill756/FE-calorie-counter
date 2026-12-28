@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#BBDEFB', borderRadius: 12, backgroundColor: '#F5F5F5' },
   searchInput: { flex: 1, minHeight: 48, color: colors.ink, fontSize: 16 },
   clear: { minWidth: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
-  tile: { flex: 1, minHeight: 84, borderRadius: 12, padding: 8, gap: 5, alignItems: 'center',
+  tile: { flex: 1, minHeight: 84, borderRadius: 12, padding: 6, gap: 5, alignItems: 'center',
     justifyContent: 'center', backgroundColor: '#E3F2FD' },
   tileText: { color: foodBlue, fontSize: 14, fontWeight: '500', textAlign: 'center' },
   pressed: { opacity: 0.68 },
