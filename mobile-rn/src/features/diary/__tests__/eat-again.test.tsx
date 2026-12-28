@@ -7,7 +7,7 @@ import SearchFood from '../../../app/food/search';
 import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { createDiaryApi } from '../api';
-import { sentRequests } from '../request-ids';
+import { forgetRequests, runningRequests, sentRequests } from '../request-ids';
 import { todayCopy } from '../today-copy';
 
 const mockRequest = jest.fn();
@@ -60,7 +60,7 @@ beforeEach(async () => {
   eaten = [];
   dayFails = false;
   mockProfile = { id: 1 };
-  sentRequests.clear();
+  forgetRequests();
   answerCopy = async () => ({ ids: [50] });
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: { query?: { page: number; pageSize: number } }) => {
@@ -132,6 +132,7 @@ test('logs with one tap to the day and meal chosen, once for a double tap', asyn
 const unsure = 'Mất kết nối, chưa rõ đã thêm Cơm nắm vào bữa sáng (T7 26/12) hay chưa. Thử lại cũng chỉ thêm một lần.';
 const failed = 'Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.';
 const done = 'Đã thêm Cơm nắm vào bữa sáng (T7 26/12).';
+const there = 'Cơm nắm đã có trong bữa sáng (T7 26/12) từ lần bấm trước.';
 const requestIds = () => copies().map(({ requestId }) => requestId);
 /** The copy reaches the diary and, as its newest entry, the list. */
 function arrive() {
@@ -189,17 +190,104 @@ test('keeps the id of an unknown outcome when the screen is left and opened agai
   expect(requestIds()).toEqual(['request-1', 'request-1', 'request-2']);
 });
 
-test('sends nothing for a retry when the day now shows that the first try arrived', async () => {
+test('says that the first try arrived when the day shows it, and the next tap is a new portion', async () => {
   answerCopy = async () => { arrive(); dayFails = true; throw lostReply(); };
   await open();
   await tap();
   screen.unmount();
   dayFails = false;
+  answerCopy = async () => { arrive(); return { ids: [51] }; };
   await open();
   await ready();
   fireEvent.press(await again());
+  expect(await screen.findByText(there)).toBeOnTheScreen();
+  expect(screen.queryByText(done)).toBeNull();
+  expect(copies()).toHaveLength(1);
+  await tap();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-2']);
+  expect(eaten).toHaveLength(2);
+});
+
+test('says so too when only the answer of the server tells that the first try arrived', async () => {
+  // The day could not be read before the first try, so the food in it may be older.
+  dayFails = true;
+  answerCopy = async () => { arrive(); throw lostReply(); };
+  await open();
+  await tap();
+  expect(await screen.findByText(unsure)).toBeOnTheScreen();
+  dayFails = false;
+  answerCopy = async () => ({ ids: [50] });
+  await tap();
+  expect(await screen.findByText(there)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-1']);
+  expect(sentRequests.size).toBe(0);
+});
+
+test('drops a request that the server refused', async () => {
+  answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
+  await open();
+  await tap();
+  expect(await screen.findByText(failed)).toBeOnTheScreen();
+  expect(sentRequests.size).toBe(0);
+  answerCopy = async () => ({ ids: [50] });
+  await tap();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-2']);
+});
+
+/** Holds back every reading of the day until it is called. */
+function slowDay() {
+  const waiting: (() => void)[] = [];
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: object) => {
+    if (path.startsWith('api/Diary/')) await new Promise<void>((resolve) => { waiting.push(resolve); });
+    return answer(path, options);
+  });
+  return async () => {
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    await act(async () => { waiting.splice(0).forEach((go) => go()); });
+  };
+}
+async function tapOnTwoScreens() {
+  await open();
+  await ready();
+  fireEvent.press(await again());
+  await waitFor(() => expect(mockRequest).toHaveBeenCalledWith('api/Diary/2026-12-26', undefined));
+  screen.unmount();
+  await open();
+  await ready();
+  fireEvent.press(await again());
+}
+
+test('sends one request when the screen is opened again while the first tap still reads the day', async () => {
+  const release = slowDay();
+  await tapOnTwoScreens();
+  await release();
   expect(await screen.findByText(done)).toBeOnTheScreen();
   expect(copies()).toHaveLength(1);
+  // It is over: the next tap is a new one.
+  await ready();
+  fireEvent.press(await again());
+  await release();
+  await waitFor(() => expect(requestIds()).toEqual(['request-1', 'request-2']));
+});
+
+test('asks once for both screens, and leaves nothing behind when the answer is no', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  logs = [{ ...rice, sodiumMg: 4000 }];
+  const release = slowDay();
+  await tapOnTwoScreens();
+  await release();
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  act(() => alert.mock.calls[0][2]![0].onPress!());
+  await ready();
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(copies()).toHaveLength(0);
+  expect([sentRequests.size, runningRequests.size]).toEqual([0, 0]);
+  fireEvent.press(await again());
+  await release();
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
 });
 
 test('does not take the ids of another person', async () => {
@@ -221,7 +309,7 @@ test('does not call a gateway error a failure when the day does not tell', async
 });
 
 test('takes another meal after an error as a new request, and going back as the old one', async () => {
-  answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
+  answerCopy = async () => { throw lostReply(); };
   await open();
   const choose = (from: string, to: string) => {
     fireEvent.press(screen.getByRole('button', { name: `Select meal: ${from}` }));

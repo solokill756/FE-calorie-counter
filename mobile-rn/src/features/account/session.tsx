@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 import { bindApiToSession, createApiClient, type ApiClient } from '../../lib/api-client';
 import { createSessionStore } from '../../lib/session-store';
-import { sentRequests } from '../diary/request-ids';
+import { forgetRequests } from '../diary/request-ids';
 import { createAccountApi, type UserProfile } from './api';
 
 type AccountApi = ReturnType<typeof createAccountApi>;
@@ -31,7 +31,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     const store = createSessionStore(() => {
       epoch.value += 1;
       queryClient.clear();
-      sentRequests.clear();
+      forgetRequests();
       setProfileState(null);
     }, () => { epoch.value += 1; });
     const api = createApiClient(process.env.EXPO_PUBLIC_API_URL ?? '', store);
@@ -66,7 +66,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const current = await attempt();
       if (services.epoch.value !== generation + 1) return;
       queryClient.clear();
-      sentRequests.clear();
+      forgetRequests();
       setProfileState(current);
     } finally {
       services.busy = false;

@@ -61,6 +61,8 @@ type TodayCopy = {
   portions: (count: string) => string;
   /** `place` comes from `mealPlace`. */
   added: (name: string, place: string) => string;
+  /** An earlier try, whose reply was lost, had arrived. */
+  alreadyThere: (name: string, place: string) => string;
   addFailed: (name: string, place: string) => string;
   addUnknown: (name: string, place: string) => string;
 };
@@ -127,6 +129,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: 'Chưa ghi món nào trong 30 ngày qua.',
     portions: (count) => `${count} phần`,
     added: (name, place) => `Đã thêm ${name} vào ${place}.`,
+    alreadyThere: (name, place) => `${name} đã có trong ${place} từ lần bấm trước.`,
     addFailed: (name, place) => `Chưa thêm được ${name} vào ${place}. Hãy thử lại.`,
     addUnknown: (name, place) => `Mất kết nối, chưa rõ đã thêm ${name} vào ${place} hay chưa. Thử lại cũng chỉ thêm một lần.`,
   },
@@ -185,6 +188,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: '過去30日間の食事の記録はありません。',
     portions: (count) => `${count}食分`,
     added: (name, place) => `${place}に${name}を追加しました。`,
+    alreadyThere: (name, place) => `${name}は前回の操作で${place}に追加済みです。`,
     addFailed: (name, place) => `${place}に${name}を追加できませんでした。もう一度お試しください。`,
     addUnknown: (name, place) =>
       `通信が切れたため、${place}に${name}を追加できたか確認できません。もう一度試しても、二重には追加されません。`,
@@ -244,6 +248,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: 'Nothing logged in the last 30 days.',
     portions: (count) => `${count} ${count === '1' ? 'serving' : 'servings'}`,
     added: (name, place) => `Added ${name} to ${place}.`,
+    alreadyThere: (name, place) => `${name} is already in ${place} from your earlier tap.`,
     addFailed: (name, place) => `Could not add ${name} to ${place}. Please try again.`,
     addUnknown: (name, place) =>
       `The connection was lost, so ${name} may already be in ${place}. Trying again will not add it twice.`,

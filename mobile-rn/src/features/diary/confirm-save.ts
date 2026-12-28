@@ -15,7 +15,7 @@ export class UnknownOutcomeError extends Error {
 }
 
 /** Whether the server itself answered with an error, so that nothing was changed. */
-function isRefusal(error: unknown) {
+export function isRefusal(error: unknown) {
   return error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status);
 }
 
