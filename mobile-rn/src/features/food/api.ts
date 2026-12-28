@@ -2,7 +2,10 @@ import type { ApiClient } from '../../lib/api-client';
 import { parseLocalDate } from '../../lib/local-date';
 import type { Meal } from '../diary/api';
 
-type QuickAdd = { calories: number; proteinG?: number; totalCarbohydratesG?: number; totalFatG?: number };
+type QuickAdd = {
+  calories: number; proteinG?: number; totalCarbohydratesG?: number; totalFatG?: number;
+  sodiumMg?: number; foodName?: string;
+};
 export type FoodDetails = {
   id: number;
   description: string;
