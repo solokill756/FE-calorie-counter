@@ -1,10 +1,14 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, type MaterialIconName } from '../components/ui';
 import { mealForTime } from '../features/diary/meal-for-time';
 import { OtherDay } from '../features/diary/other-day';
+import { todayCopy } from '../features/diary/today-copy';
+import { foodCopy } from '../features/food/food-copy';
+import { useLabelLanguage } from '../features/labels/language';
+import { weekCopy } from '../features/progress/week-copy';
 import { features } from '../lib/features';
 import { localDateKey, parseLocalDate } from '../lib/local-date';
 
@@ -22,27 +26,30 @@ function AddOption({ title, icon, color, compact = false, onPress }: {
 }
 
 export default function Add() {
+  const { language } = useLabelLanguage();
+  const t = foodCopy[language].addSheet;
   const { date: asked } = useLocalSearchParams<{ date?: string }>();
   // Fixed when the sheet opens, so midnight does not move what is being added.
   const [date] = useState(() => (asked && parseLocalDate(asked) ? asked : localDateKey(new Date())));
   return (
     <Screen>
+      <Stack.Screen options={{ title: todayCopy[language].tabs.add }} />
       <OtherDay date={date} />
       <View style={styles.row}>
-        <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
+        <AddOption title={t.food} icon="restaurant" color={colors.action} onPress={() =>
           router.replace({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } })} />
-        <AddOption title="Log Water" icon="water-drop" color={colors.tertiary}
+        <AddOption title={t.water} icon="water-drop" color={colors.tertiary}
           onPress={() => router.replace({ pathname: '/water', params: { date } })} />
       </View>
       {features.cooking && <View style={styles.row}>
-        <AddOption title="AI Suggest Recipe" icon="auto-awesome" color={colors.secondary}
+        <AddOption title={t.suggest} icon="auto-awesome" color={colors.secondary}
           onPress={() => router.replace({ pathname: '/recipes', params: { suggest: '1' } })} />
-        <AddOption title="AI Photo Recipe" icon="image-search" color={colors.action}
+        <AddOption title={t.photo} icon="image-search" color={colors.action}
           onPress={() => router.replace('/recipes/photo')} />
       </View>}
-      <AddOption title="Weight" icon="monitor-weight" color={colors.secondary} compact
+      <AddOption title={weekCopy[language].weight} icon="monitor-weight" color={colors.secondary} compact
         onPress={() => router.replace({ pathname: '/weight/form', params: { date } })} />
-      {features.exercise && <AddOption title="Exercise" icon="fitness-center" color="#C4471F" compact
+      {features.exercise && <AddOption title={t.exercise} icon="fitness-center" color="#C4471F" compact
         onPress={() => router.replace('/exercise')} />}
     </Screen>
   );

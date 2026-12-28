@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Today from '../../app/(tabs)/index';
@@ -68,8 +68,10 @@ test('sets cooking, exercise and nutrient filters aside', () => {
   expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false });
 });
 
-test('the add sheet offers no recipes or exercise', () => {
+test('the add sheet offers no recipes or exercise', async () => {
   show(<Add />);
+  // The saved language is read first.
+  await act(async () => undefined);
   expect(screen.getByRole('button', { name: 'Log Food' })).toBeOnTheScreen();
   expectNothingHidden();
 });
@@ -82,6 +84,7 @@ test('the more tab links to no hidden screens', () => {
 
 test('food search has no nutrient filters, recipes tab or community switch', async () => {
   show(<SearchFood />);
+  await act(async () => undefined);
   expectNothingHidden();
   fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
   expect(await screen.findByText('No saved foods or meals.')).toBeOnTheScreen();

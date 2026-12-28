@@ -1,3 +1,4 @@
+import { isServing } from '../food/serving-unit';
 import type { LabelLanguage } from '../labels/language';
 import type { Meal, RecentEntry } from './api';
 import { UnknownOutcomeError } from './confirm-save';
@@ -315,7 +316,8 @@ export function amountText(language: LabelLanguage, { servings, size, unit }: Re
   const count = typedNumber(language, servings);
   // A saved meal is logged with the unit "meal" and size 1.
   if (size === undefined || unit === 'meal') return todayCopy[language].portions(count);
-  const serving = [typedNumber(language, size), unit].filter(Boolean).join(' ');
+  const serving = isServing(unit) ? todayCopy[language].portions(typedNumber(language, size))
+    : [typedNumber(language, size), unit].filter(Boolean).join(' ');
   return servings === 1 ? serving : `${count} × ${serving}`;
 }
 

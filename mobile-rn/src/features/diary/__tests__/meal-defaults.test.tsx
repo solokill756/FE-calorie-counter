@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactElement } from 'react';
 import Add from '../../../app/add';
@@ -25,24 +25,26 @@ jest.mock('../api', () => ({
   }),
 }));
 
-function show(element: ReactElement, params: Record<string, string> = {}) {
+async function show(element: ReactElement, params: Record<string, string> = {}) {
   jest.mocked(useLocalSearchParams).mockReturnValue(params);
   render(<QueryClientProvider client={new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } },
   })}>{element}</QueryClientProvider>);
+  // The saved language is read first.
+  await act(async () => undefined);
 }
 
-test('the add sheet opens the meal for this time of day', () => {
-  show(<Add />);
+test('the add sheet opens the meal for this time of day', async () => {
+  await show(<Add />);
   fireEvent.press(screen.getByRole('button', { name: 'Log Food' }));
   expect(router.replace).toHaveBeenCalledWith({
     pathname: '/food/search', params: { date: expect.any(String), meal: 'dinner' },
   });
 });
 
-test('the add sheet keeps the day it was opened for, also past midnight', () => {
+test('the add sheet keeps the day it was opened for, also past midnight', async () => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
-  show(<Add />, { date: '2026-12-20' });
+  await show(<Add />, { date: '2026-12-20' });
   fireEvent.press(screen.getByRole('button', { name: 'Log Food' }));
   expect(router.replace).toHaveBeenLastCalledWith({
     pathname: '/food/search', params: { date: '2026-12-20', meal: 'dinner' },
@@ -62,36 +64,36 @@ test('the add sheet keeps the day it was opened for, also past midnight', () => 
   jest.useRealTimers();
 });
 
-test('food search takes the meal from the time only when none was given', () => {
-  show(<SearchFood />, { date: '2026-11-21' });
+test('food search takes the meal from the time only when none was given', async () => {
+  await show(<SearchFood />, { date: '2026-11-21' });
   expect(screen.getByRole('button', { name: 'Select meal: Dinner' })).toBeOnTheScreen();
   screen.unmount();
-  show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+  await show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
   expect(screen.getByRole('button', { name: 'Select meal: Lunch' })).toBeOnTheScreen();
 });
 
-test('quick add takes the meal from the time only when none was given', () => {
-  show(<QuickAdd />, { date: '2026-11-21' });
-  expect(screen.getByRole('button', { name: 'Select meal, Dinner' })).toBeOnTheScreen();
+test('quick add takes the meal from the time only when none was given', async () => {
+  await show(<QuickAdd />, { date: '2026-11-21' });
+  expect(screen.getByRole('button', { name: 'Select meal: Dinner' })).toBeOnTheScreen();
   screen.unmount();
-  show(<QuickAdd />, { date: '2026-11-21', meal: 'snack' });
-  expect(screen.getByRole('button', { name: 'Select meal, Snacks' })).toBeOnTheScreen();
+  await show(<QuickAdd />, { date: '2026-11-21', meal: 'snack' });
+  expect(screen.getByRole('button', { name: 'Select meal: Snacks' })).toBeOnTheScreen();
 });
 
 test.each([
   ['the add sheet', Add], ['food search', SearchFood], ['quick add', QuickAdd],
-])('%s names the day only when it is not today', (_, Form) => {
+])('%s names the day only when it is not today', async (_, Form) => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 12) });
-  show(<Form />, { date: '2026-12-26' });
+  await show(<Form />, { date: '2026-12-26' });
   expect(screen.getByText('Sat, Dec 26')).toBeOnTheScreen();
   screen.unmount();
-  show(<Form />, { date: '2026-12-27' });
+  await show(<Form />, { date: '2026-12-27' });
   expect(screen.queryByText('Sun, Dec 27')).toBeNull();
   jest.useRealTimers();
 });
 
-test('the add sheet hands its day to the weight form', () => {
-  show(<Add />, { date: '2026-12-20' });
+test('the add sheet hands its day to the weight form', async () => {
+  await show(<Add />, { date: '2026-12-20' });
   fireEvent.press(screen.getByRole('button', { name: 'Weight' }));
   expect(router.replace).toHaveBeenLastCalledWith({ pathname: '/weight/form', params: { date: '2026-12-20' } });
 });

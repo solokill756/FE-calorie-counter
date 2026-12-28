@@ -7,6 +7,8 @@ import MyFood from '../../../app/food/my';
 import SearchFood from '../../../app/food/search';
 import SavedMeals from '../../../app/meals';
 import { ApiError } from '../../../lib/api-client';
+import { todayCopy } from '../../diary/today-copy';
+import { foodCopy } from '../food-copy';
 
 type Options = { method?: string; body?: Record<string, unknown>; query?: Record<string, unknown> };
 const mockRequest = jest.fn();
@@ -66,7 +68,7 @@ const sent = (method: string, path?: string) => mockRequest.mock.calls
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const riceRow = 'Rice, Akita, Food, 150 kcal';
-const soupRow = 'Miso soup, Food, calories unknown';
+const soupRow = 'Miso soup, Food, energy unknown';
 const mealRow = 'Rice and egg, Meal, 230 kcal';
 
 beforeEach(() => {
@@ -115,7 +117,7 @@ describe('the Mine tab', () => {
 
   test('shows unknown numbers as a dash', async () => {
     await openMine();
-    expect(screen.getByText('C: — • P: 2.5g • F: —')).toBeOnTheScreen();
+    expect(screen.getByText('Protein 2.5 g • Fat — • Carbs —')).toBeOnTheScreen();
     expect(screen.getByText('1 cup  —')).toBeOnTheScreen();
   });
 
@@ -135,14 +137,14 @@ describe('the Mine tab', () => {
     await openMine();
     const add = screen.getByRole('button', { name: 'Add food: Rice, Akita' });
     await act(async () => { fireEvent.press(add); fireEvent.press(add); });
-    expect(await screen.findByText('Added Rice to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
+    expect(await screen.findByText('Added Rice to lunch (Sat, Nov 21).')).toBeOnTheScreen();
     expect(sent('POST', 'api/LogFood')).toHaveLength(1);
     expect(sent('POST', 'api/LogFood')[0][1].body).toMatchObject({ foodId: 1, meal: 'lunch', loggedOn: '2026-11-21' });
 
     press('Add meal: Rice and egg');
-    fireEvent.changeText(screen.getByLabelText('Number of portions'), '1,5');
+    fireEvent.changeText(screen.getByLabelText('Servings'), '1,5');
     press('Add to diary');
-    expect(await screen.findByText('Added Rice and egg to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
+    expect(await screen.findByText('Added Rice and egg to lunch (Sat, Nov 21).')).toBeOnTheScreen();
     expect(sent('POST', 'api/LogFood')[1][1].body).toMatchObject({ mealId: 1, numberOfServings: 1.5, calories: 345 });
   });
 
@@ -201,7 +203,7 @@ describe('the Mine tab', () => {
     serve(() => { throw new Error('Network request failed'); });
     press('Delete food: Rice, Akita');
     confirm();
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(todayCopy.en.removeFailed)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
     serve();
     press('Delete food: Rice, Akita');
@@ -214,7 +216,7 @@ describe('the Mine tab', () => {
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
     fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
     expect(await screen.findByRole('button', { name: riceRow })).toBeOnTheScreen();
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(foodCopy.en.mine.mealsFailed)).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'pizza');
     expect(screen.queryByText('No results found')).toBeNull();
     serve();
@@ -261,7 +263,7 @@ describe('the Mine tab', () => {
     const [first, second] = jest.mocked(Alert.alert).mock.calls.map((call) => call[2]?.[1]);
     await act(async () => { first?.onPress?.(); second?.onPress?.(); });
     await waitFor(() => expect(screen.queryAllByRole('button', { name: mealRow }).length).toBe(0));
-    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+    expect(screen.getByText(todayCopy.en.removeFailed)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
   });
 
@@ -295,7 +297,7 @@ describe('the Mine tab', () => {
     expect(screen.getByText('Salt')).toBeOnTheScreen();
     expect(screen.getByText('1.1 g')).toBeOnTheScreen();
     expect(screen.queryByText('Sodium')).toBeNull();
-    fireEvent.changeText(screen.getByLabelText('Number of servings'), '2');
+    fireEvent.changeText(screen.getByLabelText('Servings'), '2');
     expect(screen.getByText('2.2 g')).toBeOnTheScreen();
   });
 
@@ -319,7 +321,7 @@ describe('the food form', () => {
 
   test('shows eight nutrients and keeps the others behind a button', () => {
     show(<MyFood />, { edit: 'new' });
-    for (const label of ['Calories (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)', 'Salt (g)', 'Sugars (g)', 'Saturated fat (g)', 'Fiber (g)']) {
+    for (const label of ['Energy (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)', 'Salt (g)', 'Sugars (g)', 'Saturated fat (g)', 'Fiber (g)']) {
       expect(screen.getByLabelText(label)).toBeOnTheScreen();
     }
     expect(screen.queryByLabelText('Potassium (mg)')).toBeNull();
@@ -334,7 +336,7 @@ describe('the food form', () => {
     show(<MyFood />, { edit: 'new' });
     expect(screen.getByRole('button', { name: 'Save food' })).toBeDisabled();
     fireEvent.changeText(screen.getByLabelText('Food name'), ' Onigiri ');
-    fireEvent.changeText(screen.getByLabelText('Calories (kcal)'), '180');
+    fireEvent.changeText(screen.getByLabelText('Energy (kcal)'), '180');
     fireEvent.changeText(screen.getByLabelText('Protein (g)'), '4,5');
     fireEvent.changeText(screen.getByLabelText('Salt (g)'), '1,1');
     fireEvent.changeText(screen.getByLabelText('Sugars (g)'), '0');
@@ -348,31 +350,31 @@ describe('the food form', () => {
   });
 
   test('asks for calories when there are macros', async () => {
-    const reason = 'Enter the calories too: this food has protein, carbs or fat.';
+    const reason = 'Enter the energy too: this food has protein, fat or carbs.';
     show(<MyFood />, { edit: 'new' });
     fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
     expect(screen.queryByText(reason)).toBeNull();
     fireEvent.changeText(screen.getByLabelText('Carbs (g)'), '40');
     expect(screen.getByText(reason)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Save food' })).toBeDisabled();
-    fireEvent.changeText(screen.getByLabelText('Calories (kcal)'), '160');
+    fireEvent.changeText(screen.getByLabelText('Energy (kcal)'), '160');
     expect(screen.queryByText(reason)).toBeNull();
     expect(await savedBody('POST')).toMatchObject({ calories: 160, totalCarbohydratesG: 40 });
   });
 
   test('emptied calories next to macros only ask for calories', async () => {
     show(<MyFood />, { edit: '1' });
-    fireEvent.changeText(await screen.findByLabelText('Calories (kcal)'), '');
-    expect(screen.getByText('Enter the calories too: this food has protein, carbs or fat.')).toBeOnTheScreen();
+    fireEvent.changeText(await screen.findByLabelText('Energy (kcal)'), '');
+    expect(screen.getByText('Enter the energy too: this food has protein, fat or carbs.')).toBeOnTheScreen();
     expect(screen.queryByText(/stay as they were/)).toBeNull();
     fireEvent.changeText(screen.getByLabelText('Protein (g)'), '');
-    expect(screen.getByText(/stay as they were: Calories, Protein\./)).toBeOnTheScreen();
+    expect(screen.getByText(/stay as they were: Energy, Protein\./)).toBeOnTheScreen();
   });
 
   test('says which empty fields are saved as 0, only for a new food', async () => {
     show(<MyFood />, { edit: 'new' });
-    expect(screen.getByText('Left empty, these are saved as 0: Calories, Protein, Fat, Carbs, Salt, Fiber.')).toBeOnTheScreen();
-    for (const label of ['Calories (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)']) fireEvent.changeText(screen.getByLabelText(label), '1');
+    expect(screen.getByText('Left empty, these are saved as 0: Energy, Protein, Fat, Carbs, Salt, Fiber.')).toBeOnTheScreen();
+    for (const label of ['Energy (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)']) fireEvent.changeText(screen.getByLabelText(label), '1');
     expect(screen.getByText('Left empty, these are saved as 0: Salt, Fiber.')).toBeOnTheScreen();
     for (const label of ['Salt (g)', 'Fiber (g)']) fireEvent.changeText(screen.getByLabelText(label), '1');
     expect(screen.queryByText(/Left empty/)).toBeNull();
@@ -417,7 +419,7 @@ describe('the food form', () => {
     show(<MyFood />, { edit: 'new' });
     fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
     save();
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(foodCopy.en.form.saveUnknown)).toBeOnTheScreen();
     expect(screen.getByLabelText('Food name').props.value).toBe('Onigiri');
     expect(router.back).not.toHaveBeenCalled();
     serve();
@@ -472,7 +474,7 @@ describe('the food form', () => {
   test('says so when the food cannot be loaded', async () => {
     serve(() => { throw new Error('Network request failed'); });
     show(<MyFood />, { edit: '1' });
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(foodCopy.en.form.loadFailed)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   });
 });
@@ -490,7 +492,7 @@ test('the meal form opens the meal it was given, without a list', async () => {
 test('the meal form says so when the meal cannot be loaded', async () => {
   serve(() => { throw new Error('Network request failed'); });
   show(<SavedMeals />, { edit: '1' });
-  expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+  expect(await screen.findByText(foodCopy.en.form.loadFailed)).toBeOnTheScreen();
   expect(screen.queryByLabelText('Meal name')).toBeNull();
 });
 
@@ -562,7 +564,7 @@ describe('after a lost reply', () => {
     fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
     press('Save food');
     expect(await screen.findByRole('button', { name: 'Onigiri, Akita, Food, 150 kcal' })).toBeOnTheScreen();
-    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+    expect(screen.getByText(foodCopy.en.form.saveUnknown)).toBeOnTheScreen();
   });
 
   test('a stored meal is in the list', async () => {
@@ -585,7 +587,7 @@ describe('after a lost reply', () => {
     fireEvent.changeText(await screen.findByLabelText('Find an ingredient'), 'rice');
     press('Search ingredients');
     fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
-    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(await screen.findByText(foodCopy.en.meal.changeUnknown)).toBeOnTheScreen();
     expect(screen.getByText('1.5 bowl')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Add Rice' })).toBeEnabled();
   });

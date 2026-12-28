@@ -53,14 +53,14 @@ test('can switch the meal and log one portion with the row plus, then browse sav
   fireEvent.press(await screen.findByRole('button', { name: 'Add Banana' }));
   await waitFor(() => expect(mockLogFood).toHaveBeenCalledWith(
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
-  expect(await screen.findByText('Added Banana to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
+  expect(await screen.findByText('Added Banana to lunch (Sat, Nov 21).')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
   expect(await screen.findByText('Breakfast plate')).toBeOnTheScreen();
   expect(router.push).not.toHaveBeenCalled();
 
   fireEvent.press(screen.getByRole('tab', { name: 'All' }));
   fireEvent.press(screen.getByRole('button', { name: 'Banana' }));
-  fireEvent.changeText(screen.getByLabelText('Number of servings'), '2');
+  fireEvent.changeText(screen.getByLabelText('Servings'), '2');
   expect(screen.getByLabelText('200 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
   await waitFor(() => expect(mockLogFood).toHaveBeenLastCalledWith(

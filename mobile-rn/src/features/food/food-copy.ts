@@ -1,0 +1,442 @@
+import { ApiError } from '../../lib/api-client';
+import { formatDisplayNumber } from '../../lib/format-display-number';
+import { isRefusal } from '../diary/confirm-save';
+import { todayCopy, typedNumber } from '../diary/today-copy';
+import type { LabelLanguage } from '../labels/language';
+import { profileCopy } from '../profile/profile-copy';
+import { isServing } from './serving-unit';
+
+type Kind = 'food' | 'meal';
+type KindCopy = {
+  label: string;
+  add: (name: string) => string;
+  edit: (name: string) => string;
+  remove: (name: string) => string;
+  removeQuestion: string;
+};
+
+type FoodCopy = {
+  /** The sheet behind the "+" of the tab bar. */
+  addSheet: { food: string; water: string; suggest: string; photo: string; exercise: string };
+  search: {
+    title: string;
+    badDay: string;
+    tabs: Record<'All' | 'Mine', string>;
+    chooseMeal: string;
+    chosenMeal: (meal: string) => string;
+    placeholder: string;
+    clear: string;
+    suggestions: string;
+    empty: string;
+    loadFailed: string;
+    more: string;
+    add: (name: string) => string;
+  };
+  portion: { title: string; close: string; add: string; summary: string; facts: string };
+  quick: { title: string; name: string; caloriesHint: string; optional: string };
+  mine: {
+    createFood: string;
+    createMeal: string;
+    copyPrevious: string;
+    /** The name of the copy, which the person can change later. */
+    copyName: (meal: string) => string;
+    copied: string;
+    nothingToCopy: string;
+    copyUnknown: string;
+    placeholder: string;
+    foodsFailed: string;
+    mealsFailed: string;
+    empty: string;
+    unknownEnergy: string;
+    remove: string;
+    kinds: Record<Kind, KindCopy>;
+  };
+  form: {
+    back: string;
+    /** A new food or meal whose reply was lost: saving again could make a second one. */
+    saveUnknown: string;
+    loadFailed: string;
+    list: (names: string[]) => string;
+  };
+  food: {
+    create: string;
+    edit: string;
+    save: string;
+    name: string;
+    nameHint: string;
+    brand: string;
+    servingUnit: string;
+    serving: string;
+    perContainer: string;
+    perServing: string;
+    aboveZero: (fields: string) => string;
+    notNumbers: (fields: string) => string;
+    needsCalories: string;
+    savedAsZero: (fields: string) => string;
+    notRemoved: (fields: string) => string;
+    more: string;
+    less: string;
+  };
+  meal: {
+    create: string;
+    edit: string;
+    save: string;
+    details: string;
+    name: string;
+    directions: string;
+    photo: string;
+    choosePhoto: string;
+    photoNotSent: string;
+    ingredients: string;
+    quantity: string;
+    updateQuantity: string;
+    removeItem: string;
+    find: string;
+    search: string;
+    changeFailed: string;
+    changeUnknown: string;
+  };
+  filters: {
+    title: string;
+    active: (count: number) => string;
+    hint: string;
+    min: (name: string, unit: string) => string;
+    max: (name: string, unit: string) => string;
+    notNumbers: (name: string) => string;
+    minAboveMax: (name: string) => string;
+    apply: string;
+    clear: string;
+  };
+};
+
+export const foodCopy: Record<LabelLanguage, FoodCopy> = {
+  vi: {
+    addSheet: {
+      food: 'Ghi món ăn', water: 'Ghi nước uống', suggest: 'AI gợi ý công thức', photo: 'AI tạo công thức từ ảnh',
+      exercise: 'Vận động',
+    },
+    search: {
+      title: 'Tìm món',
+      badDay: 'Hãy chọn một ngày trong nhật ký trước.',
+      tabs: { All: 'Tất cả', Mine: 'Của tôi' },
+      chooseMeal: 'Chọn bữa',
+      chosenMeal: (meal) => `Chọn bữa: ${meal}`,
+      placeholder: 'Tìm món',
+      clear: 'Xoá nội dung tìm',
+      suggestions: 'Gợi ý',
+      empty: 'Không tìm thấy món nào',
+      loadFailed: 'Chưa tải được danh sách món. Kiểm tra kết nối rồi thử lại.',
+      more: 'Xem thêm',
+      add: (name) => `Thêm ${name}`,
+    },
+    portion: {
+      title: 'Thêm món', close: 'Đóng chi tiết món', add: 'Thêm vào nhật ký', summary: 'Tóm tắt dinh dưỡng',
+      facts: 'Thành phần dinh dưỡng',
+    },
+    quick: { title: 'Thêm nhanh', name: 'Tên', caloriesHint: 'Nhập số kcal', optional: 'Không bắt buộc' },
+    mine: {
+      createFood: 'Tạo món',
+      createMeal: 'Tạo bữa ăn',
+      copyPrevious: 'Chép bữa ăn gần nhất',
+      copyName: (meal) => `Bản sao ${meal.toLowerCase()}`,
+      copied: 'Đã chép bữa ăn gần nhất.',
+      nothingToCopy: 'Bạn chưa lưu bữa ăn nào để chép.',
+      copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa.',
+      placeholder: 'Tìm trong món và bữa ăn của bạn',
+      foodsFailed: 'Chưa tải được món của bạn. Kiểm tra kết nối rồi thử lại.',
+      mealsFailed: 'Chưa tải được bữa ăn đã lưu. Kiểm tra kết nối rồi thử lại.',
+      empty: 'Bạn chưa lưu món hay bữa ăn nào.',
+      unknownEnergy: 'chưa biết năng lượng',
+      remove: 'Xoá',
+      kinds: {
+        food: {
+          label: 'Món', add: (name) => `Thêm món: ${name}`, edit: (name) => `Sửa món: ${name}`,
+          remove: (name) => `Xoá món: ${name}`, removeQuestion: 'Xoá món này?',
+        },
+        meal: {
+          label: 'Bữa ăn', add: (name) => `Thêm bữa ăn: ${name}`, edit: (name) => `Sửa bữa ăn: ${name}`,
+          remove: (name) => `Xoá bữa ăn: ${name}`, removeQuestion: 'Xoá bữa ăn này?',
+        },
+      },
+    },
+    form: {
+      back: 'Quay lại',
+      saveUnknown: 'Mất kết nối, chưa rõ đã lưu hay chưa. Hãy xem trong “Của tôi” trước khi lưu lại.',
+      loadFailed: 'Chưa mở được. Kiểm tra kết nối rồi thử lại.',
+      list: (names) => names.join(', '),
+    },
+    food: {
+      create: 'Tạo món',
+      edit: 'Sửa món',
+      save: 'Lưu món',
+      name: 'Tên món',
+      nameHint: 'Ví dụ: Phở gà',
+      brand: 'Thương hiệu',
+      servingUnit: 'Đơn vị',
+      serving: 'phần',
+      perContainer: 'Số phần mỗi gói',
+      perServing: 'Dinh dưỡng mỗi phần',
+      aboveZero: (fields) => `Nhập số lớn hơn 0 cho: ${fields}.`,
+      notNumbers: (fields) => `Nhập số cho: ${fields}.`,
+      needsCalories: 'Hãy nhập cả năng lượng: món này có đạm, béo hoặc bột đường.',
+      savedAsZero: (fields) => `Nếu để trống, các mục này được lưu là 0: ${fields}.`,
+      notRemoved: (fields) => `Số đã lưu có thể sửa nhưng không xoá được. Các mục này giữ nguyên: ${fields}.`,
+      more: 'Thêm chất dinh dưỡng',
+      less: 'Thu gọn',
+    },
+    meal: {
+      create: 'Tạo bữa ăn',
+      edit: 'Sửa bữa ăn',
+      save: 'Lưu bữa ăn',
+      details: 'Thông tin bữa ăn',
+      name: 'Tên bữa ăn',
+      directions: 'Cách làm',
+      photo: 'Ảnh',
+      choosePhoto: 'Chọn ảnh bữa ăn',
+      photoNotSent: 'Chưa gửi được ảnh nên bữa ăn chưa được lưu. Hãy thử lại.',
+      ingredients: 'Nguyên liệu',
+      quantity: 'Số lượng cho lần thêm hoặc sửa tới',
+      updateQuantity: 'Đổi số lượng',
+      removeItem: 'Bỏ khỏi bữa ăn',
+      find: 'Tìm nguyên liệu',
+      search: 'Tìm',
+      changeFailed: 'Chưa đổi được nguyên liệu. Hãy thử lại.',
+      changeUnknown: 'Mất kết nối, chưa rõ đã đổi nguyên liệu hay chưa. Hãy xem lại danh sách trước khi thử lại.',
+    },
+    filters: {
+      title: 'Lọc theo dinh dưỡng',
+      active: (count) => `đang dùng ${count}`,
+      hint: 'Tính cho mỗi phần. Để trống mức nào thì bỏ qua mức đó.',
+      min: (name, unit) => `${name} ít nhất (${unit})`,
+      max: (name, unit) => `${name} nhiều nhất (${unit})`,
+      notNumbers: (name) => `${name}: mức phải là số từ 0 trở lên.`,
+      minAboveMax: (name) => `${name}: mức ít nhất không được lớn hơn mức nhiều nhất.`,
+      apply: 'Áp dụng',
+      clear: 'Bỏ lọc',
+    },
+  },
+  ja: {
+    addSheet: {
+      food: '食事を記録', water: '水分を記録', suggest: 'AIがレシピを提案', photo: '写真からAIレシピ', exercise: '運動',
+    },
+    search: {
+      title: '食品を探す',
+      badDay: '先に記録画面で日付を選んでください。',
+      tabs: { All: 'すべて', Mine: 'マイリスト' },
+      chooseMeal: '食事を選ぶ',
+      chosenMeal: (meal) => `食事を選ぶ：${meal}`,
+      placeholder: '食品を検索',
+      clear: '検索文字を消す',
+      suggestions: 'おすすめ',
+      empty: '見つかりませんでした',
+      loadFailed: '食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
+      more: 'もっと見る',
+      add: (name) => `${name}を追加`,
+    },
+    portion: {
+      title: '食品を追加', close: '食品の詳細を閉じる', add: '記録に追加', summary: '栄養の概要', facts: '栄養成分',
+    },
+    quick: { title: 'クイック追加', name: '名前', caloriesHint: 'kcalを入力', optional: '任意' },
+    mine: {
+      createFood: '食品を作成',
+      createMeal: '食事セットを作成',
+      copyPrevious: '前回のセットをコピー',
+      copyName: (meal) => `${meal}のコピー`,
+      copied: '前回の食事セットをコピーしました。',
+      nothingToCopy: 'コピーできる食事セットがまだありません。',
+      copyUnknown: '通信が切れたため、コピーできたか確認できません。',
+      placeholder: 'マイリストを検索',
+      foodsFailed: '登録した食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
+      mealsFailed: '食事セットを読み込めませんでした。接続を確認して、もう一度お試しください。',
+      empty: '登録した食品や食事セットはまだありません。',
+      unknownEnergy: 'エネルギー不明',
+      remove: '削除',
+      kinds: {
+        food: {
+          label: '食品', add: (name) => `食品を追加：${name}`, edit: (name) => `食品を編集：${name}`,
+          remove: (name) => `食品を削除：${name}`, removeQuestion: 'この食品を削除しますか？',
+        },
+        meal: {
+          label: '食事セット', add: (name) => `食事セットを追加：${name}`, edit: (name) => `食事セットを編集：${name}`,
+          remove: (name) => `食事セットを削除：${name}`, removeQuestion: 'この食事セットを削除しますか？',
+        },
+      },
+    },
+    form: {
+      back: '戻る',
+      saveUnknown: '通信が切れたため、保存できたか確認できません。もう一度保存する前に「マイリスト」をご確認ください。',
+      loadFailed: '開けませんでした。接続を確認して、もう一度お試しください。',
+      list: (names) => names.join('、'),
+    },
+    food: {
+      create: '食品を作成',
+      edit: '食品を編集',
+      save: '食品を保存',
+      name: '食品名',
+      nameHint: '例：親子丼',
+      brand: 'ブランド',
+      servingUnit: '単位',
+      serving: '食分',
+      perContainer: '1袋（1箱）の食数',
+      perServing: '1食分の栄養成分',
+      aboveZero: (fields) => `0より大きい数を入力してください：${fields}`,
+      notNumbers: (fields) => `数字を入力してください：${fields}`,
+      needsCalories: 'エネルギーも入力してください。この食品にはたんぱく質、脂質、または炭水化物が含まれています。',
+      savedAsZero: (fields) => `空欄のままにすると、次の項目は0として保存されます：${fields}`,
+      notRemoved: (fields) => `保存済みの数値は変更できますが、削除はできません。次の項目は元のままです：${fields}`,
+      more: 'ほかの栄養素を表示',
+      less: '閉じる',
+    },
+    meal: {
+      create: '食事セットを作成',
+      edit: '食事セットを編集',
+      save: '食事セットを保存',
+      details: '食事セットの情報',
+      name: '食事セットの名前',
+      directions: '作り方',
+      photo: '写真',
+      choosePhoto: '写真を選ぶ',
+      photoNotSent: '写真を送信できなかったため、食事セットは保存されていません。もう一度お試しください。',
+      ingredients: '材料',
+      quantity: '次に追加・変更する数量',
+      updateQuantity: '数量を変更',
+      removeItem: '食事セットから外す',
+      find: '材料を探す',
+      search: '検索',
+      changeFailed: '材料を変更できませんでした。もう一度お試しください。',
+      changeUnknown: '通信が切れたため、材料を変更できたか確認できません。もう一度試す前に一覧をご確認ください。',
+    },
+    filters: {
+      title: '栄養素で絞り込む',
+      active: (count) => `${count}件を適用中`,
+      hint: '1食分あたりの量です。空欄の条件は使われません。',
+      min: (name, unit) => `${name}の下限（${unit}）`,
+      max: (name, unit) => `${name}の上限（${unit}）`,
+      notNumbers: (name) => `${name}は0以上の数字で入力してください。`,
+      minAboveMax: (name) => `${name}の下限は上限以下にしてください。`,
+      apply: '絞り込む',
+      clear: '条件をクリア',
+    },
+  },
+  en: {
+    addSheet: {
+      food: 'Log Food', water: 'Log Water', suggest: 'AI Suggest Recipe', photo: 'AI Photo Recipe', exercise: 'Exercise',
+    },
+    search: {
+      title: 'Find food',
+      badDay: 'Choose a day in your diary first.',
+      tabs: { All: 'All', Mine: 'Mine' },
+      chooseMeal: 'Select a meal',
+      chosenMeal: (meal) => `Select meal: ${meal}`,
+      placeholder: 'Search foods',
+      clear: 'Clear search',
+      suggestions: 'Suggestions',
+      empty: 'No results found',
+      loadFailed: 'Could not load the foods. Check your connection and try again.',
+      more: 'Load more',
+      add: (name) => `Add ${name}`,
+    },
+    portion: {
+      title: 'Add Food', close: 'Close food details', add: 'Add to diary', summary: 'Nutrition Summary', facts: 'Nutrition Facts',
+    },
+    quick: { title: 'Quick add', name: 'Name', caloriesHint: 'Enter kcal', optional: 'Optional' },
+    mine: {
+      createFood: 'Create a Food',
+      createMeal: 'Create a Meal',
+      copyPrevious: 'Copy Previous Meal',
+      copyName: (meal) => `Copy of ${meal}`,
+      copied: 'Copied previous meal.',
+      nothingToCopy: 'You have no saved meal to copy yet.',
+      copyUnknown: 'The connection was lost, so it may or may not have been copied.',
+      placeholder: 'Search my foods and meals',
+      foodsFailed: 'Could not load your foods. Check your connection and try again.',
+      mealsFailed: 'Could not load your saved meals. Check your connection and try again.',
+      empty: 'No saved foods or meals.',
+      unknownEnergy: 'energy unknown',
+      remove: 'Delete',
+      kinds: {
+        food: {
+          label: 'Food', add: (name) => `Add food: ${name}`, edit: (name) => `Edit food: ${name}`,
+          remove: (name) => `Delete food: ${name}`, removeQuestion: 'Delete food?',
+        },
+        meal: {
+          label: 'Meal', add: (name) => `Add meal: ${name}`, edit: (name) => `Edit meal: ${name}`,
+          remove: (name) => `Delete meal: ${name}`, removeQuestion: 'Delete meal?',
+        },
+      },
+    },
+    form: {
+      back: 'Go back',
+      saveUnknown: 'The connection was lost, so it may have been saved already. Look under “Mine” before you save again.',
+      loadFailed: 'Could not open it. Check your connection and try again.',
+      list: (names) => names.join(', '),
+    },
+    food: {
+      create: 'Create Food',
+      edit: 'Edit Food',
+      save: 'Save food',
+      name: 'Food name',
+      nameHint: 'e.g. Chicken soup',
+      brand: 'Brand',
+      servingUnit: 'Serving unit',
+      serving: 'serving',
+      perContainer: 'Servings per container',
+      perServing: 'Nutrition per serving',
+      aboveZero: (fields) => `Enter a number above 0 for: ${fields}.`,
+      notNumbers: (fields) => `Enter a number for: ${fields}.`,
+      needsCalories: 'Enter the energy too: this food has protein, fat or carbs.',
+      savedAsZero: (fields) => `Left empty, these are saved as 0: ${fields}.`,
+      notRemoved: (fields) => `A saved number can be changed but not removed. These stay as they were: ${fields}.`,
+      more: 'More nutrients',
+      less: 'Fewer nutrients',
+    },
+    meal: {
+      create: 'Create Meal',
+      edit: 'Edit Meal',
+      save: 'Save meal',
+      details: 'Meal details',
+      name: 'Meal name',
+      directions: 'Directions',
+      photo: 'Photo',
+      choosePhoto: 'Choose meal photo',
+      photoNotSent: 'The photo could not be sent, so the meal was not saved. Please try again.',
+      ingredients: 'Ingredients',
+      quantity: 'Quantity for next add or update',
+      updateQuantity: 'Update quantity',
+      removeItem: 'Remove from meal',
+      find: 'Find an ingredient',
+      search: 'Search ingredients',
+      changeFailed: 'Could not change the ingredients. Please try again.',
+      changeUnknown: 'The connection was lost, so the ingredients may have changed already. Check the list before you try again.',
+    },
+    filters: {
+      title: 'Nutrient filters',
+      active: (count) => `${count} active`,
+      hint: 'Amounts per serving. Leave either limit blank to skip it.',
+      min: (name, unit) => `Minimum ${name} (${unit})`,
+      max: (name, unit) => `Maximum ${name} (${unit})`,
+      notNumbers: (name) => `${name} limits must be non-negative numbers.`,
+      minAboveMax: (name) => `${name} minimum must be at most the maximum.`,
+      apply: 'Apply filters',
+      clear: 'Clear filters',
+    },
+  },
+};
+
+/** With two decimals at most. */
+export const foodNumber = (language: LabelLanguage, value: number | string) =>
+  typedNumber(language, Number(formatDisplayNumber(value)));
+
+/** The size of one serving, or the quantity of an ingredient. */
+export function sizeText(language: LabelLanguage, size?: number | string | null, unit?: string | null) {
+  const amount = size ? foodNumber(language, size) : '';
+  if (isServing(unit)) return amount ? todayCopy[language].portions(amount) : foodCopy[language].food.serving;
+  return [amount, unit].filter(Boolean).join(' ');
+}
+
+/** What to say when a food or a saved meal was not saved. */
+export function formFailure(language: LabelLanguage, error: unknown, isNew: boolean) {
+  if (isNew && !isRefusal(error)) return foodCopy[language].form.saveUnknown;
+  if (error instanceof ApiError && [400, 422].includes(error.status)) return profileCopy[language].rejected;
+  return todayCopy[language].saveFailed;
+}

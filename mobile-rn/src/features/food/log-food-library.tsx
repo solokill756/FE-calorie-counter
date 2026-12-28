@@ -5,10 +5,13 @@ import { useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, IconAction, Loading, Message } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
-import { formatDisplayNumber } from '../../lib/format-display-number';
 import { useSession } from '../account/session';
-import { mealLabels, type Meal } from '../diary/api';
+import type { Meal } from '../diary/api';
+import { isRefusal } from '../diary/confirm-save';
+import { todayCopy } from '../diary/today-copy';
+import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
+import { foodCopy, foodNumber } from './food-copy';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile } from './log-food-controls';
 
 export const logFoodTabs = ['All', 'Mine'] as const;
@@ -26,6 +29,9 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
 }) {
   const { api } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
+  const today = todayCopy[language];
+  const t = foodCopy[language].mine;
   const service = createFoodApi(api);
   const [filter, setFilter] = useState('');
   const foods = useQuery({ queryKey: ['foods', 'mine'], queryFn: service.listMyFoods });
@@ -33,7 +39,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const copying = useRef(false);
   const deleting = useRef(new Set<string>());
-  const [deleteError, setDeleteError] = useState<Error>();
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const copy = useMutation({
     mutationFn: service.copyPreviousMeal,
     onSuccess: () => refreshFoods(client),
@@ -53,26 +59,26 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
       client.setQueryData<{ items: { id: number }[] }>(kind === 'food' ? ['foods', 'mine'] : ['meals'],
         (list) => list && { ...list, items: list.items.filter(({ id }) => id !== item.id) });
     },
-    onError: setDeleteError,
+    onError: () => setDeleteFailed(true),
     onSettled: (_, __, entry) => { deleting.current.delete(keyOf(entry)); },
   });
 
   // Only a second tap for the same entry is left out; every other confirmed delete is sent.
   function deleteOnce(entry: Entry) {
     if (deleting.current.has(keyOf(entry))) return;
-    if (!deleting.current.size) setDeleteError(undefined);
+    if (!deleting.current.size) setDeleteFailed(false);
     deleting.current.add(keyOf(entry));
     remove.mutate(entry);
   }
   function copyOnce() {
     if (copying.current) return;
     copying.current = true;
-    copy.mutate('Copy of ' + mealLabels[meal]);
+    copy.mutate(t.copyName(today.meals[meal]));
   }
   function confirmDelete(entry: Entry) {
-    Alert.alert(`Delete ${entry.kind}?`, titleOf(entry), [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteOnce(entry) },
+    Alert.alert(t.kinds[entry.kind].removeQuestion, titleOf(entry), [
+      { text: today.cancel, style: 'cancel' },
+      { text: t.remove, style: 'destructive', onPress: () => deleteOnce(entry) },
     ]);
   }
   function openMeal(edit: string) { router.push({ pathname: '/meals', params: { edit } }); }
@@ -87,34 +93,38 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
       .map((item) => ({ kind: 'meal' as const, name: item.name, item })),
   ].sort((first, second) => first.name.localeCompare(second.name));
   const busy = disabled || remove.isPending;
+  let error: string | undefined;
+  if (deleteFailed) error = today.removeFailed;
+  else if (copy.error instanceof ApiError && copy.error.status === 404) error = t.nothingToCopy;
+  else if (copy.isError) error = isRefusal(copy.error) ? today.copyFailed : t.copyUnknown;
 
   function buttons(entry: Entry) {
     return <View style={styles.buttons}>
-      <IconAction label={`Edit ${entry.kind}: ${titleOf(entry)}`} icon="edit" disabled={busy}
+      <IconAction label={t.kinds[entry.kind].edit(titleOf(entry))} icon="edit" disabled={busy}
         onPress={() => (entry.kind === 'food' ? openFood : openMeal)(String(entry.item.id))} />
-      <IconAction label={`Delete ${entry.kind}: ${titleOf(entry)}`} icon="delete-outline" color={colors.error} disabled={busy}
+      <IconAction label={t.kinds[entry.kind].remove(titleOf(entry))} icon="delete-outline" color={colors.error} disabled={busy}
         onPress={() => confirmDelete(entry)} />
     </View>;
   }
 
   return <>
     <View style={styles.tiles}>
-      <FoodTile title="Create a Food" icon="add-circle-outline" onPress={() => openFood('new')} />
-      <FoodTile title="Create a Meal" icon="restaurant" onPress={() => openMeal('new')} />
-      <FoodTile title="Copy Previous Meal" icon="history" disabled={copy.isPending}
+      <FoodTile title={t.createFood} icon="add-circle-outline" onPress={() => openFood('new')} />
+      <FoodTile title={t.createMeal} icon="restaurant" onPress={() => openMeal('new')} />
+      <FoodTile title={t.copyPrevious} icon="history" disabled={copy.isPending}
         onPress={copyOnce} />
     </View>
-    <FoodSearchField value={filter} change={setFilter} placeholder="Search my foods and meals" />
+    <FoodSearchField value={filter} change={setFilter} placeholder={t.placeholder} />
     {(foods.isPending || savedMeals.isPending) && <Loading />}
-    <Message error={foods.error} retry={() => void foods.refetch()} />
-    <Message error={savedMeals.error} retry={() => void savedMeals.refetch()} />
-    <Message error={deleteError ?? copy.error} />
-    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>Copied previous meal.</Text>}
+    <Message error={foods.isError && t.foodsFailed} retry={() => void foods.refetch()} />
+    <Message error={savedMeals.isError && t.mealsFailed} retry={() => void savedMeals.refetch()} />
+    <Message error={error} />
+    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{t.copied}</Text>}
     {foods.data && savedMeals.data && !entries.length && <Text style={styles.empty}>
-      {needle ? 'No results found' : 'No saved foods or meals.'}</Text>}
+      {needle ? foodCopy[language].search.empty : t.empty}</Text>}
     <View>
       {entries.map((entry) => entry.kind === 'food'
-        ? <FoodRow key={keyOf(entry)} food={entry.item} kind="Food" busy={busy} added={addedId === entry.item.id}
+        ? <FoodRow key={keyOf(entry)} food={entry.item} labelled busy={busy} added={addedId === entry.item.id}
           onOpen={() => onOpenFood(entry.item)} onAdd={() => onAddFood(entry.item)}>{buttons(entry)}</FoodRow>
         : <MealRow key={keyOf(entry)} meal={entry.item} busy={busy} onOpen={() => openMeal(String(entry.item.id))}
           onAdd={() => onAddMeal(entry.item)}>{buttons(entry)}</MealRow>)}
@@ -125,11 +135,13 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
 function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
   meal: SavedMeal; busy: boolean; onOpen(): void; onAdd(): void;
 }>) {
+  const { language } = useLabelLanguage();
+  const { kinds, unknownEnergy } = foodCopy[language].mine;
   const calories = meal.nutritionSummary?.calories;
-  const energy = calories == null ? undefined : formatDisplayNumber(calories) + ' kcal';
+  const energy = calories == null ? undefined : foodNumber(language, calories) + ' kcal';
   return <View style={styles.block}>
     <View style={styles.item}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${meal.name}, Meal, ${energy ?? 'calories unknown'}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={[meal.name, kinds.meal.label, energy ?? unknownEnergy].join(', ')}
         style={styles.itemMain} disabled={busy} onPress={onOpen}>
         <View style={styles.thumb}>
           {meal.imageUrl ? <Image source={{ uri: meal.imageUrl }} style={styles.image} /> :
@@ -137,11 +149,11 @@ function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
         </View>
         <View style={styles.itemText}>
           <Text style={styles.itemTitle}>{meal.name}</Text>
-          <Text style={styles.kind}>Meal</Text>
+          <Text style={styles.kind}>{kinds.meal.label}</Text>
           <Text style={styles.meta}>{energy ?? '—'}</Text>
         </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={'Add meal: ' + meal.name} disabled={busy}
+      <Pressable accessibilityRole="button" accessibilityLabel={kinds.meal.add(meal.name)} disabled={busy}
         onPress={onAdd} hitSlop={5} style={styles.add}>
         <MaterialIcons name="add" size={22} color={colors.surface} />
       </Pressable>
