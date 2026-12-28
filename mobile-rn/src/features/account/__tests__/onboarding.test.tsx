@@ -61,7 +61,7 @@ const doubleTap = (name: string) => {
   if (second) fireEvent.press(second);
 };
 const save = async () => {
-  await screen.findByText('1850 kcal');
+  await screen.findByText('1.850 kcal');
   press('Lưu hồ sơ');
   await waitFor(() => expect(mockRestore).toHaveBeenCalled());
 };
@@ -105,7 +105,7 @@ it('goes through five steps and saves without a meal frequency', async () => {
   press('Không có bệnh', 'radio');
   next();
 
-  expect(await screen.findByText('1850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Tiếp' })).toBeNull();
   await save();
   expect(bodyOf('users/health-profile')).toEqual([]);
@@ -154,7 +154,7 @@ it.each([
   press(text.next);
   expect(screen.getByText(text.headings[4])).toBeOnTheScreen();
   expect(screen.getByText(text.result)).toBeOnTheScreen();
-  expect(await screen.findByText('1850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByText('1,850 kcal')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: text.save })).toBeOnTheScreen();
 });
 
@@ -231,7 +231,7 @@ it('keeps the weight under 18 and says why', async () => {
   expect(screen.getByText(reason)).toBeOnTheScreen();
   expect(screen.getByText('Giữ cân')).toBeOnTheScreen();
   expect(screen.queryByText('Giảm cân')).toBeNull();
-  expect(await screen.findByText('1850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
   expect(bodyOf('onboarding/preview-nutrition')).toEqual([expect.objectContaining({ goalType: 'maintenance' })]);
   await save();
   expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ goalType: 'maintenance' });
@@ -275,7 +275,7 @@ it('keeps an old draft, and saves it again after the second call failed', async 
     }
     return answer(path, options);
   });
-  await screen.findByText('1850 kcal');
+  await screen.findByText('1.850 kcal');
   press('Lưu hồ sơ');
   expect(await screen.findByText('Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.')).toBeOnTheScreen();
   expect(screen.queryByText('No connection')).toBeNull();
@@ -388,13 +388,13 @@ it('moves one step for two taps in a row, also when every step is filled in', as
   next();
   doubleTap('Tiếp');
   expect(screen.getByText('Kết quả của bạn')).toBeOnTheScreen();
-  expect(await screen.findByText('1850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
   expect(bodyOf('onboarding/basic-info')).toEqual([]);
 
   // Coming back, the result is already known and Save is on screen for the second tap.
   press('Quay lại bước trước');
   doubleTap('Tiếp');
-  await screen.findByText('1850 kcal');
+  await screen.findByText('1.850 kcal');
   expect(bodyOf('onboarding/basic-info')).toEqual([]);
 });
 
@@ -447,7 +447,7 @@ async function clearGoalWeightAndSave() {
   press('Vận động nhẹ', 'radio');
   next();
   next();
-  await screen.findByText('1850 kcal');
+  await screen.findByText('1.850 kcal');
   press('Lưu hồ sơ');
 }
 

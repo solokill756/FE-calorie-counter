@@ -3,8 +3,10 @@ import { Action, Body, Card, Field, SectionTitle } from '../../components/ui';
 import type { UserProfile } from '../account/api';
 import { formatNumber } from '../account/form-values';
 import { adultAge, mainGoals } from '../account/onboarding';
-import { conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
+import { optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
+import { showNumber } from '../diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
+import { nutrientKey, ownLevels } from '../nutrition/own-levels';
 import { saltG } from '../nutrition/salt';
 import type { GoalType } from './api';
 import { Choice, Choices, InfoRow, Note, SaveRow } from './parts';
@@ -84,13 +86,10 @@ export function GoalSection({ profile, report }: SectionProps) {
   );
 }
 
-const nutrientKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-
 function DailyLevels({ profile, language }: { profile: UserProfile; language: LabelLanguage }) {
   const copy = profileCopy[language].goal;
   const [showAll, setShowAll] = useState(false);
-  const targets = profile.nutritionTargets;
-  const limits = profile.nutritionalThresholds ?? [];
+  const { noLevels, targets, limits } = ownLevels(profile);
   const amount = (value: number) => String(Math.round(value * 10) / 10).replace('.', language === 'vi' ? ',' : '.');
   const target = (value: number | undefined, unit: string) => (value ? `${amount(value)} ${unit}` : '—');
   const range = ({ minAmount: min, maxAmount: max, unit }: Limit) => {
@@ -102,22 +101,19 @@ function DailyLevels({ profile, language }: { profile: UserProfile; language: La
   // Labels and limits in Japan count grams of salt.
   const sodium = limits.find(({ nutrient }) => nutrientKey(nutrient) === 'sodium');
   const inSalt = (mg?: number | null) => (mg == null ? null : saltG(mg));
-  // The server has no levels for these conditions, only general minimums that may be wrong for them.
-  const noLevels = Boolean(profile.conditionTypes?.some((value) => conditionsWithoutLimit.includes(value.toLowerCase())));
-  const elsewhere = ['calories', 'protein', 'fat', 'carbs', 'sodium', ...(noLevels ? ['potassium', 'phosphorus'] : [])];
-  const others = limits.filter(({ nutrient, minAmount }) =>
-    !elsewhere.includes(nutrientKey(nutrient)) && !(noLevels && minAmount != null));
+  const elsewhere = ['calories', 'protein', 'fat', 'carbs', 'sodium'];
+  const others = limits.filter(({ nutrient }) => !elsewhere.includes(nutrientKey(nutrient)));
   const names: Partial<Record<string, string>> = copy.nutrients;
 
   return <>
     <SectionTitle>{copy.levels}</SectionTitle>
     {noLevels && <Note>{profileOptionsCopy[language].noConditionLimit}</Note>}
-    <InfoRow label={copy.energy} value={target(targets?.targetCalories, 'kcal')} />
+    <InfoRow label={copy.energy} value={targets?.targetCalories ? `${showNumber(language, targets.targetCalories)} kcal` : '—'} />
     {!noLevels && <InfoRow label={copy.protein} value={target(targets?.proteinG, 'g')} />}
     <InfoRow label={copy.fat} value={target(targets?.fatG, 'g')} />
     <InfoRow label={copy.carbs} value={target(targets?.carbsG, 'g')} />
     <InfoRow label={copy.salt} value={sodium
-      ? range({ ...sodium, minAmount: noLevels ? null : inSalt(sodium.minAmount), maxAmount: inSalt(sodium.maxAmount), unit: 'g' }) : '—'} />
+      ? range({ ...sodium, minAmount: inSalt(sodium.minAmount), maxAmount: inSalt(sodium.maxAmount), unit: 'g' }) : '—'} />
     {showAll && others.map((limit) => (
       <InfoRow key={limit.nutrient} label={names[nutrientKey(limit.nutrient)] ?? limit.nutrient} value={range(limit)} />
     ))}

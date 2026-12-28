@@ -42,7 +42,7 @@ it('shows the averages of the logged days as lower bounds, without scores', asyn
   open([food(-3, 1800), food(-2, 2000), food(-1, 2200), day(0)]);
   expect(await screen.findByText('3 of 7 days logged')).toBeOnTheScreen();
   expect(screen.getByText('At least 2,000 kcal')).toBeOnTheScreen();
-  expect(screen.getByText('At least 5.1 g')).toBeOnTheScreen();
+  expect(screen.getByText('At least 5.0 g')).toBeOnTheScreen();
   expect(screen.getByText('—')).toBeOnTheScreen();
   expect(screen.getByText('Energy (kcal)')).toBeOnTheScreen();
   expect(screen.getByText('Salt (g)')).toBeOnTheScreen();
@@ -62,8 +62,20 @@ it('writes Vietnamese numbers with Vietnamese separators', async () => {
   await AsyncStorage.setItem('label-language', 'vi');
   open([food(-1, 1800)]);
   expect(await screen.findByText('Ít nhất 1.800 kcal')).toBeOnTheScreen();
-  expect(screen.getByText('Ít nhất 5,1 g')).toBeOnTheScreen();
+  expect(screen.getByText('Ít nhất 5,0 g')).toBeOnTheScreen();
   expect(screen.getByText('1 trên 7 ngày có ghi')).toBeOnTheScreen();
+});
+
+it.each([
+  ['vi', 'T7 28/11', 'CN 27/12', '1.801 kcal'], ['ja', '11/28(土)', '12/27(日)', '1,801 kcal'], ['en', 'Sat, Nov 28', 'Sun, Dec 27', '1,801 kcal'],
+])('names the days under the charts and for a screen reader in %s', async (language, first, last, energy) => {
+  await AsyncStorage.setItem('label-language', language);
+  const logged = { caloriesIn: 1800.6, sodiumMg: 2000, loggedItems: 1, weightKg: 70 };
+  open([day(0, { date: '2026-11-28' }), day(0, { date: '2026-12-27', ...logged })]);
+  expect(await screen.findAllByText(first)).toHaveLength(3);
+  expect(screen.getAllByText(last)).toHaveLength(3);
+  expect(screen.getByLabelText(`${last}: ${energy}`)).toBeOnTheScreen();
+  expect(screen.queryByText(/2026-/)).toBeNull();
 });
 
 it('lists weights that can still be edited', async () => {

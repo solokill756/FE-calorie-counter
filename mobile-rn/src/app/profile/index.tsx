@@ -43,9 +43,10 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
     queryFn: async ({ signal }) => {
       const before = latest.current;
       const current = await api.request<UserProfile>('auth/me', { signal });
-      const changed = latest.current !== before;
-      if (changed && isFull(latest.current)) return null;
-      if (changed || current.id !== profile.id || !isFull(current)) throw new Error('The full profile could not be loaded.');
+      // An error is only shown while the profile is still short.
+      if (latest.current !== before || current.id !== profile.id || !isFull(current)) {
+        throw new Error('The full profile could not be loaded.');
+      }
       if (!touched.current) setProfile(current);
       return null;
     },

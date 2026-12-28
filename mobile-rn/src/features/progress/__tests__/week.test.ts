@@ -12,6 +12,15 @@ it('averages only the days with food', () => {
   ], today)).toEqual({ loggedDays: 3, averageCalories: 2000, averageSaltG: 7.6, weightChangeKg: null });
 });
 
+it('rounds both averages down, because they are shown as "at least"', () => {
+  expect(weekSummary([food('2026-12-25', 1666, 8101), food('2026-12-26', 1667, 8102.2), food('2026-12-27', 1667, 8101.6)], today))
+    .toMatchObject({ averageCalories: 1666, averageSaltG: 20.5 });
+});
+
+it('still reads 2 g of salt as 2 g after the diary rounded its sodium', () => {
+  expect(weekSummary([food('2026-12-27', 500, 787.4)], today).averageSaltG).toBe(2);
+});
+
 it('covers the seven days before today', () => {
   expect(weekSummary([
     food('2026-12-20', 9000), food('2026-12-21', 1000), food('2026-12-27', 2000), food('2026-12-28', 9000),

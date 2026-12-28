@@ -362,7 +362,7 @@ describe('goal and calories', () => {
       ['users/goal', { goalType: 'weight_loss' }],
     ]);
     expect(screen.queryByLabelText(calories)).toBeNull();
-    expect(screen.getByText('1900 kcal')).toBeOnTheScreen();
+    expect(screen.getByText('1.900 kcal')).toBeOnTheScreen();
   });
 
   test('"let the app work it out" can be saved when the calories were set before the app kept track of that', async () => {
@@ -421,7 +421,7 @@ describe('goal and calories', () => {
 
   test('shows five levels, the others on request', async () => {
     await open();
-    for (const text of ['Năng lượng', '1850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {
+    for (const text of ['Năng lượng', '1.850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {
       expect(screen.getByText(text)).toBeOnTheScreen();
     }
     expect(screen.queryByText('Chất xơ')).toBeNull();
@@ -430,7 +430,7 @@ describe('goal and calories', () => {
     expect(screen.getByText('≥ 25 g')).toBeOnTheScreen();
     expect(screen.getByText('≥ 15 µg')).toBeOnTheScreen();
     expect(screen.queryByText(/sodium|natri/i)).toBeNull();
-    expect(screen.getAllByText('1850 kcal')).toHaveLength(1);
+    expect(screen.getAllByText('1.850 kcal')).toHaveLength(1);
   });
 });
 

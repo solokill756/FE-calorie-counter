@@ -1,10 +1,11 @@
 import { nextDate } from '../../lib/local-date';
-import { saltG } from '../nutrition/salt';
+import { roundedDown, saltGExact } from '../nutrition/salt';
 import type { TrendDay } from './api';
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The seven days before today. Averages count only days with food; what is not known stays null. */
+/** The seven days before today. Averages count only days with food and are shown as "at least", so they
+ * are rounded down; what is not known stays null. */
 export function weekSummary(days: TrendDay[], todayKey: string): {
   loggedDays: number; averageCalories: number | null; averageSaltG: number | null; weightChangeKg: number | null;
 } {
@@ -16,8 +17,8 @@ export function weekSummary(days: TrendDay[], todayKey: string): {
   const weights = week.flatMap(({ weightKg }) => weightKg == null ? [] : [weightKg]);
   return {
     loggedDays: logged.length,
-    averageCalories: logged.length ? Math.round(mean(logged.map((day) => day.caloriesIn))) : null,
-    averageSaltG: sodium.some((value) => value > 0) ? saltG(mean(sodium)) : null,
+    averageCalories: logged.length ? roundedDown(mean(logged.map((day) => day.caloriesIn)), 0) : null,
+    averageSaltG: sodium.some((value) => value > 0) ? roundedDown(saltGExact(mean(sodium)), 1) : null,
     weightChangeKg: weights.length > 1 ? Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10 || 0 : null,
   };
 }
