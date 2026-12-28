@@ -64,6 +64,24 @@ export function draftFromView(view: LabelView, language: LabelLanguage): LabelDr
   };
 }
 
+/**
+ * The new reading of the same product with what the person had corrected in the old one. When the numbers are now read for
+ * another amount, the corrected ones do not fit it.
+ */
+export function keepCorrections(old: LabelDraft | undefined, next: LabelDraft, language: LabelLanguage): LabelDraft {
+  if (!old) return next;
+  const { name, basisKind, amountUnit, fields } = draftFrom(old.reading, language, null);
+  const result = {
+    ...next,
+    name: old.name === name ? next.name : old.name,
+    basisKind: old.basisKind === basisKind ? next.basisKind : old.basisKind,
+    amountUnit: old.amountUnit === amountUnit ? next.amountUnit : old.amountUnit,
+  };
+  if (result.basisKind !== old.basisKind) return result;
+  const corrected = Object.entries(old.fields).filter(([key, value]) => value !== fields[key as NumberField]);
+  return { ...result, fields: { ...next.fields, ...Object.fromEntries(corrected) } };
+}
+
 export const hasIngredients = ({ reading }: LabelDraft) => reading.ingredientsJa.trim() !== '';
 
 /** `null` when it is empty, `undefined` when it is no number from 0 up. A comma is a decimal sign, also a wide one. */

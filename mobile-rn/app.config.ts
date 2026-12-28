@@ -41,6 +41,7 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-secure-store',
     ['expo-image-picker', { microphonePermission: false }],
+    ['expo-camera', { microphonePermission: false, recordAudioAndroid: false }],
     'expo-notifications',
     'expo-sharing',
     ['expo-build-properties', { android: { minSdkVersion: 24 }, ios: { deploymentTarget: '15.1', useFrameworks: 'dynamic' } }],

@@ -66,7 +66,7 @@ beforeEach(() => {
 });
 
 test('sets cooking, exercise and nutrient filters aside', () => {
-  expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false });
+  expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false, labelScan: true });
 });
 
 test('the add sheet offers no recipes or exercise', async () => {

@@ -12,6 +12,7 @@ import { SessionProvider, useSession } from '../features/account/session';
 import { adviceCopy } from '../features/advice/copy';
 import { todayCopy } from '../features/diary/today-copy';
 import { foodCopy } from '../features/food/food-copy';
+import { labelCopy } from '../features/labels/copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { NotificationRuntime } from '../features/notifications/runtime';
 import { nutritionCopy } from '../features/nutrition/nutrition-copy';
@@ -107,6 +108,9 @@ function Navigation() {
         <Stack.Screen name="advice" options={{ title: adviceCopy[language].why }} />
         <Stack.Screen name="water" options={{ title: waterCopy[language].title }} />
         <Stack.Screen name="sources" options={{ title: sourcesCopy[language].title }} />
+        <Stack.Protected guard={features.labelScan}>
+          <Stack.Screen name="labels/index" options={{ title: labelCopy[language].scanLabel }} />
+        </Stack.Protected>
         <Stack.Screen name="food/quick" options={{ title: foodCopy[language].quick.title }} />
         <Stack.Screen name="food/my" options={({ route }) => ({ title: foodCopy[language].food[isEdit(route) ? 'edit' : 'create'] })} />
         <Stack.Screen name="meals/index" options={({ route }) => ({ title: foodCopy[language].meal[isEdit(route) ? 'edit' : 'create'] })} />
