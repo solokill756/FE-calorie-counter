@@ -44,6 +44,9 @@ export default function More() {
       void clearReminder().catch(() => undefined);
     },
   });
+  // An error is not shown: the phone is signed out even when the server did not hear of it.
+  const leave = useMutation({ mutationFn: signOut });
+  const busy = remove.isPending || leave.isPending;
   const secondQuestion = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(secondQuestion.current), []);
   const name = profile?.displayName?.trim() || t.guest;
@@ -88,10 +91,10 @@ export default function More() {
             onPress={() => router.push(href)} />)}
       </View>
       <View style={styles.menu}>
-        <MenuRow label={t.signOut} icon="logout" disabled={remove.isPending} onPress={() => void signOut().catch(() => undefined)} />
-        <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={remove.isPending} onPress={confirmDelete} />
+        <MenuRow label={t.signOut} icon="logout" disabled={busy} onPress={() => leave.mutate()} />
+        <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={busy} onPress={confirmDelete} />
       </View>
-      {remove.isPending && <Text accessibilityLiveRegion="polite" style={styles.email}>{t.deleting}</Text>}
+      {busy && <Text accessibilityLiveRegion="polite" style={styles.email}>{leave.isPending ? t.signingOut : t.deleting}</Text>}
       <Message error={remove.error} />
     </Screen>
   );

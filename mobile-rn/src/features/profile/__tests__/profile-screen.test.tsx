@@ -481,6 +481,14 @@ describe('goal and calories', () => {
     expect(screen.queryByText(/≥|\d–\d+(,\d)? (g|mg|kcal)/)).toBeNull();
   });
 
+  test.each([['vi', 'Xem thêm', '≥ 4.700 mg'], ['ja', 'もっと見る', '≥ 4,700 mg'], ['en', 'Show more', '≥ 4,700 mg']])(
+    'groups the thousands of a level in %s', async (language, more, text) => {
+      await AsyncStorage.setItem('label-language', language);
+      await open({ nutritionalThresholds: [{ nutrient: 'potassium', minAmount: 4700, maxAmount: null, unit: 'mg' }] });
+      await press(more);
+      expect(screen.getByText(text)).toBeOnTheScreen();
+    });
+
   test('shows five levels, the others on request', async () => {
     await open();
     for (const text of ['Năng lượng', '1.850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {

@@ -106,7 +106,8 @@ export function createAccountApi(api: ApiClient, store: SessionStore, isCurrent?
     },
     async signOut() {
       try {
-        await api.request('auth/logout-all', { method: 'POST' });
+        // The phone is signed out either way, so the server gets a moment only.
+        await api.request('auth/logout-all', { method: 'POST', timeoutMs: 5000 });
       } finally {
         await store.clear(isCurrent);
       }

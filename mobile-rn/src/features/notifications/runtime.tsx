@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useSession } from '../account/session';
 import { showDay } from '../diary/shown-day';
+import { useLabelLanguage } from '../labels/language';
 import { features } from '../../lib/features';
 import { syncMealReminders } from './native';
 import { useReminder } from './reminder-settings';
@@ -14,16 +15,17 @@ export function NotificationRuntime() {
   const owner = profile?.id;
   const opened = useRef<string>(undefined);
   const { settings, ready } = useReminder();
+  const { language, ready: languageReady } = useLabelLanguage();
   const navigation = useNavigationContainerRef();
 
   useEffect(() => {
     // Offline start: the profile may stay unknown. Off needs no server to remove old schedules.
-    if (!ready || (profile === undefined && settings.enabled)) return;
+    if (!ready || !languageReady || (profile === undefined && settings.enabled)) return;
     const sync = () => void syncMealReminders(active, settings).catch(() => undefined);
     sync();
     const state = AppState.addEventListener('change', (value) => { if (value === 'active') sync(); });
     return () => state.remove();
-  }, [active, profile, ready, settings]);
+  }, [active, language, languageReady, profile, ready, settings]);
 
   useEffect(() => {
     if (!active || Platform.OS === 'web') return;

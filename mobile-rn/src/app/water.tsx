@@ -8,6 +8,8 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTit
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { confirmSave, refreshAfterSave } from '../features/diary/confirm-save';
+import { todayCopy } from '../features/diary/today-copy';
+import { useLabelLanguage } from '../features/labels/language';
 import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
 import { nextDate, parseLocalDate } from '../lib/local-date';
@@ -18,6 +20,7 @@ const historyDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'sho
 export default function Water() {
   const { api, profile } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   const service = createWaterApi(api);
   const { date: asked } = useLocalSearchParams<{ date?: string }>();
   const today = useTodayKey();
@@ -120,7 +123,8 @@ export default function Water() {
               {!custom && <Action title="Custom amount" variant="text" onPress={() => setCustom(true)} />}
               {custom && <>
                 <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
-                <Action title="Add amount" disabled={!valid || value === 0 || save.isPending}
+                <Body>{todayCopy[language].waterRange}</Body>
+                <Action title="Add amount" disabled={!valid || value < 50 || value > 3000 || save.isPending}
                   onPress={() => submit('add', value)} />
                 <Action title="Set the day's total" variant="outline" disabled={!valid || save.isPending}
                   onPress={() => submit('set', value)} />

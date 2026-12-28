@@ -97,9 +97,14 @@ export default function Nutrition() {
       if (!logs.length) throw new Error('There are no foods to export for this period.');
       if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable on this device.');
       const file = new File(Paths.cache, `nutrition-${start}-${end}-${Date.now()}.csv`);
-      file.create();
-      file.write(nutritionCsv(logs));
-      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
+      try {
+        file.create();
+        file.write(nutritionCsv(logs));
+        await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
+      } finally {
+        // It holds what was eaten, so it does not stay on the phone.
+        if (file.exists) file.delete();
+      }
     },
   });
   const { targets, limits } = ownLevels(profile);
@@ -109,8 +114,12 @@ export default function Nutrition() {
   const total = (key: TotalKey) => Math.round(reports.reduce((sum, day) =>
     sum + (Number(day[key]) || 0), 0) * 100) / 100;
   const calorieTotal = total('totalCalories');
-  // On a single day, what the server cannot tell from 0 is unknown, as on "Today".
-  const eaten = !week && reports[0] ? knownTotals(reports[0] as unknown as Diary) : undefined;
+  // What the server cannot tell from 0 is unknown, as on "Today".
+  const eaten = reports[0] && knownTotals(week ? {
+    date: start, totalCalories: calorieTotal, totalProtein: total('totalProtein'), totalCarbs: total('totalCarbs'),
+    totalFat: total('totalFat'), totalSodiumMg: total('totalSodiumMg'),
+    itemCount: reports.reduce((sum, day) => sum + (Number(day.itemCount) || 0), 0),
+  } : reports[0] as unknown as Diary);
   const unknown = new Set<TotalKey>(eaten ? ([
     ['totalCalories', eaten.calories], ['totalProtein', eaten.protein], ['totalCarbs', eaten.carbs],
     ['totalFat', eaten.fat], ['totalSodiumMg', eaten.sodiumMg],

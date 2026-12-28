@@ -48,6 +48,8 @@ export type Diary = {
   exercises?: { id: string; name: string; duration: number; caloriesBurned: number }[];
   waterLog?: { amountMl: number; targetMl: number };
   mealGroups?: { mealType: string; logs?: LoggedFood[] }[];
+  /** Instead of the meals, in a report over several days. */
+  itemCount?: number;
 };
 
 type Macro = { current: number; target: number };
@@ -230,7 +232,7 @@ export function knownTotals(diary: Diary) {
   const calories = known(diary.totalCalories);
   const sodiumMg = known(diary.totalSodiumMg);
   const macros = { protein: known(diary.totalProtein), fat: known(diary.totalFat), carbs: known(diary.totalCarbs) };
-  const ate = meals.some((meal) => entriesForMeal(diary, meal).length > 0);
+  const ate = Boolean(diary.itemCount) || meals.some((meal) => entriesForMeal(diary, meal).length > 0);
   const noMacros = ate && Boolean(calories) && !macros.protein && !macros.fat && !macros.carbs;
   return {
     calories,

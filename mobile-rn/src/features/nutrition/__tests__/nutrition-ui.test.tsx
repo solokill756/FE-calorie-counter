@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 import Nutrition from '../../../app/nutrition';
 import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
@@ -7,8 +8,9 @@ import { mainNutrients, nutrientFields } from '../fields';
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 const fullDay = { totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 };
 let mockDay: object = fullDay;
+let mockWeek: object[] = [];
 let mockParams: { date?: string } = {};
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
+jest.mock('expo-router', () => ({ Stack: { Screen: ({ options }: { options: { headerRight(): ReactNode } }) => options.headerRight() }, useLocalSearchParams: () => mockParams }));
 const profile = {
   nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
   nutritionalThresholds: [{ nutrient: 'sodium', maxAmount: 1500, unit: 'mg' }] as object[],
@@ -18,8 +20,24 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profil
 jest.mock('../api', () => ({
   createNutritionApi: () => ({
     day: async () => mockDay,
+    range: async () => mockWeek,
+    logs: async () => [{ foodName: 'Rice', loggedOn: '2026-12-28' }],
   }),
 }));
+const mockFiles = new Set<string>();
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'cache' },
+  File: class {
+    uri: string;
+    constructor(folder: string, name: string) { this.uri = `${folder}/${name}`; }
+    get exists() { return mockFiles.has(this.uri); }
+    create() { mockFiles.add(this.uri); }
+    write() { return undefined; }
+    delete() { mockFiles.delete(this.uri); }
+  },
+}));
+const mockShare = jest.fn();
+jest.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsync: (uri: string) => mockShare(uri) }));
 
 function show() {
   render(
@@ -115,4 +133,52 @@ test('shows a dash for what is unknown on a single day', async () => {
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
   expect(screen.getAllByText('— g')).toHaveLength(3);
   mockDay = fullDay;
+});
+
+describe('a week', () => {
+  const nothing = { totalCalories: 0, totalProtein: 0, totalCarbs: 0, totalFat: 0, totalSodiumMg: 0, itemCount: 0 };
+  async function openWeek(week: object[]) {
+    mockWeek = week;
+    show();
+    await screen.findByText('800 kcal');
+    fireEvent.press(screen.getByRole('tab', { name: 'Week' }));
+    await screen.findByText(/Weekly goal/);
+    fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
+  }
+
+  test('shows a dash for what no food of the week tells', async () => {
+    await openWeek([{ ...nothing, date: '2026-12-27' }, { ...nothing, date: '2026-12-28', totalCalories: 800, itemCount: 2 }]);
+    expect(screen.getByText('800 kcal')).toBeOnTheScreen();
+    expect(screen.queryByText('0.0 g')).toBeNull();
+    // The limit of the week, once: it is not what is left.
+    expect(screen.getByText('≤26.7 g')).toBeOnTheScreen();
+    expect(screen.queryByText('26.7 g')).toBeNull();
+    fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
+    expect(screen.getAllByText('— g')).toHaveLength(3);
+  });
+
+  test('keeps the 0 of a week without food, and what one day tells', async () => {
+    await openWeek([{ ...nothing, date: '2026-12-28' }]);
+    expect(screen.getByText('0.0 g')).toBeOnTheScreen();
+    screen.unmount();
+    await openWeek([{ ...nothing, date: '2026-12-27', totalCalories: 300, itemCount: 1 }, { ...fullDay, date: '2026-12-28', itemCount: 1 }]);
+    expect(screen.getByText('0.9 g')).toBeOnTheScreen();
+    expect(screen.queryByText('— g')).toBeNull();
+  });
+});
+
+test.each([
+  ['shared', async () => undefined], ['not shared', async () => { throw new Error('Sharing failed'); }],
+])('leaves no exported file behind when it was %s', async (_, share) => {
+  mockShare.mockReset().mockImplementation(async (uri: string) => {
+    expect(mockFiles.has(uri)).toBe(true);
+    await share();
+  });
+  show();
+  await screen.findByText('800 kcal');
+  fireEvent.press(screen.getByRole('button', { name: 'Export CSV' }));
+  await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled());
+  expect([...mockFiles]).toEqual([]);
+  mockFiles.clear();
 });

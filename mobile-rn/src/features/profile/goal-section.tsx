@@ -5,7 +5,7 @@ import { formatNumber } from '../account/form-values';
 import { adultAge, mainGoals, underweight } from '../account/onboarding';
 import { onboardingCopy } from '../account/onboarding-copy';
 import { optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
-import { showNumber } from '../diary/today-copy';
+import { shortNumber, showNumber } from '../diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { nutrientKey, ownLevels } from '../nutrition/own-levels';
 import { saltG } from '../nutrition/salt';
@@ -95,7 +95,7 @@ function DailyLevels({ profile, language }: { profile: UserProfile; language: La
   const copy = profileCopy[language].goal;
   const [showAll, setShowAll] = useState(false);
   const { noLevels, targets, limits } = ownLevels(profile);
-  const amount = (value: number) => String(Math.round(value * 10) / 10).replace('.', language === 'vi' ? ',' : '.');
+  const amount = (value: number) => shortNumber(language, value);
   const target = (value: number | undefined, unit: string) => (value ? `${amount(value)} ${unit}` : '—');
   const range = ({ minAmount: min, maxAmount: max, unit }: Limit) => {
     if (min == null && max == null) return '—';

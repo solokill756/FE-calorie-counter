@@ -23,7 +23,9 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
   const { language } = useLabelLanguage();
   const dayName = (key: string) => {
     const date = parseLocalDate(key);
-    return date ? todayCopy[language].day(date) : key;
+    if (!date) return key;
+    const { day, dayWithYear } = todayCopy[language];
+    return date.getFullYear() === new Date().getFullYear() ? day(date) : dayWithYear(date);
   };
   const numeric = data.flatMap(({ value }, index) => value != null && Number.isFinite(value) ? [{ value, index }] : []);
   const values = numeric.map(({ value }) => value);
