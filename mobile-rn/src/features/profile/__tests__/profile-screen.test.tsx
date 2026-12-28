@@ -316,13 +316,13 @@ describe('underweight', () => {
 
   test('takes no new goal weight below the current weight', async () => {
     await open(thin);
-    expect(alerts()).toEqual([]);
+    expect(alerts()).toEqual([sentence]);
     type(goalWeight, '47');
-    expect(alerts()).toEqual([sentence, change]);
+    expect(alerts()).toEqual([sentence, change, sentence]);
     await press(bodySave);
     expect(sent()).toEqual([]);
     type(goalWeight, '52');
-    expect(alerts()).toEqual([]);
+    expect(alerts()).toEqual([sentence]);
     await press(bodySave);
     expect(sent()).toEqual([['users/health-profile', { goalWeightKg: 52 }]]);
   });
@@ -335,7 +335,8 @@ describe('underweight', () => {
     choose('Giữ cân');
     await press(goalSave);
     expect(sent()).toEqual([['users/goal', { goalType: 'maintenance' }]]);
-    expect(alerts()).toEqual([]);
+    // The choice is still missing, so the reason stays.
+    expect(alerts()).toEqual([sentence]);
   });
 
   test('a stored goal of either kind does not hold up another change of the body or the health', async () => {

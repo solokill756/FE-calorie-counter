@@ -3,6 +3,7 @@ import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, 
 import { bindApiToSession, createApiClient, type ApiClient } from '../../lib/api-client';
 import { createSessionStore } from '../../lib/session-store';
 import { forgetRequests } from '../diary/request-ids';
+import { clearExports } from '../nutrition/export-files';
 import { createAccountApi, type UserProfile } from './api';
 
 type AccountApi = ReturnType<typeof createAccountApi>;
@@ -32,6 +33,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       epoch.value += 1;
       queryClient.clear();
       forgetRequests();
+      clearExports();
       setProfileState(null);
     }, () => { epoch.value += 1; });
     const api = createApiClient(process.env.EXPO_PUBLIC_API_URL ?? '', store);
@@ -67,6 +69,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       if (services.epoch.value !== generation + 1) return;
       queryClient.clear();
       forgetRequests();
+      clearExports();
       setProfileState(current);
     } finally {
       services.busy = false;

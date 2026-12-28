@@ -26,14 +26,18 @@ jest.mock('../api', () => ({
 }));
 const mockFiles = new Set<string>();
 jest.mock('expo-file-system', () => ({
-  Paths: { cache: 'cache' },
+  Paths: { cache: { list: () => [...mockFiles].map((uri) => ({
+    name: uri.replace('cache/', ''),
+    delete: () => {
+      if (uri.includes('locked')) throw new Error('The file is in use.');
+      mockFiles.delete(uri);
+    },
+  })) } },
   File: class {
     uri: string;
-    constructor(folder: string, name: string) { this.uri = `${folder}/${name}`; }
-    get exists() { return mockFiles.has(this.uri); }
+    constructor(_folder: object, name: string) { this.uri = `cache/${name}`; }
     create() { mockFiles.add(this.uri); }
     write() { return undefined; }
-    delete() { mockFiles.delete(this.uri); }
   },
 }));
 const mockShare = jest.fn();
@@ -167,18 +171,35 @@ describe('a week', () => {
   });
 });
 
-test.each([
-  ['shared', async () => undefined], ['not shared', async () => { throw new Error('Sharing failed'); }],
-])('leaves no exported file behind when it was %s', async (_, share) => {
-  mockShare.mockReset().mockImplementation(async (uri: string) => {
-    expect(mockFiles.has(uri)).toBe(true);
-    await share();
-  });
-  show();
+const exported = async () => {
   await screen.findByText('800 kcal');
   fireEvent.press(screen.getByRole('button', { name: 'Export CSV' }));
   await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled());
-  expect([...mockFiles]).toEqual([]);
+};
+
+// Android says "shared" before the other app has read the file.
+test.each([
+  ['shared', async () => undefined], ['not shared', async () => { throw new Error('Sharing failed'); }],
+])('keeps the exported file when it was %s, and clears the older ones first', async (_, share) => {
+  mockFiles.clear();
+  for (const name of ['nutrition-2026-12-01-2026-12-01-1.csv', 'nutrition-2026-12-02-2026-12-08-2.csv', 'photo.jpg', 'other.csv']) {
+    mockFiles.add(`cache/${name}`);
+  }
+  mockShare.mockReset().mockImplementation(share);
+  show();
+  await exported();
+  expect([...mockFiles]).toEqual(['cache/photo.jpg', 'cache/other.csv', mockShare.mock.calls[0][0]]);
+  mockFiles.clear();
+});
+
+test('exports also when an older file cannot be deleted, and still clears the next one', async () => {
+  mockFiles.clear();
+  mockFiles.add('cache/nutrition-locked.csv').add('cache/nutrition-old.csv');
+  mockShare.mockReset().mockResolvedValue(undefined);
+  show();
+  await exported();
+  expect([...mockFiles]).toEqual(['cache/nutrition-locked.csv', mockShare.mock.calls[0][0]]);
+  expect(screen.queryByRole('alert')).toBeNull();
   mockFiles.clear();
 });
