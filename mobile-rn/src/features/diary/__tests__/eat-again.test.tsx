@@ -236,6 +236,21 @@ test('drops a request that the server refused', async () => {
   expect(requestIds()).toEqual(['request-1', 'request-2']);
 });
 
+test('keeps the id when a repeat is refused, because the first try may have arrived', async () => {
+  dayFails = true;
+  answerCopy = async () => { arrive(); throw new ApiError(504, 'Gateway timeout'); };
+  await open();
+  await tap();
+  answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
+  await tap();
+  dayFails = false;
+  answerCopy = async () => ({ ids: [50] });
+  await tap();
+  expect(await screen.findByText(there)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-1', 'request-1']);
+  expect(eaten).toHaveLength(1);
+});
+
 /** Holds back every reading of the day until it is called. */
 function slowDay() {
   const waiting: (() => void)[] = [];

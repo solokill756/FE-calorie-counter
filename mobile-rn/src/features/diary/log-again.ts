@@ -51,8 +51,8 @@ async function run(key: string, { api, profile, day, meal, item }: Again): Promi
       arrived: (after) => arrived(after, request.before),
     });
   } catch (error) {
-    // Refused: nothing can still arrive.
-    if (isRefusal(error)) sentRequests.delete(key);
+    // A refused first try cannot arrive any more. Before a refused repeat, the first one may have.
+    if (!earlier && isRefusal(error)) sentRequests.delete(key);
     throw error;
   }
   sentRequests.delete(key);
