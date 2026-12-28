@@ -3,14 +3,18 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline } from 'react-native-svg';
+import { BarChart, FigureTile, TileRow } from '../../components/figures';
 import {
-  Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, Text, type MaterialIconName,
+  Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle, Text,
 } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { createDiaryApi, known } from '../../features/diary/api';
 import { keyDay, showNumber, todayCopy } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
-import { saltG } from '../../features/nutrition/salt';
+import { nutrientNames } from '../../features/nutrition/nutrient-names';
+import { saltG, saltGExact } from '../../features/nutrition/salt';
 import { createProgressApi, weightChart } from '../../features/progress/api';
+import { weekOf } from '../../features/progress/chart-days';
 import { weekCopy } from '../../features/progress/week-copy';
 import { weekSummary } from '../../features/progress/week';
 import { localDateKey, nextDate } from '../../lib/local-date';
@@ -18,16 +22,15 @@ import { useTodayKey } from '../../lib/use-today';
 
 type PlotPoint = { date: string; value: number | null };
 
-function TrendCard({ title, icon, data, unit, format, empty, color = colors.action, startAtZero = false }: {
-  title: string; icon: MaterialIconName; data: PlotPoint[]; unit: string; format: (value: number) => string;
-  empty: string; color?: string; startAtZero?: boolean;
+function WeightChart({ title, data, format, empty }: {
+  title: string; data: PlotPoint[]; format: (value: number) => string; empty: string;
 }) {
   const { language } = useLabelLanguage();
   const dayName = (key: string) => keyDay(language, key);
   const numeric = data.flatMap(({ value }, index) => value != null && Number.isFinite(value) ? [{ value, index }] : []);
   const values = numeric.map(({ value }) => value);
-  const minimum = Math.min(...values, ...(startAtZero ? [0] : []));
-  const maximum = Math.max(...values, ...(startAtZero ? [0] : []));
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
   const range = maximum - minimum;
   const points = numeric.map(({ value, index }) => ({
     x: data.length === 1 ? 150 : 8 + (284 * index) / (data.length - 1),
@@ -37,17 +40,17 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
   const first = points[0];
   const last = points.at(-1);
   return <Card>
-    <SectionTitle icon={icon}>{title}</SectionTitle>
+    <SectionTitle>{title}</SectionTitle>
     {first && last ? <>
       <View accessible accessibilityRole="image" accessibilityLabel={numeric.map(({ index, value }) =>
-        dayName(data[index].date) + ': ' + format(value) + ' ' + unit).join(', ')}>
+        dayName(data[index].date) + ': ' + format(value) + ' kg').join(', ')}>
         <Svg height={128} width="100%" viewBox="0 0 300 128" preserveAspectRatio="none">
           {[12, 38, 64, 90, 116].map((y) => <Line key={y} x1={0} x2={300} y1={y} y2={y} stroke={colors.line} />)}
           {points.length > 1 && <>
-            <Polygon points={first.x + ',116 ' + line + ' ' + last.x + ',116'} fill={color} fillOpacity={0.10} />
-            <Polyline points={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" />
+            <Polygon points={first.x + ',116 ' + line + ' ' + last.x + ',116'} fill={colors.action} fillOpacity={0.10} />
+            <Polyline points={line} fill="none" stroke={colors.action} strokeWidth={2.5} strokeLinejoin="round" />
           </>}
-          {points.map(({ x, y }) => <Circle key={x} cx={x} cy={y} r={3} fill={color} stroke={colors.surface} strokeWidth={1} />)}
+          {points.map(({ x, y }) => <Circle key={x} cx={x} cy={y} r={3} fill={colors.action} stroke={colors.surface} strokeWidth={1} />)}
         </Svg>
       </View>
       <View style={styles.ends}>
@@ -58,16 +61,11 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
   </Card>;
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
-  return <View accessible style={styles.figure}>
-    <Text style={styles.date}>{label}</Text><Text style={styles.figureValue}>{value}</Text>
-  </View>;
-}
-
 export default function Progress() {
   const { api } = useSession();
   const { language } = useLabelLanguage();
   const t = weekCopy[language];
+  const words = todayCopy[language];
   const service = createProgressApi(api);
   const today = useTodayKey();
   const [section, setSection] = useState<'week' | 'weight'>('week');
@@ -78,16 +76,28 @@ export default function Progress() {
     getNextPageParam: (page, pages) => page.items.length === 30 && pages.length * 30 < page.total ? pages.length + 1 : undefined,
   });
   const trends = useQuery({ queryKey: ['progress', 'trends', today], queryFn: () => service.trends(nextDate(today, -29), today) });
+  // Where "Today" has its limits from.
+  const limits = useQuery({ queryKey: ['dashboard', today], queryFn: () => createDiaryApi(api).getDashboard(today) });
   const all = weights.data?.pages.flatMap((page) => page.items) ?? [];
   const weightPoints = weightChart(all.slice(0, 20)).map((item) =>
     ({ date: localDateKey(new Date(item.recordedAt)), value: item.weightKg }));
   const days = trends.data?.days ?? [];
   const week = weekSummary(days, today);
   const number = (value: number) => new Intl.NumberFormat(t.locale, { maximumFractionDigits: 2 }).format(value);
-  const salt = (value: number) => new Intl.NumberFormat(t.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-    .format(value);
+  const salt = (value: number) => showNumber(language, value, 1);
   const change = week.weightChangeKg;
   const loggedToday = days.some((day) => day.date === today && day.loggedItems > 0);
+  const calorieTarget = known(limits.data?.calories.target) || undefined;
+  const saltMax = known(limits.data?.healthNutrients?.sodium.max) || undefined;
+  const isSaltOver = saltMax !== undefined && week.averageSaltG !== null && week.averageSaltG > saltG(saltMax);
+  const loggedOn = (key: string) => days.find((day) => day.date === key && day.loggedItems > 0);
+  const energyDays = weekOf(language, nextDate(today, -7), (key) => loggedOn(key)?.caloriesIn ?? null);
+  // A total of 0 means that no food had a figure.
+  const saltDays = weekOf(language, nextDate(today, -7), (key) => {
+    const sodiumMg = loggedOn(key)?.sodiumMg ?? 0;
+    return saltG(sodiumMg) > 0 ? saltGExact(sodiumMg) : null;
+  });
+  const recordWeight = () => router.push('/weight/form');
 
   return (
     <Screen>
@@ -95,50 +105,74 @@ export default function Progress() {
         onChange={(label) => setSection(label === t.week ? 'week' : 'weight')} />
       {section === 'week' ? <>
         {trends.isPending && <Loading />}
-        <Message error={trends.error && todayCopy[language].loadFailed} />
-        {trends.error && <Action title={t.retry} onPress={() => void trends.refetch()} />}
+        <Message error={trends.error && words.loadFailed} retry={() => { void trends.refetch(); void limits.refetch(); }} />
         {trends.data && <>
+          <View style={styles.heading}>
+            <View style={styles.titleRow}>
+              <Text accessibilityRole="header" style={styles.title}>{t.thisWeek}</Text>
+              {week.loggedDays > 0 && <Text style={styles.note}>{t.logged(week.loggedDays)}</Text>}
+            </View>
+            <Text style={styles.note}>{t.period}</Text>
+          </View>
+          {week.loggedDays > 0 ? <>
+            <TileRow>
+              <FigureTile label={nutrientNames[language].calories} value={showNumber(language, week.averageCalories ?? undefined)}
+                note={week.averageCalories === null ? undefined : t.kcalPerDay} />
+              <FigureTile label={words.salt} tone={isSaltOver ? 'salt' : 'plain'}
+                value={week.averageSaltG === null ? '—' : salt(week.averageSaltG) + ' g'}
+                note={week.averageSaltG === null ? undefined
+                  : [t.perDay, isSaltOver && words.saltOver(salt(saltG(saltMax)))].filter(Boolean).join(language === 'ja' ? '、' : ', ')} />
+            </TileRow>
+            <Text style={[styles.note, styles.beside]}>{t.atLeastNote}</Text>
+            <Card>
+              <SectionTitle>{t.saltChart}</SectionTitle>
+              {saltDays.some(({ value }) => value !== null) ? <BarChart days={saltDays} over="salt" format={salt}
+                limit={saltMax && saltGExact(saltMax)} limitLabel={saltMax ? words.saltLimit(salt(saltG(saltMax))) : undefined} />
+                : <Body>{t.noData}</Body>}
+            </Card>
+            <Card>
+              <SectionTitle>{t.energyChart}</SectionTitle>
+              <BarChart days={energyDays} over="none" format={(value) => showNumber(language, value)}
+                limit={calorieTarget} limitLabel={calorieTarget ? t.energyLimit(showNumber(language, calorieTarget)) : undefined} />
+            </Card>
+          </> : <Card>
+            <Body>{loggedToday ? t.todayOnly : t.emptyWeek}</Body>
+            {!loggedToday && <Action title={t.logMeal} icon="add" onPress={() => router.push('/add')} />}
+          </Card>}
           <Card>
-            <SectionTitle icon="insights">{t.thisWeek}</SectionTitle>
-            <Text style={styles.date}>{t.period}</Text>
-            {week.loggedDays > 0 ? <>
-              <Body>{t.logged(week.loggedDays)}</Body>
-              <Figure label={t.energy} value={week.averageCalories == null ? '—'
-                : t.atLeast(number(week.averageCalories) + ' kcal')} />
-              <Figure label={t.salt} value={week.averageSaltG == null ? '—' : t.atLeast(salt(week.averageSaltG) + ' g')} />
-            </> : loggedToday ? <Body>{t.todayOnly}</Body> : <>
-              <Body>{t.emptyWeek}</Body>
-              <Action title={t.logMeal} icon="add" onPress={() => router.push('/add')} />
-            </>}
-            <Figure label={t.weightChange}
-              value={change == null ? '—' : (change > 0 ? '+' : '') + number(change) + ' kg'} />
-            {change == null && <Text style={styles.date}>{t.weightNeedsTwo}</Text>}
-            {week.loggedDays > 0 && <Text style={styles.date}>{t.atLeastNote}</Text>}
+            <SectionTitle>{t.weightChange}</SectionTitle>
+            {change === null ? <Text style={styles.note}>{t.weightNeedsTwo}</Text>
+              : <Text style={styles.change}>{(change > 0 ? '+' : '') + number(change) + ' kg'}</Text>}
+            <Action title={t.recordWeight} variant="soft" onPress={recordWeight} />
           </Card>
-          <TrendCard title={t.energyChart} icon="local-fire-department" unit="kcal" startAtZero
-            format={(value) => showNumber(language, value)}
-            empty={t.noData}
-            data={days.map((day) => ({ date: day.date, value: day.loggedItems > 0 ? day.caloriesIn : null }))} />
-          <TrendCard title={t.saltChart} icon="grain" unit="g" color={colors.salt} startAtZero format={salt}
-            empty={t.noData}
-            data={days.map((day) => ({ date: day.date, value: day.sodiumMg > 0 ? saltG(day.sodiumMg) : null }))} />
-          <TrendCard title={t.weightChart} icon="monitor-weight" unit="kg" color={colors.protein} format={number}
-            empty={t.noData}
-            data={days.map((day) => ({ date: day.date, value: day.weightKg }))} />
         </>}
       </> : <>
-        <Action title={t.recordWeight} icon="add" onPress={() => router.push('/weight/form')} />
-        {weights.isPending && <Loading />}
-        <Message error={weights.error && todayCopy[language].loadFailed} />
-        {weights.error && <Action title={t.retry} onPress={() => void weights.refetch()} />}
-        {weights.isSuccess && weightPoints.length === 0 && <Card><Body>{t.noWeights}</Body></Card>}
-        {weightPoints.length > 0 && <TrendCard title={t.recentWeights} icon="show-chart" data={weightPoints} unit="kg"
-          format={number} empty={t.noData} />}
-        {all.map((item) => <Card key={item.id}>
-          <Body>{keyDay(language, localDateKey(new Date(item.recordedAt)))} · {number(item.weightKg)} kg</Body>
-          <Action title={t.edit} icon="edit" variant="soft"
-            onPress={() => router.push({ pathname: '/weight/form', params: { id: String(item.id) } })} />
-        </Card>)}
+        <Action title={t.recordWeight} icon="add" onPress={recordWeight} />
+        {(weights.isPending || trends.isPending) && <Loading />}
+        <Message error={(weights.error ?? trends.error) && words.loadFailed} retry={() => {
+          if (weights.error) void weights.refetch();
+          if (trends.error) void trends.refetch();
+        }} />
+        {weights.isSuccess && all.length === 0 && <Card><Body>{t.noWeights}</Body></Card>}
+        {all.length > 0 && <>
+          {trends.data && <WeightChart title={t.weightChart} format={number} empty={t.noData}
+            data={days.map((day) => ({ date: day.date, value: day.weightKg }))} />}
+          <WeightChart title={t.recentWeights} data={weightPoints} format={number} empty={t.noData} />
+          <Card>
+            {all.map((item) => {
+              const day = keyDay(language, localDateKey(new Date(item.recordedAt)));
+              const weight = number(item.weightKg) + ' kg';
+              return <View key={item.id} style={styles.row}>
+                <View accessible accessibilityLabel={`${day}, ${weight}`} style={styles.entry}>
+                  <Text style={styles.day}>{day}</Text>
+                  <Text style={styles.weight}>{weight}</Text>
+                </View>
+                <IconAction label={t.edit} icon="edit"
+                  onPress={() => router.push({ pathname: '/weight/form', params: { id: String(item.id) } })} />
+              </View>;
+            })}
+          </Card>
+        </>}
         {weights.hasNextPage && <Action title={t.loadMore} variant="soft" disabled={weights.isFetchingNextPage}
           onPress={() => void weights.fetchNextPage()} />}
       </>}
@@ -147,8 +181,16 @@ export default function Progress() {
 }
 
 const styles = StyleSheet.create({
-  figure: { gap: 2 },
-  figureValue: { color: colors.ink, fontSize: 20, fontWeight: '700' },
-  ends: { flexDirection: 'row', justifyContent: 'space-between' },
-  date: { color: colors.muted, fontSize: 12 },
+  heading: { paddingHorizontal: 8, paddingTop: 4, gap: 2 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: '600' },
+  note: { color: colors.muted, fontSize: 14, lineHeight: 21 },
+  beside: { paddingHorizontal: 8, fontSize: 13, lineHeight: 20 },
+  change: { fontSize: 30, lineHeight: 38, fontWeight: '600', letterSpacing: -0.5 },
+  ends: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
+  date: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  entry: { flex: 1, minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  day: { fontSize: 15, lineHeight: 22 },
+  weight: { fontSize: 15, lineHeight: 22, fontWeight: '600' },
 });
