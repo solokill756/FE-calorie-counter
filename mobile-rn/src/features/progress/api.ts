@@ -2,6 +2,10 @@ import type { ApiClient } from '../../lib/api-client';
 
 export type WeightEntry = { id: number; recordedAt: string; weightKg: number; photoUrl?: string | null };
 
+export type TrendDay = {
+  date: string; weightKg: number | null; caloriesIn: number; sodiumMg: number; loggedItems: number;
+};
+
 export function weightChart(entries: WeightEntry[]) {
   if (!entries.length) return [];
   const ordered = [...entries].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
@@ -22,13 +26,6 @@ export function createProgressApi(api: ApiClient) {
     save: (body: Omit<WeightEntry, 'id'>, id?: number) => api.request<WeightEntry>(
       id ? `api/Weight/${id}` : 'api/Weight', { method: id ? 'PUT' : 'POST', body },
     ),
-    trends: (from: string, to: string) => api.request<{
-      summary: { adherenceScore: number; currentStreak: number; bestStreak: number };
-      days?: {
-        date: string; weightKg: number | null; caloriesIn: number; netCalories: number;
-        waterMl: number; diaryCompleted: boolean; calorieTarget: number;
-      }[];
-    }>('api/progress/trends', { query: { from, to } }),
-
+    trends: (from: string, to: string) => api.request<{ days: TrendDay[] }>('api/progress/trends', { query: { from, to } }),
   };
 }

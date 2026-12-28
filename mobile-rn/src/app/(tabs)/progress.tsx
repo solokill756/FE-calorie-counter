@@ -5,25 +5,18 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { useLabelLanguage } from '../../features/labels/language';
+import { saltG } from '../../features/nutrition/salt';
 import { createProgressApi, weightChart } from '../../features/progress/api';
+import { weekCopy } from '../../features/progress/week-copy';
+import { weekSummary } from '../../features/progress/week';
 import { localDateKey, nextDate } from '../../lib/local-date';
 
-const sections = ['Trends', 'Body'] as const;
 type PlotPoint = { date: string; value: number | null };
-type Trends = Awaited<ReturnType<ReturnType<typeof createProgressApi>['trends']>>;
 
-function insight({ days = [], summary }: Trends) {
-  if (!days.some((day) => day.caloriesIn > 0 || day.waterMl > 0 || day.diaryCompleted || day.weightKg != null)) {
-    return 'Log meals, water, weight, or mark your diary complete to see trends over this period.';
-  }
-  if (summary.adherenceScore >= 80) return 'Strong consistency across your diary, hydration and calorie goals.';
-  if (summary.currentStreak >= 5) return 'Your diary streak makes long-term progress easier to see.';
-  if (summary.adherenceScore < 45) return 'Try completing the diary more often and moving water closer to your daily target.';
-  return 'Check net calories against your target and adjust one habit at a time.';
-}
-
-function TrendCard({ title, icon, data, unit, color = colors.action, startAtZero = false }: {
-  title: string; icon: MaterialIconName; data: PlotPoint[]; unit: string; color?: string; startAtZero?: boolean;
+function TrendCard({ title, icon, data, unit, format, empty, color = colors.action, startAtZero = false }: {
+  title: string; icon: MaterialIconName; data: PlotPoint[]; unit: string; format: (value: number) => string;
+  empty: string; color?: string; startAtZero?: boolean;
 }) {
   const numeric = data.flatMap(({ value }, index) => value != null && Number.isFinite(value) ? [{ value, index }] : []);
   const values = numeric.map(({ value }) => value);
@@ -41,7 +34,7 @@ function TrendCard({ title, icon, data, unit, color = colors.action, startAtZero
     <SectionTitle icon={icon}>{title}</SectionTitle>
     {first && last ? <>
       <View accessible accessibilityRole="image" accessibilityLabel={numeric.map(({ index, value }) =>
-        data[index].date + ': ' + value + ' ' + unit).join(', ')}>
+        data[index].date + ': ' + format(value) + ' ' + unit).join(', ')}>
         <Svg height={128} width="100%" viewBox="0 0 300 128" preserveAspectRatio="none">
           {[12, 38, 64, 90, 116].map((y) => <Line key={y} x1={0} x2={300} y1={y} y2={y} stroke={colors.line} />)}
           {points.length > 1 && <>
@@ -55,15 +48,23 @@ function TrendCard({ title, icon, data, unit, color = colors.action, startAtZero
         <Text style={styles.date}>{data[0].date}</Text>
         {data.length > 1 && <Text style={styles.date}>{data[data.length - 1].date}</Text>}
       </View>
-    </> : <Body>No data available.</Body>}
+    </> : <Body>{empty}</Body>}
   </Card>;
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return <View accessible style={styles.figure}>
+    <Text style={styles.date}>{label}</Text><Text style={styles.figureValue}>{value}</Text>
+  </View>;
 }
 
 export default function Progress() {
   const { api } = useSession();
+  const { language } = useLabelLanguage();
+  const t = weekCopy[language];
   const service = createProgressApi(api);
   const today = localDateKey(new Date());
-  const [section, setSection] = useState<(typeof sections)[number]>('Trends');
+  const [section, setSection] = useState<'week' | 'weight'>('week');
   const weights = useInfiniteQuery({
     queryKey: ['progress', 'weights'],
     initialPageParam: 1,
@@ -75,46 +76,61 @@ export default function Progress() {
   const weightPoints = weightChart(all.slice(0, 20)).map((item) =>
     ({ date: localDateKey(new Date(item.recordedAt)), value: item.weightKg }));
   const days = trends.data?.days ?? [];
-  const summary = trends.data?.summary;
+  const week = weekSummary(days, today);
+  const number = (value: number) => new Intl.NumberFormat(t.locale, { maximumFractionDigits: 2 }).format(value);
+  const salt = (value: number) => new Intl.NumberFormat(t.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    .format(value);
+  const change = week.weightChangeKg;
 
   return (
     <Screen>
-      <ChoiceTabs options={sections} value={section} onChange={setSection} />
-      {section === 'Trends' ? <>
+      <ChoiceTabs options={[t.week, t.weight]} value={t[section]}
+        onChange={(label) => setSection(label === t.week ? 'week' : 'weight')} />
+      {section === 'week' ? <>
         {trends.isPending && <Loading />}
-        <Message error={trends.error} retry={() => void trends.refetch()} />
-        {summary && <Card>
-          <View style={styles.stats}>
-            {[
-              { label: 'Adherence', value: summary.adherenceScore + '%' },
-              { label: 'Diary streak', value: summary.currentStreak + ' d' },
-              { label: 'Best streak', value: summary.bestStreak + ' d' },
-            ].map(({ label, value }) => <View key={label} style={styles.stat}>
-              <Text style={styles.date}>{label}</Text><Text style={styles.statValue}>{value}</Text>
-            </View>)}
-          </View>
-        </Card>}
+        <Message error={trends.error} />
+        {trends.error && <Action title={t.retry} onPress={() => void trends.refetch()} />}
         {trends.data && <>
-          <Card><SectionTitle icon="insights">Insight</SectionTitle><Body>{insight(trends.data)}</Body></Card>
-          <TrendCard title="Net calories (in − burned)" icon="local-fire-department" unit="kcal" startAtZero
-            data={days.map((day) => ({ date: day.date, value: day.netCalories }))} />
-          <TrendCard title="Water (ml)" icon="water-drop" unit="ml" color={colors.tertiary} startAtZero
-            data={days.map((day) => ({ date: day.date, value: day.waterMl }))} />
-          <TrendCard title="Weight (kg)" icon="monitor-weight" unit="kg" color={colors.secondary}
+          <Card>
+            <SectionTitle icon="insights">{t.thisWeek}</SectionTitle>
+            <Text style={styles.date}>{t.period}</Text>
+            {week.loggedDays > 0 ? <>
+              <Body>{t.logged(week.loggedDays)}</Body>
+              <Figure label={t.energy} value={week.averageCalories == null ? '—'
+                : t.atLeast(number(week.averageCalories) + ' kcal')} />
+              <Figure label={t.salt} value={week.averageSaltG == null ? '—' : t.atLeast(salt(week.averageSaltG) + ' g')} />
+            </> : <>
+              <Body>{t.firstMeal}</Body>
+              <Action title={t.firstMealAction} icon="add" onPress={() => router.push('/add')} />
+            </>}
+            <Figure label={t.weightChange}
+              value={change == null ? '—' : (change > 0 ? '+' : '') + number(change) + ' kg'} />
+            {week.loggedDays > 0 && <Text style={styles.date}>{t.atLeastNote}</Text>}
+          </Card>
+          <TrendCard title={t.energyChart} icon="local-fire-department" unit="kcal" startAtZero format={number}
+            empty={t.noData}
+            data={days.map((day) => ({ date: day.date, value: day.loggedItems > 0 ? day.caloriesIn : null }))} />
+          <TrendCard title={t.saltChart} icon="grain" unit="g" color={colors.tertiary} startAtZero format={salt}
+            empty={t.noData}
+            data={days.map((day) => ({ date: day.date, value: day.sodiumMg > 0 ? saltG(day.sodiumMg) : null }))} />
+          <TrendCard title={t.weightChart} icon="monitor-weight" unit="kg" color={colors.secondary} format={number}
+            empty={t.noData}
             data={days.map((day) => ({ date: day.date, value: day.weightKg }))} />
         </>}
       </> : <>
-        <Action title="Record weight" icon="add" onPress={() => router.push('/weight/form')} />
+        <Action title={t.recordWeight} icon="add" onPress={() => router.push('/weight/form')} />
         {weights.isPending && <Loading />}
-        <Message error={weights.error} retry={() => void weights.refetch()} />
-        {weights.isSuccess && weightPoints.length === 0 && <Card><Body>No weights recorded.</Body></Card>}
-        {weightPoints.length > 0 && <TrendCard title="Recent weight trend" icon="show-chart" data={weightPoints} unit="kg" />}
+        <Message error={weights.error} />
+        {weights.error && <Action title={t.retry} onPress={() => void weights.refetch()} />}
+        {weights.isSuccess && weightPoints.length === 0 && <Card><Body>{t.noWeights}</Body></Card>}
+        {weightPoints.length > 0 && <TrendCard title={t.recentWeights} icon="show-chart" data={weightPoints} unit="kg"
+          format={number} empty={t.noData} />}
         {all.map((item) => <Card key={item.id}>
-          <Body>{localDateKey(new Date(item.recordedAt))} · {item.weightKg} kg</Body>
-          <Action title="Edit entry" icon="edit" variant="outline"
+          <Body>{localDateKey(new Date(item.recordedAt))} · {number(item.weightKg)} kg</Body>
+          <Action title={t.edit} icon="edit" variant="outline"
             onPress={() => router.push({ pathname: '/weight/form', params: { id: String(item.id) } })} />
         </Card>)}
-        {weights.hasNextPage && <Action title="Load more" variant="outline" disabled={weights.isFetchingNextPage}
+        {weights.hasNextPage && <Action title={t.loadMore} variant="outline" disabled={weights.isFetchingNextPage}
           onPress={() => void weights.fetchNextPage()} />}
       </>}
     </Screen>
@@ -122,9 +138,8 @@ export default function Progress() {
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  stat: { flex: 1, minWidth: 80, gap: 5 },
-  statValue: { color: colors.ink, fontSize: 20, fontWeight: '700' },
+  figure: { gap: 2 },
+  figureValue: { color: colors.ink, fontSize: 20, fontWeight: '700' },
   ends: { flexDirection: 'row', justifyContent: 'space-between' },
   date: { color: colors.muted, fontSize: 12 },
 });
