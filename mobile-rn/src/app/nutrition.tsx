@@ -11,6 +11,7 @@ import { knownTotals, type Diary } from '../features/diary/api';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
 import { mainNutrientFields, nutrientFields, otherNutrientFields } from '../features/nutrition/fields';
+import { nutrientKey, ownLevels } from '../features/nutrition/own-levels';
 import { saltG } from '../features/nutrition/salt';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
@@ -31,7 +32,7 @@ const thresholdNames: Partial<Record<TotalKey, string>> = {
 };
 
 function thresholdName(value: string) {
-  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normalized = nutrientKey(value);
   return normalized === 'dietaryfiber' || normalized === 'dietaryfibers' ? 'fiber' : normalized;
 }
 
@@ -101,7 +102,7 @@ export default function Nutrition() {
       await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
     },
   });
-  const targets = profile?.nutritionTargets;
+  const { targets, limits } = ownLevels(profile);
   const reports = data.data ?? [];
   const periodDays = week ? 7 : 1;
   const dailyGoal = targets?.targetCalories;
@@ -131,7 +132,7 @@ export default function Nutrition() {
       return dailyGoal ? { value: dailyGoal * periodDays, kind: 'target' as const } : undefined;
     }
     const lookup = thresholdNames[key];
-    const rule = lookup && profile?.nutritionalThresholds?.find((threshold) =>
+    const rule = lookup && limits.find((threshold) =>
       thresholdName(threshold.nutrient) === lookup && (!threshold.unit || threshold.unit.toLowerCase() === unit));
     if (rule) {
       if (Number(rule.maxAmount) > 0) return { value: Number(rule.maxAmount) * periodDays, kind: 'max' as const };

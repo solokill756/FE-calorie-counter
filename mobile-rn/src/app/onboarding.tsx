@@ -14,6 +14,7 @@ import {
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
 import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
 import { useSession } from '../features/account/session';
+import { showNumber } from '../features/diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
 import type { GoalType } from '../features/profile/api';
 
@@ -202,7 +203,8 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
           <Text style={styles.planLabel}>{options.goals[goalType]}</Text>
           <Text style={styles.planLabel}>{copy.dailyCalories}</Text>
           <Text style={styles.planValue}>
-            {preview.isFetching ? copy.calculating : estimatedCalories != null ? `${estimatedCalories} kcal` : '—'}
+            {preview.isFetching ? copy.calculating
+              : estimatedCalories != null ? `${showNumber(language, estimatedCalories)} kcal` : '—'}
           </Text>
         </Card>
         {preview.error && !preview.isFetching && <>

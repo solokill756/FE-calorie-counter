@@ -1,7 +1,7 @@
 import { usePreventRemove } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, type LayoutChangeEvent, type ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Message, Screen, SectionTitle } from '../../components/ui';
@@ -32,15 +32,21 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
   const { language, setLanguage } = useLabelLanguage();
   const copy = profileCopy[language];
   const setup = onboardingCopy[language];
-  // The profile in memory may be hours old. It is read once each time the screen opens, never after a change here.
+  // The profile in memory may be hours old. It is read once each time the screen opens, never over a change.
   const touched = useRef(false);
+  const latest = useRef(profile);
+  useEffect(() => { latest.current = profile; }, [profile]);
   const full = useQuery({
     queryKey: ['full-profile', profile.id],
     staleTime: 'static',
     gcTime: 0,
     queryFn: async ({ signal }) => {
+      const before = latest.current;
       const current = await api.request<UserProfile>('auth/me', { signal });
-      if (current.id !== profile.id || !isFull(current)) throw new Error('The full profile could not be loaded.');
+      // An error is only shown while the profile is still short.
+      if (latest.current !== before || current.id !== profile.id || !isFull(current)) {
+        throw new Error('The full profile could not be loaded.');
+      }
       if (!touched.current) setProfile(current);
       return null;
     },

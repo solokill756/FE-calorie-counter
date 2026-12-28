@@ -56,9 +56,11 @@ export function BodySection({ profile, report }: SectionProps) {
   const minor = validAge(age) && parseNumber(age) < adultAge;
   const lowGoalAsMinor = minor && Boolean(weight) && parseNumber(goalWeight) < Number(weight);
   const losingAsMinor = minor && profile.goalType === 'weight_loss';
+  const ownCaloriesAsMinor = minor && profile.nutritionTargets?.customCalories === true;
   // Only the sentences wait for a number to be finished ("3" on the way to "35"), what is allowed does not.
   const unfinished = (typing === 'age' && age.trim().length < 2) || (typing === 'goalWeightKg' && goalWeight.trim().length < 2);
-  const problem = (!unfinished && ((lowGoalAsMinor && setup.minorGoalWeight) || (losingAsMinor && copy.goal.minor)))
+  const problem = (!unfinished && ((lowGoalAsMinor && setup.minorGoalWeight) || (losingAsMinor && copy.goal.minor)
+    || (ownCaloriesAsMinor && copy.goal.minorOwnCalories)))
     || (invalid.some((name) => name !== typing) && setup.invalidNumber);
 
   function edit(change: Edits) {
@@ -96,7 +98,8 @@ export function BodySection({ profile, report }: SectionProps) {
         ))}
       </Choices>
       <SaveRow title={copy.body.save} problem={problem} error={save.errorText} saving={save.saving}
-        saved={save.saved} disabled={!changed || invalid.length > 0 || lowGoalAsMinor || losingAsMinor || save.busy}
+        saved={save.saved}
+        disabled={!changed || invalid.length > 0 || lowGoalAsMinor || losingAsMinor || ownCaloriesAsMinor || save.busy}
         onPress={() => save.save(patch)} />
     </Card>
   );

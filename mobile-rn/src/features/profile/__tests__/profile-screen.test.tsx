@@ -12,6 +12,7 @@ import { ApiError, type RequestOptions } from '../../../lib/api-client';
 import type { UserProfile } from '../../account/api';
 import { resetLanguageForTests } from '../../labels/language';
 import { clearReminder } from '../../notifications/reminder-settings';
+import { profileCopy } from '../profile-copy';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -275,6 +276,38 @@ describe('under 18, calories', () => {
   });
 });
 
+describe('own calories and an age under 18', () => {
+  const sentence = 'Dưới 18 tuổi, app tự tính calo. Hãy chọn “Để app tính” ở phần Mục tiêu rồi lưu.';
+  const own = { goalWeightKg: null, nutritionTargets: { ...full.nutritionTargets!, targetCalories: 1200, customCalories: true } };
+
+  test('are not saved together: the goal goes first', async () => {
+    await open(own);
+    type('Tuổi', '16');
+    expect(alerts()).toEqual([sentence]);
+    await press(bodySave);
+    expect(sent()).toEqual([]);
+    choose('Để app tính');
+    await press(goalSave);
+    expect(alerts()).toEqual([]);
+    await press(bodySave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance' }], ['users/health-profile', { age: 16 }]]);
+  });
+
+  test('an age from 18 is saved with them', async () => {
+    await open(own);
+    type('Tuổi', '18');
+    expect(alerts()).toEqual([]);
+    await press(bodySave);
+    expect(sent()).toEqual([['users/health-profile', { age: 18 }]]);
+  });
+
+  test.each(['vi', 'ja', 'en'] as const)('the sentence in %s names the choice as it is written', (language) => {
+    const { goal } = profileCopy[language];
+    expect(goal.minorOwnCalories).toContain(goal.auto);
+    expect(goal.minorOwnCalories).toContain(goal.title);
+  });
+});
+
 describe('goal and calories', () => {
   const calories = 'Calo tự đặt (kcal)';
 
@@ -329,7 +362,7 @@ describe('goal and calories', () => {
       ['users/goal', { goalType: 'weight_loss' }],
     ]);
     expect(screen.queryByLabelText(calories)).toBeNull();
-    expect(screen.getByText('1900 kcal')).toBeOnTheScreen();
+    expect(screen.getByText('1.900 kcal')).toBeOnTheScreen();
   });
 
   test('"let the app work it out" can be saved when the calories were set before the app kept track of that', async () => {
@@ -388,7 +421,7 @@ describe('goal and calories', () => {
 
   test('shows five levels, the others on request', async () => {
     await open();
-    for (const text of ['Năng lượng', '1850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {
+    for (const text of ['Năng lượng', '1.850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {
       expect(screen.getByText(text)).toBeOnTheScreen();
     }
     expect(screen.queryByText('Chất xơ')).toBeNull();
@@ -397,7 +430,7 @@ describe('goal and calories', () => {
     expect(screen.getByText('≥ 25 g')).toBeOnTheScreen();
     expect(screen.getByText('≥ 15 µg')).toBeOnTheScreen();
     expect(screen.queryByText(/sodium|natri/i)).toBeNull();
-    expect(screen.getAllByText('1850 kcal')).toHaveLength(1);
+    expect(screen.getAllByText('1.850 kcal')).toHaveLength(1);
   });
 });
 
@@ -618,6 +651,32 @@ describe('saving', () => {
     await settle();
     expect(screen.getByLabelText('Tuổi').props.value).toBe('40');
     expect(mockRequest.mock.calls.filter(([path]) => path === 'auth/me')).toHaveLength(1);
+  });
+
+  test('a late reading never replaces a profile that another screen changed', async () => {
+    let answer!: (profile: UserProfile) => void;
+    mockRequest.mockImplementation((path) => (path === 'auth/me'
+      ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve({})));
+    await open();
+    act(() => mockSetProfile({ ...full, age: 42 }));
+    await act(async () => { answer({ ...full, age: 41 }); });
+    await settle();
+    expect(screen.getByLabelText('Tuổi').props.value).toBe('42');
+  });
+
+  test('a short profile that changed meanwhile is read again instead of waiting for ever', async () => {
+    const answers: ((profile: UserProfile) => void)[] = [];
+    mockRequest.mockImplementation((path) => (path === 'auth/me'
+      ? new Promise((resolve) => { answers.push(resolve); }) : Promise.resolve({})));
+    const short = { conditionTypes: undefined, barriers: undefined };
+    await open(short);
+    act(() => mockSetProfile({ ...full, ...short, age: 42 }));
+    await act(async () => { answers[0](full); });
+    await settle();
+    await press('Thử lại');
+    await act(async () => { answers[1]({ ...full, age: 42 }); });
+    await settle();
+    expect(screen.getByLabelText('Tuổi').props.value).toBe('42');
   });
 
   test('stays usable when the profile cannot be read again', async () => {

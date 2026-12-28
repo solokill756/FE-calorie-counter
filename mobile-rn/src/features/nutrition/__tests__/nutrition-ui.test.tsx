@@ -9,12 +9,12 @@ const fullDay = { totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat
 let mockDay: object = fullDay;
 let mockParams: { date?: string } = {};
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
-jest.mock('../../account/session', () => ({
-  useSession: () => ({ api: {}, profile: {
-    nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
-    nutritionalThresholds: [{ nutrient: 'sodium', maxAmount: 1500, unit: 'mg' }],
-  } }),
-}));
+const profile = {
+  nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
+  nutritionalThresholds: [{ nutrient: 'sodium', maxAmount: 1500, unit: 'mg' }] as object[],
+};
+let mockProfile: object = profile;
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: mockProfile }) }));
 jest.mock('../api', () => ({
   createNutritionApi: () => ({
     day: async () => mockDay,
@@ -71,6 +71,29 @@ test('switches from the calorie summary to nutrients and macros without leaving 
   expect(screen.queryByText('Sodium')).not.toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
   expect(screen.getByText('40 g')).toBeOnTheScreen();
+});
+
+test.each([
+  ['kidney_disease', false], ['Thyroid', false], ['diabetes', true],
+])('with %s, general minimums are shown as the own level: %s', async (condition, shown) => {
+  mockProfile = { ...profile, conditionTypes: [condition], nutritionalThresholds: [
+    { nutrient: 'sodium', minAmount: 500, maxAmount: 1500, unit: 'mg' },
+    { nutrient: 'potassium', minAmount: 4700, maxAmount: null, unit: 'mg' },
+    { nutrient: 'protein', minAmount: 50, maxAmount: 110, unit: 'g' },
+    { nutrient: 'fiber', minAmount: 25, maxAmount: null, unit: 'g' },
+    { nutrient: 'cholesterol', minAmount: null, maxAmount: 300, unit: 'mg' },
+  ] };
+  show();
+  expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
+  for (const goal of ['≥4700 mg', '≤110 g', '≥25 g']) expect(screen.queryAllByText(goal)).toHaveLength(shown ? 1 : 0);
+  expect(screen.queryByText('100 g')).toBeNull();
+  for (const goal of ['≤3.8 g', '≤300 mg', '225 g', '60 g']) expect(screen.getByText(goal)).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
+  expect(screen.queryAllByText('Goal 100 g')).toHaveLength(shown ? 1 : 0);
+  expect(screen.getByText('Goal 225 g')).toBeOnTheScreen();
+  mockProfile = profile;
 });
 
 test('opens on the day it was asked for', async () => {

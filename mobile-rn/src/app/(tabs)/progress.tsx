@@ -5,12 +5,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { showNumber, todayCopy } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { saltG } from '../../features/nutrition/salt';
 import { createProgressApi, weightChart } from '../../features/progress/api';
 import { weekCopy } from '../../features/progress/week-copy';
 import { weekSummary } from '../../features/progress/week';
-import { localDateKey, nextDate } from '../../lib/local-date';
+import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
 import { useTodayKey } from '../../lib/use-today';
 
 type PlotPoint = { date: string; value: number | null };
@@ -19,6 +20,11 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
   title: string; icon: MaterialIconName; data: PlotPoint[]; unit: string; format: (value: number) => string;
   empty: string; color?: string; startAtZero?: boolean;
 }) {
+  const { language } = useLabelLanguage();
+  const dayName = (key: string) => {
+    const date = parseLocalDate(key);
+    return date ? todayCopy[language].day(date) : key;
+  };
   const numeric = data.flatMap(({ value }, index) => value != null && Number.isFinite(value) ? [{ value, index }] : []);
   const values = numeric.map(({ value }) => value);
   const minimum = Math.min(...values, ...(startAtZero ? [0] : []));
@@ -35,7 +41,7 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
     <SectionTitle icon={icon}>{title}</SectionTitle>
     {first && last ? <>
       <View accessible accessibilityRole="image" accessibilityLabel={numeric.map(({ index, value }) =>
-        data[index].date + ': ' + format(value) + ' ' + unit).join(', ')}>
+        dayName(data[index].date) + ': ' + format(value) + ' ' + unit).join(', ')}>
         <Svg height={128} width="100%" viewBox="0 0 300 128" preserveAspectRatio="none">
           {[12, 38, 64, 90, 116].map((y) => <Line key={y} x1={0} x2={300} y1={y} y2={y} stroke={colors.line} />)}
           {points.length > 1 && <>
@@ -46,8 +52,8 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
         </Svg>
       </View>
       <View style={styles.ends}>
-        <Text style={styles.date}>{data[0].date}</Text>
-        {data.length > 1 && <Text style={styles.date}>{data[data.length - 1].date}</Text>}
+        <Text style={styles.date}>{dayName(data[0].date)}</Text>
+        {data.length > 1 && <Text style={styles.date}>{dayName(data[data.length - 1].date)}</Text>}
       </View>
     </> : <Body>{empty}</Body>}
   </Card>;
@@ -110,7 +116,8 @@ export default function Progress() {
             {change == null && <Text style={styles.date}>{t.weightNeedsTwo}</Text>}
             {week.loggedDays > 0 && <Text style={styles.date}>{t.atLeastNote}</Text>}
           </Card>
-          <TrendCard title={t.energyChart} icon="local-fire-department" unit="kcal" startAtZero format={number}
+          <TrendCard title={t.energyChart} icon="local-fire-department" unit="kcal" startAtZero
+            format={(value) => showNumber(language, value)}
             empty={t.noData}
             data={days.map((day) => ({ date: day.date, value: day.loggedItems > 0 ? day.caloriesIn : null }))} />
           <TrendCard title={t.saltChart} icon="grain" unit="g" color={colors.tertiary} startAtZero format={salt}

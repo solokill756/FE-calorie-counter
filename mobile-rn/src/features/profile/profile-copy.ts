@@ -30,6 +30,7 @@ type ProfileCopy = {
     title: string;
     minor: string;
     minorCalories: string;
+    minorOwnCalories: string;
     chooseGoal: string;
     calories: string;
     auto: string;
@@ -106,6 +107,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       title: 'Mục tiêu',
       minor: 'Dưới 18 tuổi, app không đặt mục tiêu giảm cân. Hãy chọn mục tiêu khác ở phần Mục tiêu rồi lưu.',
       minorCalories: 'Dưới 18 tuổi, app tự tính calo mỗi ngày. Khi bạn lưu, mức calo tự đặt trước đây sẽ được thay.',
+      minorOwnCalories: 'Dưới 18 tuổi, app tự tính calo. Hãy chọn “Để app tính” ở phần Mục tiêu rồi lưu.',
       chooseGoal: 'Hãy chọn mục tiêu trước.',
       calories: 'Calo mỗi ngày',
       auto: 'Để app tính',
@@ -185,6 +187,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       title: '目標',
       minor: '18歳未満の場合、減量の目標は設定しません。「目標」で別の目標を選んで保存してください。',
       minorCalories: '18歳未満の場合、1日のカロリーはアプリが計算します。保存すると、以前自分で設定した値は置き換えられます。',
+      minorOwnCalories: '18歳未満の場合、カロリーはアプリが計算します。「目標」で「アプリで計算する」を選んで保存してください。',
       chooseGoal: '先に目標を選んでください。',
       calories: '1日のカロリー',
       auto: 'アプリで計算する',
@@ -264,6 +267,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       title: 'Goal',
       minor: 'Under 18, the app sets no weight-loss goal. Choose another goal under Goal, then save it.',
       minorCalories: 'Under 18, the app works out your daily calories. When you save, the calories set earlier are replaced.',
+      minorOwnCalories: 'Under 18, the app works out the calories. Choose “Let the app work it out” under Goal, then save it.',
       chooseGoal: 'Choose a goal first.',
       calories: 'Daily calories',
       auto: 'Let the app work it out',
