@@ -6,7 +6,7 @@ import { nextDate, parseLocalDate } from '../../lib/local-date';
 import { useSession } from '../account/session';
 import type { LabelLanguage } from '../labels/language';
 import { createDiaryApi, entriesForMeal, refreshDiaryViews, type Diary, type Meal } from './api';
-import { confirmSave } from './confirm-save';
+import { confirmSave, refreshAfterSave } from './confirm-save';
 import { useRequestIds } from './request-ids';
 import { todayCopy } from './today-copy';
 
@@ -26,7 +26,7 @@ export function useCopyMeal() {
     mutationFn: async ({ day, meal, ids }: Copy) => {
       const change = JSON.stringify([day, meal, ids]);
       await confirmSave({
-        client, api, day,
+        api, day,
         save: () => createDiaryApi(api).copyEntries({ ids, date: day, meal, requestId: requests.idFor(change) }),
         arrived: (diary) => {
           const found = entriesForMeal(diary, meal).length;
@@ -35,13 +35,13 @@ export function useCopyMeal() {
       });
       requests.saved(change);
     },
-    onSettled: async (_data, _error, { day }) => {
+    onSettled: async (_data, error, { day }) => {
       copying.current = false;
-      await Promise.all([
+      await refreshAfterSave(error, Promise.all([
         refreshDiaryViews(client, day),
         // An entry deleted elsewhere would be refused every time.
         client.invalidateQueries({ queryKey: ['diary', nextDate(day, -1)] }),
-      ]);
+      ]));
     },
   });
   return {

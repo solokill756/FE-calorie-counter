@@ -118,3 +118,20 @@ test.each([
   expect(await screen.findByText(text)).toBeOnTheScreen();
   expect(screen.getByText('Add water')).toBeOnTheScreen();
 });
+
+test('gives the form back when neither the save nor the day gets an answer', async () => {
+  show();
+  await screen.findByText(/^600/);
+  jest.useFakeTimers();
+  try {
+    mockRequest.mockImplementation((_path: string, options?: { method?: string }) =>
+      options?.method ? Promise.reject(new TypeError('Network request failed')) : new Promise(() => undefined));
+    fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+    fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
+    expect(screen.getByText('Not sure whether it was saved. Please check.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '+250 ml' })).toBeEnabled();
+  } finally {
+    jest.useRealTimers();
+  }
+});

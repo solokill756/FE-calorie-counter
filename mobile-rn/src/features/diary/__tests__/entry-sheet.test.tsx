@@ -163,6 +163,21 @@ describe('editing an entry', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  test('can be saved again or closed when neither the save nor the day gets an answer', async () => {
+    await openRice();
+    const answer = mockRequest.getMockImplementation()!;
+    mockRequest.mockImplementation((_path: string, options?: { method?: string }) =>
+      options?.method ? Promise.reject(lostReply()) : new Promise(() => undefined));
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
+    expect(screen.getByText('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.')).toBeOnTheScreen();
+    expect(button('Huỷ')).toBeEnabled();
+    mockRequest.mockImplementation(answer);
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+  });
+
   test('says that the entry is gone instead of asking to try again', async () => {
     answerSave = async () => { days[TODAY] = {}; throw new ApiError(404, 'Log entry not found'); };
     await openRice();
@@ -208,7 +223,7 @@ describe('editing an entry', () => {
     mockRequest.mockClear();
     fireEvent.press(button('Lưu'));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith(`api/Diary/${TODAY}`));
+    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith(`api/Diary/${TODAY}`, undefined));
   });
 
   test('removes the entry from the sheet, after asking', async () => {

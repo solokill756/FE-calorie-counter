@@ -140,6 +140,13 @@ test('repeats a lost request with the same id, even when the list now shows the 
   expect(copies().map(({ requestId }) => requestId)).toEqual(['request-1', 'request-1', 'request-2']);
 });
 
+test('does not call a gateway error a failure', async () => {
+  answerCopy = async () => { throw new ApiError(504, 'Gateway timeout'); };
+  await open();
+  fireEvent.press(await again());
+  expect(await screen.findByText(/^Mất kết nối, chưa rõ đã thêm Cơm nắm/)).toBeOnTheScreen();
+});
+
 test('takes another meal after an error as a new request, and going back as the old one', async () => {
   answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
   await open();

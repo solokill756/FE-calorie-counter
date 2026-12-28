@@ -92,7 +92,7 @@ type FoodLogInput = {
 
 export function createDiaryApi(api: ApiClient) {
   return {
-    getDiary: (dateKey: string) => api.request<Diary>(`api/Diary/${dateKey}`),
+    getDiary: (dateKey: string, signal?: AbortSignal) => api.request<Diary>(`api/Diary/${dateKey}`, signal && { signal }),
     getDashboard: (dateKey: string) => api.request<Dashboard>('api/dashboard/today', { query: { date: dateKey } }),
     /** Different foods of the last 30 days, the newest first. */
     async recentEntries(date: string): Promise<RecentEntry[]> {

@@ -10,6 +10,7 @@ import { useSession } from '../../features/account/session';
 import {
   createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal, type RecentEntry,
 } from '../../features/diary/api';
+import { isRefusal } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { useOtherDay } from '../../features/diary/other-day';
@@ -24,7 +25,6 @@ import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientFields } from '../../features/nutrition/fields';
 import { saltG } from '../../features/nutrition/salt';
-import { ApiError } from '../../lib/api-client';
 import { features } from '../../lib/features';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
@@ -146,8 +146,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.custom) setFoodDetail(undefined);
     },
-    // The reply may have been lost after the food was added, or its entry was deleted elsewhere.
-    onError: (_error, entry) => (entry.kind === 'again' ? refreshDiaryViews(client, dateKey) : undefined),
+    // The reply may have been lost after the food was added, or its entry was deleted elsewhere. Not awaited: there may be no network.
+    onError: (_error, entry) => { if (entry.kind === 'again') void refreshDiaryViews(client, dateKey); },
     onSettled: () => { saving.current = false; },
   });
   function log(entry: LogEntry) {
@@ -194,7 +194,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   if (save.isError && save.variables.kind === 'again') {
     const { item, meal: place } = save.variables;
     // Only an answer of the server says that it was not added.
-    const describe = save.error instanceof ApiError ? t.addFailed : t.addUnknown;
+    const describe = isRefusal(save.error) ? t.addFailed : t.addUnknown;
     error = describe(item.name || t.unnamed, mealPlace(language, place, otherDay));
   }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];

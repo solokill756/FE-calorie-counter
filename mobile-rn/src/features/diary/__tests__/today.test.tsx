@@ -621,3 +621,41 @@ test.each([
   fireEvent.press(button('Thêm 200 ml nước'));
   expect(await screen.findByText(text)).toBeOnTheScreen();
 });
+
+test('confirms two saves of one day that both lose their reply', async () => {
+  await open();
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method) await new Promise((resolve) => { setTimeout(resolve, 100); });
+    return answer(path, options);
+  });
+  const lose: (() => void)[] = [];
+  answerSave = () => new Promise((_, reject) => { lose.push(() => reject(lostReply())); });
+  fireEvent.press(button('Thêm 200 ml nước'));
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn ngoài');
+  fireEvent.press(button('Lưu ghi chú'));
+  await waitFor(() => expect(lose).toHaveLength(2));
+  diaries['2026-12-27'] = { ...eaten, note: 'ăn ngoài', waterLog: { amountMl: 800, targetMl: 2000 } };
+  await act(async () => { lose[0](); await jest.advanceTimersByTimeAsync(20); });
+  await act(async () => { lose[1](); await jest.advanceTimersByTimeAsync(1000); });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('800 / 2.000 ml')).toBeOnTheScreen();
+});
+
+test('gives the buttons back when neither the save nor the day gets an answer', async () => {
+  const alert = removeQuestion();
+  await open();
+  mockRequest.mockImplementation((_path: string, options?: { method?: string }) =>
+    options?.method ? Promise.reject(lostReply()) : new Promise(() => undefined));
+  fireEvent.press(button('Thêm 200 ml nước'));
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn ngoài');
+  fireEvent.press(button('Lưu ghi chú'));
+  pressRemove();
+  answerQuestion(alert, 1);
+  await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
+  expect(screen.getAllByText('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.')).toHaveLength(2);
+  expect(screen.getByText('Chưa rõ đã xoá chưa. Hãy kiểm tra lại.')).toBeOnTheScreen();
+  for (const name of ['Thêm 200 ml nước', 'Lưu ghi chú']) expect(button(name)).toBeEnabled();
+  fireEvent.press(button('Cơm nắm cá hồi, 180 kcal'));
+  expect(button('Xoá')).toBeEnabled();
+});

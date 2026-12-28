@@ -10,7 +10,7 @@ import {
   createDiaryApi, entriesForMeal, entryAmount, entryName, hundredths, known, knownSaltG, meals, refreshDiaryViews, rescaled,
   type EntryChanges, type LoggedFood, type Meal,
 } from './api';
-import { confirmSave } from './confirm-save';
+import { confirmSave, refreshAfterSave } from './confirm-save';
 import { OtherDay } from './other-day';
 import { failureText, figuresText, spoken, todayCopy, typedNumber } from './today-copy';
 
@@ -63,7 +63,7 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
   const saving = useRef(false);
   const save = useMutation({
     mutationFn: (wanted: EntryChanges) => confirmSave({
-      client, api, day,
+      api, day,
       save: () => createDiaryApi(api).updateEntry(entry.id, wanted),
       arrived: (diary) => {
         const saved = entriesForMeal(diary, wanted.meal ?? savedMeal).find(({ id }) => id === entry.id);
@@ -72,9 +72,9 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
       },
     }),
     onSuccess: onClose,
-    onSettled: async () => {
+    onSettled: async (_data, error) => {
       saving.current = false;
-      await refreshDiaryViews(client, day);
+      await refreshAfterSave(error, refreshDiaryViews(client, day));
     },
   });
   const gone = save.error instanceof ApiError && save.error.status === 404;
