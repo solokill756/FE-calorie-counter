@@ -70,6 +70,8 @@ test('food search takes the meal from the time only when none was given', async 
   screen.unmount();
   await show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
   expect(screen.getByRole('button', { name: 'Select meal: Lunch' })).toBeOnTheScreen();
+  // Before the lists answer.
+  screen.unmount();
 });
 
 test('quick add takes the meal from the time only when none was given', async () => {

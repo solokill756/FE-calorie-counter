@@ -12,7 +12,7 @@ import { mealForTime } from '../../features/diary/meal-for-time';
 import { OtherDay, useOtherDay } from '../../features/diary/other-day';
 import { failureText, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi } from '../../features/food/api';
-import { foodCopy } from '../../features/food/food-copy';
+import { foodCopy, withUnit } from '../../features/food/food-copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientNames } from '../../features/nutrition/nutrient-names';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -95,11 +95,11 @@ export default function QuickFood() {
         </Pressable>
         <View style={styles.fields}>
           <QuickField label={copy.quick.name} hint={copy.quick.optional} value={name} onChangeText={setName} text />
-          <QuickField label={`${names.calories} (kcal)`} hint={copy.quick.caloriesHint} value={calories} onChangeText={setCalories} />
-          <QuickField label={`${names.totalFatG} (g)`} hint={copy.quick.optional} value={fat} onChangeText={setFat} />
-          <QuickField label={`${names.totalCarbohydratesG} (g)`} hint={copy.quick.optional} value={carbs} onChangeText={setCarbs} />
-          <QuickField label={`${names.proteinG} (g)`} hint={copy.quick.optional} value={protein} onChangeText={setProtein} />
-          <QuickField label={`${names.sodiumMg} (g)`} hint={copy.quick.optional} value={salt} onChangeText={setSalt} />
+          <QuickField label={withUnit(language, names.calories, 'kcal')} hint={copy.quick.caloriesHint} value={calories} onChangeText={setCalories} />
+          <QuickField label={withUnit(language, names.totalFatG, 'g')} hint={copy.quick.optional} value={fat} onChangeText={setFat} />
+          <QuickField label={withUnit(language, names.totalCarbohydratesG, 'g')} hint={copy.quick.optional} value={carbs} onChangeText={setCarbs} />
+          <QuickField label={withUnit(language, names.proteinG, 'g')} hint={copy.quick.optional} value={protein} onChangeText={setProtein} />
+          <QuickField label={withUnit(language, names.sodiumMg, 'g')} hint={copy.quick.optional} value={salt} onChangeText={setSalt} />
         </View>
         {(save.isError || !day) && <View style={styles.feedback}>
           <Message error={save.isError ? failureText(language, save.error) : copy.search.badDay} />

@@ -5,6 +5,7 @@ import { Action, Body, colors, Field, Message } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import { LogFoodSheet } from '../food/log-food-controls';
+import { isServing } from '../food/serving-unit';
 import { confirmNutritionLog } from '../food/warning-dialog';
 import { useLabelLanguage } from '../labels/language';
 import {
@@ -119,7 +120,7 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
     <OtherDay date={day} style={styles.day} />
     {hasAmount && <Field label={t.servings} value={servingsText} onChangeText={setTypedServings}
       keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
-    {hasAmount && hasSize && <Field label={t.servingSize(entry.unit?.trim())} value={sizeText} onChangeText={setTypedSize}
+    {hasAmount && hasSize && <Field label={t.servingSize(isServing(entry.unit) ? undefined : entry.unit?.trim())} value={sizeText} onChangeText={setTypedSize}
       keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
     <Body>{t.meal}</Body>
     <View accessibilityRole="radiogroup" accessibilityLabel={t.meal} style={styles.meals}>

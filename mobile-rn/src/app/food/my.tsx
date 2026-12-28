@@ -6,7 +6,7 @@ import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../.
 import { useSession } from '../../features/account/session';
 import { todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
-import { foodCopy, formFailure } from '../../features/food/food-copy';
+import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
 import { savedUnit, SERVING } from '../../features/food/serving-unit';
 import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
@@ -73,10 +73,13 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     description: saved?.description ?? '', brandName: saved?.brandName ?? '',
     servingSize: typedNumber(language, Number(saved?.servingSize ?? 1)),
-    servingUnit: savedUnit(saved?.servingUnit ?? SERVING),
     servingsPerContainer: typedNumber(language, Number(saved?.servingsPerContainer ?? 1)),
     ...Object.fromEntries(nutrientFields.map(([key]) => [key, savedText(language, saved, key)])),
   }));
+  // Shown in the language of the app until it is typed over.
+  const [typedUnit, setTypedUnit] = useState<string>();
+  const unit = savedUnit(saved?.servingUnit ?? SERVING);
+  const servingUnit = typedUnit ?? (unit === SERVING ? t.serving : unit);
   const set = (key: string) => (text: string) => setDraft((current) => ({ ...current, [key]: text }));
   const positive = (key: string) => {
     const amount = amountOf(draft[key]);
@@ -96,7 +99,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const zeros = saved || needsCalories ? [] : mainNutrientFields.filter(([key]) => zeroWhenEmpty.includes(key) && !draft[key].trim());
   const notPositive = copy.form.list([['servingSize', sizeLabel], ['servingsPerContainer', t.perContainer]]
     .filter(([key]) => !positive(key)).map(([, label]) => label));
-  const valid = Boolean(draft.description.trim() && draft.servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
+  const valid = Boolean(draft.description.trim() && servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
 
   // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
   // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
@@ -113,7 +116,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const save = useMutation({
     mutationFn: () => createFoodApi(api).saveFood({
       description: draft.description.trim(), category: draft.description.trim(),
-      brandName: draft.brandName.trim(), servingUnit: savedUnit(draft.servingUnit), servingSize: amountOf(draft.servingSize),
+      brandName: draft.brandName.trim(), servingUnit: savedUnit(servingUnit), servingSize: amountOf(draft.servingSize),
       servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
     }, saved?.id),
     onSuccess: async (item) => {
@@ -135,7 +138,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     save.mutate(undefined, { onSuccess: close });
   }
   const nutrientRow = ([key]: (typeof nutrientFields)[number]) => <FormRow key={key}
-    label={`${nutrientNames[language][key]} (${nutrientUnit(language, key)})`} numeric placeholder="—"
+    label={withUnit(language, nutrientNames[language][key], nutrientUnit(language, key))} numeric placeholder="—"
     value={draft[key]} onChangeText={set(key)} />;
 
   return (
@@ -154,8 +157,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
         <FormRow label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
         <FormRow label={t.brand} placeholder={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
         <FormRow label={sizeLabel} numeric value={draft.servingSize} onChangeText={set('servingSize')} />
-        <FormRow label={t.servingUnit} value={draft.servingUnit === SERVING ? t.serving : draft.servingUnit}
-          onChangeText={set('servingUnit')} />
+        <FormRow label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />
         <FormRow label={t.perContainer} numeric value={draft.servingsPerContainer}
           onChangeText={set('servingsPerContainer')} />
       </View>

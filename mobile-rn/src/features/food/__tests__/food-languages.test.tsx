@@ -12,8 +12,7 @@ import SavedMeals from '../../../app/meals';
 import { ApiError } from '../../../lib/api-client';
 import { amountText, todayCopy } from '../../diary/today-copy';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
-import { profileCopy } from '../../profile/profile-copy';
-import { foodCopy, sizeText } from '../food-copy';
+import { foodCopy, foodNumber, sizeText, withUnit } from '../food-copy';
 import { parseNutrientFilterDraft, toNutrientFilterDraft } from '../nutrient-filters';
 
 type Options = { method?: string; body?: Record<string, unknown>; query?: Record<string, unknown> };
@@ -165,14 +164,14 @@ describe.each(['vi', 'ja'] as const)('in %s nothing stays English', (language) =
     await show(language, <MyFood />, { edit: 'new' });
     press(t.food.more);
     fireEvent.changeText(screen.getByLabelText(t.food.perContainer), '0');
-    fireEvent.changeText(screen.getByLabelText(`${today.protein} (g)`), '-');
-    fireEvent.changeText(screen.getByLabelText(`${today.fat} (g)`), '3,5');
+    fireEvent.changeText(screen.getByLabelText(withUnit(language, today.protein, 'g')), '-');
+    fireEvent.changeText(screen.getByLabelText(withUnit(language, today.fat, 'g')), '3,5');
     expect(screen.getByText(t.food.needsCalories)).toBeOnTheScreen();
     expect(screen.getByText(t.food.notNumbers(today.protein))).toBeOnTheScreen();
     expectNoEnglish(language);
     screen.unmount();
     await show(language, <MyFood />, { edit: '1' });
-    fireEvent.changeText(await screen.findByLabelText(`${today.protein} (g)`), '');
+    fireEvent.changeText(await screen.findByLabelText(withUnit(language, today.protein, 'g')), '');
     expect(screen.getByText(t.food.notRemoved(today.protein))).toBeOnTheScreen();
     expectNoEnglish(language);
   });
@@ -216,11 +215,15 @@ describe('a food that was not saved', () => {
   test('may be there already when the reply for a new one was lost', async () => {
     expect(await save('new', lost)).toBe(t.form.saveUnknown);
   });
-  test('can simply be saved again when it was an edit', async () => {
-    expect(await save('1', lost)).toBe(todayCopy.ja.saveFailed);
+  test.each([['the reply was lost', lost], ['a gateway failed', new ApiError(502, 'Bad gateway')]])(
+    'is not called unsaved after an edit when %s', async (_, failure) => {
+      expect(await save('1', failure)).toBe(todayCopy.ja.saveUnknown);
+    });
+  test('can simply be saved again when the server failed', async () => {
+    expect(await save('1', new ApiError(500, 'Internal server error'))).toBe(todayCopy.ja.saveFailed);
   });
   test('has to be changed when the server refused it', async () => {
-    expect(await save('new', new ApiError(400, 'description is too long'))).toBe(profileCopy.ja.rejected);
+    expect(await save('new', new ApiError(400, 'description is too long'))).toBe('保存できませんでした。入力した内容をご確認ください。');
   });
 });
 
@@ -232,9 +235,28 @@ test.each([
   serve((path) => { if (path === 'api/Meal/copy-previous') throw failure; });
   await show('vi', <SearchFood />);
   fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
-  press('Chép bữa ăn gần nhất');
+  press('Chép bữa đã lưu gần nhất');
   expect(await screen.findByText(text)).toBeOnTheScreen();
   expect(posts()[0][1].body).toEqual({ name: 'Bản sao bữa trưa' });
+});
+
+test.each([
+  ['the reply was lost', new TypeError('Network request failed'), todayCopy.vi.removeUnknown],
+  ['the server failed', new ApiError(500, 'Internal server error'), todayCopy.vi.removeFailed],
+])('says what is known about a delete when %s, and reads the list again when it is not', async (_, failure, text) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await show('vi', <SearchFood />);
+  fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
+  await screen.findByRole('button', { name: 'Xoá bữa ăn: 404' });
+  let gone = false;
+  serve((path, options) => {
+    if (options?.method) { gone = text === todayCopy.vi.removeUnknown; throw failure; }
+    return path === 'api/Meal' && gone ? { items: [], total: 0 } : undefined;
+  });
+  press('Xoá bữa ăn: 404');
+  await act(async () => alert.mock.calls[0][2]![1].onPress!());
+  expect(await screen.findByText(text)).toBeOnTheScreen();
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Xoá bữa ăn: 404' })).toHaveLength(gone ? 0 : 1));
 });
 
 test('an own food asks for salt in grams with a comma, and the server gets milligrams of sodium and one word for a serving', async () => {
@@ -253,7 +275,26 @@ test('writes a serving in the language of the app and leaves other units alone',
   expect((['vi', 'ja', 'en'] as const).map((language) => sizeText(language, 1.5, 'serving'))).toEqual(['1,5 phần', '1.5食分', '1.5 servings']);
   expect(sizeText('vi', 120.345, 'g')).toBe('120,35 g');
   expect(sizeText('ja', undefined, 'g')).toBe('g');
-  expect(amountText('ja', { servings: 2, size: 1, unit: 'serving' })).toBe('2 × 1食分');
+  expect(amountText('ja', { servings: 2, size: 1, unit: 'serving' })).toBe('2食分');
+  expect(amountText('vi', { servings: 1.5, size: 1, unit: 'phần' })).toBe('1,5 phần');
+  expect(amountText('ja', { servings: 2, size: 1.5, unit: 'serving' })).toBe('2 × 1.5食分');
+  expect(amountText('ja', { servings: 2, size: 1, unit: 'g' })).toBe('2 × 1 g');
+});
+
+test('groups thousands like the diary, and puts units in the brackets of the language', () => {
+  expect((['vi', 'ja', 'en'] as const).map((language) => foodNumber(language, 1200.456))).toEqual(['1.200,46', '1,200.46', '1,200.46']);
+  expect(withUnit('ja', '食塩相当量', 'g')).toBe('食塩相当量（g）');
+  expect(withUnit('vi', 'Muối', 'g')).toBe('Muối (g)');
+});
+
+test('leaves a typed unit as it is while typing, and saves any word for a serving as one', async () => {
+  await show('vi', <MyFood />, { edit: '1' });
+  fireEvent.changeText(await screen.findByLabelText('Đơn vị'), 'serving');
+  expect(screen.getByLabelText('Đơn vị').props.value).toBe('serving');
+  fireEvent.changeText(screen.getByLabelText('Đơn vị'), 'Phần');
+  press('Lưu món');
+  await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+  expect(mockRequest.mock.calls.find(([, sent]) => sent?.method === 'PUT')![1].body.servingUnit).toBe('serving');
 });
 
 test('filters by grams of salt and sends milligrams of sodium', () => {

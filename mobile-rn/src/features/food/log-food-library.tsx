@@ -39,7 +39,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const copying = useRef(false);
   const deleting = useRef(new Set<string>());
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteError, setDeleteError] = useState<Error>();
   const copy = useMutation({
     mutationFn: service.copyPreviousMeal,
     onSuccess: () => refreshFoods(client),
@@ -59,14 +59,18 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
       client.setQueryData<{ items: { id: number }[] }>(kind === 'food' ? ['foods', 'mine'] : ['meals'],
         (list) => list && { ...list, items: list.items.filter(({ id }) => id !== item.id) });
     },
-    onError: () => setDeleteFailed(true),
+    onError: (failure) => {
+      setDeleteError(failure);
+      // It may be gone all the same: the list tells.
+      if (!isRefusal(failure)) void refreshFoods(client);
+    },
     onSettled: (_, __, entry) => { deleting.current.delete(keyOf(entry)); },
   });
 
   // Only a second tap for the same entry is left out; every other confirmed delete is sent.
   function deleteOnce(entry: Entry) {
     if (deleting.current.has(keyOf(entry))) return;
-    if (!deleting.current.size) setDeleteFailed(false);
+    if (!deleting.current.size) setDeleteError(undefined);
     deleting.current.add(keyOf(entry));
     remove.mutate(entry);
   }
@@ -94,7 +98,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   ].sort((first, second) => first.name.localeCompare(second.name));
   const busy = disabled || remove.isPending;
   let error: string | undefined;
-  if (deleteFailed) error = today.removeFailed;
+  if (deleteError) error = isRefusal(deleteError) ? today.removeFailed : today.removeUnknown;
   else if (copy.error instanceof ApiError && copy.error.status === 404) error = t.nothingToCopy;
   else if (copy.isError) error = isRefusal(copy.error) ? today.copyFailed : t.copyUnknown;
 

@@ -315,7 +315,7 @@ export function figuresText(language: LabelLanguage, calories: number | undefine
 export function amountText(language: LabelLanguage, { servings, size, unit }: RecentEntry['amount']) {
   const count = typedNumber(language, servings);
   // A saved meal is logged with the unit "meal" and size 1.
-  if (size === undefined || unit === 'meal') return todayCopy[language].portions(count);
+  if (size === undefined || unit === 'meal' || (size === 1 && isServing(unit))) return todayCopy[language].portions(count);
   const serving = isServing(unit) ? todayCopy[language].portions(typedNumber(language, size))
     : [typedNumber(language, size), unit].filter(Boolean).join(' ');
   return servings === 1 ? serving : `${count} × ${serving}`;

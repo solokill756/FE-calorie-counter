@@ -9,7 +9,7 @@ import SearchFood from '../../../app/food/search';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { todayCopy } from '../../diary/today-copy';
 import { nutrientNames } from '../../nutrition/nutrient-names';
-import { foodCopy } from '../food-copy';
+import { foodCopy, withUnit } from '../food-copy';
 
 type Options = { method?: string; body: Record<string, unknown> };
 const mockRequest = jest.fn();
@@ -154,7 +154,7 @@ test.each<LabelLanguage>(['vi', 'ja', 'en'])('asks in %s before going over a lim
   const t = todayCopy[language];
   const { add } = foodCopy[language].portion;
   await show(<QuickFood />);
-  fireEvent.changeText(screen.getByLabelText(`${nutrientNames[language].calories} (kcal)`), '2500');
+  fireEvent.changeText(screen.getByLabelText(withUnit(language, nutrientNames[language].calories, 'kcal')), '2500');
   press(add);
   await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
   const [title, text, buttons] = alert.mock.calls[0];

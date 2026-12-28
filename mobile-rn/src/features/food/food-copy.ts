@@ -1,9 +1,7 @@
 import { ApiError } from '../../lib/api-client';
-import { formatDisplayNumber } from '../../lib/format-display-number';
 import { isRefusal } from '../diary/confirm-save';
-import { todayCopy, typedNumber } from '../diary/today-copy';
+import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
-import { profileCopy } from '../profile/profile-copy';
 import { isServing } from './serving-unit';
 
 type Kind = 'food' | 'meal';
@@ -55,6 +53,7 @@ type FoodCopy = {
     back: string;
     /** A new food or meal whose reply was lost: saving again could make a second one. */
     saveUnknown: string;
+    refused: string;
     loadFailed: string;
     list: (names: string[]) => string;
   };
@@ -122,9 +121,9 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       chooseMeal: 'Chọn bữa',
       chosenMeal: (meal) => `Chọn bữa: ${meal}`,
       placeholder: 'Tìm món',
-      clear: 'Xoá nội dung tìm',
+      clear: 'Xoá từ khoá',
       suggestions: 'Gợi ý',
-      empty: 'Không tìm thấy món nào',
+      empty: 'Không tìm thấy kết quả nào',
       loadFailed: 'Chưa tải được danh sách món. Kiểm tra kết nối rồi thử lại.',
       more: 'Xem thêm',
       add: (name) => `Thêm ${name}`,
@@ -137,9 +136,9 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     mine: {
       createFood: 'Tạo món',
       createMeal: 'Tạo bữa ăn',
-      copyPrevious: 'Chép bữa ăn gần nhất',
+      copyPrevious: 'Chép bữa đã lưu gần nhất',
       copyName: (meal) => `Bản sao ${meal.toLowerCase()}`,
-      copied: 'Đã chép bữa ăn gần nhất.',
+      copied: 'Đã chép bữa đã lưu gần nhất vào “Của tôi”.',
       nothingToCopy: 'Bạn chưa lưu bữa ăn nào để chép.',
       copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa.',
       placeholder: 'Tìm trong món và bữa ăn của bạn',
@@ -162,6 +161,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     form: {
       back: 'Quay lại',
       saveUnknown: 'Mất kết nối, chưa rõ đã lưu hay chưa. Hãy xem trong “Của tôi” trước khi lưu lại.',
+      refused: 'Chưa lưu được. Hãy kiểm tra lại các mục đã nhập.',
       loadFailed: 'Chưa mở được. Kiểm tra kết nối rồi thử lại.',
       list: (names) => names.join(', '),
     },
@@ -195,7 +195,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       choosePhoto: 'Chọn ảnh bữa ăn',
       photoNotSent: 'Chưa gửi được ảnh nên bữa ăn chưa được lưu. Hãy thử lại.',
       ingredients: 'Nguyên liệu',
-      quantity: 'Số lượng cho lần thêm hoặc sửa tới',
+      quantity: 'Số lượng dùng khi thêm hoặc sửa',
       updateQuantity: 'Đổi số lượng',
       removeItem: 'Bỏ khỏi bữa ăn',
       find: 'Tìm nguyên liệu',
@@ -205,28 +205,28 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     },
     filters: {
       title: 'Lọc theo dinh dưỡng',
-      active: (count) => `đang dùng ${count}`,
+      active: (count) => `đang lọc ${count} chất`,
       hint: 'Tính cho mỗi phần. Để trống mức nào thì bỏ qua mức đó.',
-      min: (name, unit) => `${name} ít nhất (${unit})`,
-      max: (name, unit) => `${name} nhiều nhất (${unit})`,
+      min: (name, unit) => `${name} tối thiểu (${unit})`,
+      max: (name, unit) => `${name} tối đa (${unit})`,
       notNumbers: (name) => `${name}: mức phải là số từ 0 trở lên.`,
-      minAboveMax: (name) => `${name}: mức ít nhất không được lớn hơn mức nhiều nhất.`,
+      minAboveMax: (name) => `${name}: mức tối thiểu không được lớn hơn mức tối đa.`,
       apply: 'Áp dụng',
       clear: 'Bỏ lọc',
     },
   },
   ja: {
     addSheet: {
-      food: '食事を記録', water: '水分を記録', suggest: 'AIがレシピを提案', photo: '写真からAIレシピ', exercise: '運動',
+      food: '食事を記録', water: '水分を記録', suggest: 'AIがレシピを提案', photo: '写真からAIでレシピ作成', exercise: '運動',
     },
     search: {
       title: '食品を探す',
-      badDay: '先に記録画面で日付を選んでください。',
+      badDay: '先に「今日」の画面で日付を選んでください。',
       tabs: { All: 'すべて', Mine: 'マイリスト' },
       chooseMeal: '食事を選ぶ',
       chosenMeal: (meal) => `食事を選ぶ：${meal}`,
       placeholder: '食品を検索',
-      clear: '検索文字を消す',
+      clear: '検索をクリア',
       suggestions: 'おすすめ',
       empty: '見つかりませんでした',
       loadFailed: '食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
@@ -239,10 +239,10 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     quick: { title: 'クイック追加', name: '名前', caloriesHint: 'kcalを入力', optional: '任意' },
     mine: {
       createFood: '食品を作成',
-      createMeal: '食事セットを作成',
-      copyPrevious: '前回のセットをコピー',
+      createMeal: 'セットを作成',
+      copyPrevious: 'セットを複製',
       copyName: (meal) => `${meal}のコピー`,
-      copied: '前回の食事セットをコピーしました。',
+      copied: '最後に作成した食事セットをコピーしました。',
       nothingToCopy: 'コピーできる食事セットがまだありません。',
       copyUnknown: '通信が切れたため、コピーできたか確認できません。',
       placeholder: 'マイリストを検索',
@@ -265,6 +265,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     form: {
       back: '戻る',
       saveUnknown: '通信が切れたため、保存できたか確認できません。もう一度保存する前に「マイリスト」をご確認ください。',
+      refused: '保存できませんでした。入力した内容をご確認ください。',
       loadFailed: '開けませんでした。接続を確認して、もう一度お試しください。',
       list: (names) => names.join('、'),
     },
@@ -277,7 +278,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       brand: 'ブランド',
       servingUnit: '単位',
       serving: '食分',
-      perContainer: '1袋（1箱）の食数',
+      perContainer: '1袋（1箱）あたりの食数',
       perServing: '1食分の栄養成分',
       aboveZero: (fields) => `0より大きい数を入力してください：${fields}`,
       notNumbers: (fields) => `数字を入力してください：${fields}`,
@@ -292,13 +293,13 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       edit: '食事セットを編集',
       save: '食事セットを保存',
       details: '食事セットの情報',
-      name: '食事セットの名前',
+      name: '食事セット名',
       directions: '作り方',
       photo: '写真',
       choosePhoto: '写真を選ぶ',
       photoNotSent: '写真を送信できなかったため、食事セットは保存されていません。もう一度お試しください。',
       ingredients: '材料',
-      quantity: '次に追加・変更する数量',
+      quantity: '追加・変更するときの数量',
       updateQuantity: '数量を変更',
       removeItem: '食事セットから外す',
       find: '材料を探す',
@@ -368,6 +369,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     form: {
       back: 'Go back',
       saveUnknown: 'The connection was lost, so it may have been saved already. Look under “Mine” before you save again.',
+      refused: 'Could not save. Please check what you entered.',
       loadFailed: 'Could not open it. Check your connection and try again.',
       list: (names) => names.join(', '),
     },
@@ -423,9 +425,13 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
   },
 };
 
-/** With two decimals at most. */
+/** With two decimals at most, to read; an input takes `typedNumber`. */
 export const foodNumber = (language: LabelLanguage, value: number | string) =>
-  typedNumber(language, Number(formatDisplayNumber(value)));
+  new Intl.NumberFormat(todayCopy[language].locale, { maximumFractionDigits: 2 }).format(Number(value));
+
+/** A label with its unit, in the brackets of the language. */
+export const withUnit = (language: LabelLanguage, name: string, unit: string) =>
+  language === 'ja' ? `${name}（${unit}）` : `${name} (${unit})`;
 
 /** The size of one serving, or the quantity of an ingredient. */
 export function sizeText(language: LabelLanguage, size?: number | string | null, unit?: string | null) {
@@ -436,7 +442,7 @@ export function sizeText(language: LabelLanguage, size?: number | string | null,
 
 /** What to say when a food or a saved meal was not saved. */
 export function formFailure(language: LabelLanguage, error: unknown, isNew: boolean) {
-  if (isNew && !isRefusal(error)) return foodCopy[language].form.saveUnknown;
-  if (error instanceof ApiError && [400, 422].includes(error.status)) return profileCopy[language].rejected;
+  if (!isRefusal(error)) return isNew ? foodCopy[language].form.saveUnknown : todayCopy[language].saveUnknown;
+  if (error instanceof ApiError && [400, 422].includes(error.status)) return foodCopy[language].form.refused;
   return todayCopy[language].saveFailed;
 }

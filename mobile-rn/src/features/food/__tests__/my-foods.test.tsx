@@ -203,7 +203,7 @@ describe('the Mine tab', () => {
     serve(() => { throw new Error('Network request failed'); });
     press('Delete food: Rice, Akita');
     confirm();
-    expect(await screen.findByText(todayCopy.en.removeFailed)).toBeOnTheScreen();
+    expect(await screen.findByText(todayCopy.en.removeUnknown)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
     serve();
     press('Delete food: Rice, Akita');
@@ -263,7 +263,7 @@ describe('the Mine tab', () => {
     const [first, second] = jest.mocked(Alert.alert).mock.calls.map((call) => call[2]?.[1]);
     await act(async () => { first?.onPress?.(); second?.onPress?.(); });
     await waitFor(() => expect(screen.queryAllByRole('button', { name: mealRow }).length).toBe(0));
-    expect(screen.getByText(todayCopy.en.removeFailed)).toBeOnTheScreen();
+    expect(screen.getByText(todayCopy.en.removeUnknown)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
   });
 
