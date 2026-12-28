@@ -6,6 +6,7 @@ import Progress from '../../../app/(tabs)/progress';
 import { localDateKey, nextDate } from '../../../lib/local-date';
 import { useSession } from '../../account/session';
 import { resetLanguageForTests } from '../../labels/language';
+import { todayCopy } from '../../diary/today-copy';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -95,7 +96,7 @@ it.each([
 it('lists weights that can still be edited', async () => {
   open([]);
   fireEvent.press(await screen.findByRole('tab', { name: 'Weight' }));
-  expect(await screen.findByText(`${today} · 70.5 kg`)).toBeOnTheScreen();
+  expect(await screen.findByText(`${todayCopy.en.day(new Date())} · 70.5 kg`)).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Edit entry' }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/weight/form', params: { id: '9' } });
 });
@@ -129,4 +130,21 @@ it('renders the week in Japanese', async () => {
   expect(screen.getByText('記録した分だけを集計し、食塩のデータがない食品は含めていないため、「少なくとも」と表示しています。'))
     .toBeOnTheScreen();
   expect(screen.getByText('この7日間に体重の記録が2回以上必要です。')).toBeOnTheScreen();
+});
+
+it.each([
+  ['vi', 'Cân nặng', 'Chưa tải được số liệu mới nhất.'], ['ja', '体重', '最新のデータを読み込めませんでした。'],
+])('says in %s that the figures did not load, not what the server answered', async (language, weightTab, sentence) => {
+  await AsyncStorage.setItem('label-language', language);
+  const request = jest.fn(async () => { throw new Error('Internal server error'); });
+  jest.mocked(useSession).mockReturnValue({ api: { request } } as unknown as ReturnType<typeof useSession>);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } })}>
+      <Progress />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(sentence)).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: weightTab }));
+  expect(await screen.findByText(sentence)).toBeOnTheScreen();
+  expect(screen.queryByText('Internal server error')).toBeNull();
 });

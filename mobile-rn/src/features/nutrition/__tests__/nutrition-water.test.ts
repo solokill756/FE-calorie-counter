@@ -2,8 +2,8 @@ import { nutritionCsv } from '../export';
 import { createWaterApi } from '../../water/api';
 
 test('exports escaped food names on their recorded local date', () => {
-  expect(nutritionCsv([{ foodName: 'Soup, "spicy"', loggedOn: '2026-11-21', loggedAt: '2026-11-22T01:00:00.000Z', meal: 'dinner' }]))
-    .toContain('2026-11-21,dinner,"Soup, ""spicy"""');
+  expect(nutritionCsv([{ foodName: 'Soup, "spicy"', loggedOn: '2026-11-21', loggedAt: '2026-11-22T01:00:00.000Z', meal: 'dinner' }], 'en'))
+    .toContain('2026-11-21,Dinner,"Soup, ""spicy"""');
 });
 
 test('uses additive and absolute water endpoints independently', async () => {

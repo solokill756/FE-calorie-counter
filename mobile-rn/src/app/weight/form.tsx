@@ -5,15 +5,21 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
-import { parseNumber, validKg } from '../../features/account/form-values';
+import { formatNumber, parseNumber, validKg } from '../../features/account/form-values';
 import { useSession } from '../../features/account/session';
 import { OtherDay } from '../../features/diary/other-day';
+import { keyDay, todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
+import { profileCopy } from '../../features/profile/profile-copy';
 import { useTyping } from '../../features/profile/use-typing';
 import { createProgressApi, type WeightEntry } from '../../features/progress/api';
 import { weekCopy } from '../../features/progress/week-copy';
+import { weightCopy } from '../../features/progress/weight-copy';
+import { isRefusal } from '../../features/diary/confirm-save';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
-import { pickImage, uploadImage } from '../../lib/media-upload';
+import { CameraAccessError, pickImage, uploadImage } from '../../lib/media-upload';
+
+class PhotoUploadError extends Error {}
 
 export default function WeightEditor() {
   const { api } = useSession();
@@ -22,8 +28,13 @@ export default function WeightEditor() {
     queryKey: ['progress', 'weight', id], enabled: Boolean(id),
     queryFn: () => api.request<WeightEntry>(`api/Weight/${Number(id)}`),
   });
-  if (id && entry.isPending) return <Screen title="Weight"><Loading /></Screen>;
-  if (entry.error) return <Screen title="Weight"><Message error={entry.error} retry={() => void entry.refetch()} /></Screen>;
+  const { language } = useLabelLanguage();
+  const title = weightCopy[language].title;
+  const header = <Stack.Screen options={{ title: id ? weightCopy[language].editTitle : weightCopy[language].addTitle }} />;
+  if (id && entry.isPending) return <Screen title={title}>{header}<Loading /></Screen>;
+  if (entry.error) return <Screen title={title}>
+    {header}<Message error={todayCopy[language].loadFailed} retry={() => void entry.refetch()} />
+  </Screen>;
   return <WeightForm entry={entry.data} askedDay={date} />;
 }
 
@@ -31,6 +42,7 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
   const { api, profile, restore } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
+  const t = weightCopy[language];
   const entryDate = entry && localDateKey(new Date(entry.recordedAt));
   // Unset until typed or opened for another day: a new weight belongs to the day it is saved on, however long the form was open.
   const [picked, setDate] = useState(() =>
@@ -42,7 +54,7 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
     const listener = AppState.addEventListener('change', redraw);
     return () => listener.remove();
   }, []);
-  const [weight, setWeight] = useState(entry ? String(entry.weightKg) : '');
+  const [weight, setWeight] = useState(() => formatNumber(entry?.weightKg, language));
   const [image, setImage] = useState<ImagePickerAsset>();
   const [photoError, setPhotoError] = useState<unknown>();
   const [more, setMore] = useState(false);
@@ -65,8 +77,10 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
       const now = new Date();
       const chosen = picked ?? entryDate;
       const at = chosen ? parseLocalDate(chosen) : now;
-      if (!at) throw new Error('Enter a valid date.');
-      const photoUrl = image && profile ? await uploadImage(api, image, 'weight', profile.id) : entry?.photoUrl;
+      if (!at) throw new Error('Invalid date.');
+      const photoUrl = image && profile
+        ? await uploadImage(api, image, 'weight', profile.id).catch(() => { throw new PhotoUploadError(); })
+        : entry?.photoUrl;
       const recordedAt = entry && chosen === entryDate ? entry.recordedAt : at.toISOString();
       return createProgressApi(api).save({ weightKg: parseNumber(weight), recordedAt, photoUrl }, entry?.id);
     },
@@ -84,60 +98,65 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
     setPhotoError(undefined);
     void pickImage(source).then((asset) => { if (asset) setImage(asset); }).catch(setPhotoError);
   }
+  // Never the server's or the system's English.
+  function saveProblem(error: unknown) {
+    if (error instanceof PhotoUploadError) return t.uploadFailed;
+    return todayCopy[language][isRefusal(error) ? 'saveFailed' : 'saveUnknown'];
+  }
+  const photoProblem = photoError instanceof CameraAccessError ? t.cameraDenied
+    : photoError ? profileCopy[language].account.photoError : undefined;
   const photoUri = image?.uri ?? entry?.photoUrl;
   const canSave = Boolean(day) && validKg(weight) && !checking && !save.isPending;
   return (
     <Screen>
-      <Stack.Screen options={{ title: entry ? 'Edit Weight' : 'Add Weight',
-        headerRight: () => <IconAction label="Save weight" icon="check" disabled={!canSave}
+      <Stack.Screen options={{ title: entry ? t.editTitle : t.addTitle,
+        headerRight: () => <IconAction label={t.save} icon="check" disabled={!canSave}
           onPress={() => {
             if (saving.current) return;
             saving.current = true;
+            // Or it would stay in front of what saving says.
+            setPhotoError(undefined);
             save.mutate();
           }} />,
       }} />
       <Card>
-        <SectionTitle icon="monitor-weight">Weight</SectionTitle>
+        <SectionTitle icon="monitor-weight">{t.title}</SectionTitle>
         <OtherDay date={date} style={styles.day} />
-        <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
+        <Field label={t.field} value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
           style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} {...watch('weight')} />
         <Message error={wrongWeight && weekCopy[language].weightRange} />
         {!save.isPending && !save.isSuccess && <>
-          {checking && <Body>Checking that day…</Body>}
-          {!checking && moved && taken.isError && <Body>
-            {`Could not check whether ${date} already has a weight. If it does, `
-              + (entry ? 'both are kept.' : 'saving replaces it.')}
-          </Body>}
+          {checking && <Body>{t.checking}</Body>}
+          {!checking && moved && taken.isError && <Body>{t.notChecked(keyDay(language, date), Boolean(entry))}</Body>}
           {!checking && other && <Body>
-            {`You already logged ${other.weightKg} kg on ${date}. `
-              + (entry ? 'Moving this entry there keeps both.' : 'Saving replaces it.'
-                + (other.photoUrl ? ' Its photo is kept unless you add a new one.' : ''))}
+            {t.taken(typedNumber(language, other.weightKg), keyDay(language, date), Boolean(entry))
+              + (!entry && other.photoUrl ? (language === 'ja' ? '' : ' ') + t.photoKept : '')}
           </Body>}
         </>}
       </Card>
-      <Action title={more ? 'Less' : 'More'} variant="text" expanded={more} onPress={() => setMore(!more)} />
+      <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
       {more && <>
         <Card>
-          <SectionTitle icon="event">Date</SectionTitle>
-          <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate}
+          <SectionTitle icon="event">{t.date}</SectionTitle>
+          <Field label={t.dateField} value={date} onChangeText={setDate}
             autoCapitalize="none" autoCorrect={false} />
         </Card>
         <Card>
-          <SectionTitle icon="camera-alt">Progress photo</SectionTitle>
-          {photoUri ? <Image accessibilityLabel="Progress photo" source={{ uri: photoUri }} style={styles.photo} />
+          <SectionTitle icon="camera-alt">{t.photo}</SectionTitle>
+          {photoUri ? <Image accessibilityLabel={t.photo} source={{ uri: photoUri }} style={styles.photo} />
             : <View style={styles.placeholder}>
               <MaterialIcons name="add-a-photo" size={32} color={colors.action} />
-              <Text style={styles.optional}>Optional</Text>
+              <Text style={styles.optional}>{t.optional}</Text>
             </View>}
           <View style={styles.options}>
-            <View style={styles.option}><Action title="Camera" icon="photo-camera" variant="outline"
+            <View style={styles.option}><Action title={t.camera} icon="photo-camera" variant="outline"
               onPress={() => select('camera')} /></View>
-            <View style={styles.option}><Action title="Gallery" icon="photo-library" variant="outline"
+            <View style={styles.option}><Action title={t.library} icon="photo-library" variant="outline"
               onPress={() => select('library')} /></View>
           </View>
         </Card>
       </>}
-      <Message error={photoError ?? save.error ?? (!day && 'Enter a valid date.')} />
+      <Message error={photoProblem ?? (save.error ? saveProblem(save.error) : !day && t.badDate)} />
       {save.isPending && <Loading />}
     </Screen>
   );

@@ -5,13 +5,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { showNumber, todayCopy } from '../../features/diary/today-copy';
+import { keyDay, showNumber, todayCopy } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { saltG } from '../../features/nutrition/salt';
 import { createProgressApi, weightChart } from '../../features/progress/api';
 import { weekCopy } from '../../features/progress/week-copy';
 import { weekSummary } from '../../features/progress/week';
-import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
+import { localDateKey, nextDate } from '../../lib/local-date';
 import { useTodayKey } from '../../lib/use-today';
 
 type PlotPoint = { date: string; value: number | null };
@@ -21,12 +21,7 @@ function TrendCard({ title, icon, data, unit, format, empty, color = colors.acti
   empty: string; color?: string; startAtZero?: boolean;
 }) {
   const { language } = useLabelLanguage();
-  const dayName = (key: string) => {
-    const date = parseLocalDate(key);
-    if (!date) return key;
-    const { day, dayWithYear } = todayCopy[language];
-    return date.getFullYear() === new Date().getFullYear() ? day(date) : dayWithYear(date);
-  };
+  const dayName = (key: string) => keyDay(language, key);
   const numeric = data.flatMap(({ value }, index) => value != null && Number.isFinite(value) ? [{ value, index }] : []);
   const values = numeric.map(({ value }) => value);
   const minimum = Math.min(...values, ...(startAtZero ? [0] : []));
@@ -98,7 +93,7 @@ export default function Progress() {
         onChange={(label) => setSection(label === t.week ? 'week' : 'weight')} />
       {section === 'week' ? <>
         {trends.isPending && <Loading />}
-        <Message error={trends.error} />
+        <Message error={trends.error && todayCopy[language].loadFailed} />
         {trends.error && <Action title={t.retry} onPress={() => void trends.refetch()} />}
         {trends.data && <>
           <Card>
@@ -132,13 +127,13 @@ export default function Progress() {
       </> : <>
         <Action title={t.recordWeight} icon="add" onPress={() => router.push('/weight/form')} />
         {weights.isPending && <Loading />}
-        <Message error={weights.error} />
+        <Message error={weights.error && todayCopy[language].loadFailed} />
         {weights.error && <Action title={t.retry} onPress={() => void weights.refetch()} />}
         {weights.isSuccess && weightPoints.length === 0 && <Card><Body>{t.noWeights}</Body></Card>}
         {weightPoints.length > 0 && <TrendCard title={t.recentWeights} icon="show-chart" data={weightPoints} unit="kg"
           format={number} empty={t.noData} />}
         {all.map((item) => <Card key={item.id}>
-          <Body>{localDateKey(new Date(item.recordedAt))} · {number(item.weightKg)} kg</Body>
+          <Body>{keyDay(language, localDateKey(new Date(item.recordedAt)))} · {number(item.weightKg)} kg</Body>
           <Action title={t.edit} icon="edit" variant="outline"
             onPress={() => router.push({ pathname: '/weight/form', params: { id: String(item.id) } })} />
         </Card>)}
