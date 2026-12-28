@@ -62,7 +62,7 @@ type FoodLogInput = {
 
 export function createDiaryApi(api: ApiClient) {
   return {
-    getDiary: (dateKey: string) => api.request<Diary>(`api/Diary/${dateKey}`),
+    getDiary: (dateKey: string, signal?: AbortSignal) => api.request<Diary>(`api/Diary/${dateKey}`, signal && { signal }),
     getDashboard: (dateKey: string) => api.request<Dashboard>('api/dashboard/today', { query: { date: dateKey } }),
     async recentFoods(date: string, startDate = nextDate(date, -30)) {
       const { items } = await api.request<{ items: { food?: FoodDetails | null }[] }>('api/LogFood', {
