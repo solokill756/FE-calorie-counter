@@ -711,3 +711,33 @@ test('gives the buttons back when neither the save nor the day gets an answer', 
   fireEvent.press(button('Cơm nắm cá hồi, 180 kcal'));
   expect(button('Xoá')).toBeEnabled();
 });
+
+test('a glass that was seen to have arrived stays counted when the total changes later', async () => {
+  const counted = todayCopy.vi.waterCounted;
+  const readDay = (amountMl: number) => act(async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl, targetMl: 2000 } };
+    await client.invalidateQueries({ queryKey: ['diary'] });
+  });
+  await open();
+  offline = true;
+  fireEvent.press(button('Thêm 200 ml nước'));
+  expect(await screen.findByText(todayCopy.vi.saveUnknown)).toBeOnTheScreen();
+  offline = false;
+  await readDay(800);
+  expect(await screen.findByText(counted)).toBeOnTheScreen();
+  // Added on the web.
+  await readDay(1000);
+  expect(await screen.findByText('1.000 / 2.000 ml')).toBeOnTheScreen();
+  expect(screen.getByText(counted)).toBeOnTheScreen();
+  expect(screen.queryByText(todayCopy.vi.saveUnknown)).toBeNull();
+
+  fireEvent.press(button('Ngày trước'));
+  await screen.findByText('0 / 2.000 ml');
+  expect(screen.queryByText(new RegExp(todayCopy.vi.saveUnknown))).toBeNull();
+  fireEvent.press(button('Ngày sau'));
+  expect(await screen.findByText(counted)).toBeOnTheScreen();
+
+  fireEvent.press(button('Thêm 200 ml nước'));
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  expect(writes()[1][1].body.requestId).not.toBe(writes()[0][1].body.requestId);
+});

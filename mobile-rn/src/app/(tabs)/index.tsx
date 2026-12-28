@@ -114,7 +114,11 @@ export default function Today() {
   const heldByNote = useHeldDay(date, isToday, note.trim() !== savedNote);
 
   const ownWater = addWater.variables?.day === date;
-  const counted = ownWater && isCounted(addWater.error, addWater.variables, known(data?.waterLog?.amountMl));
+  // Once seen it stays so: the total may change again, and this may be asked from another day.
+  const [arrived, setArrived] = useState<Glass>();
+  const glass = addWater.variables;
+  if (ownWater && arrived !== glass && isCounted(addWater.error, glass, known(data?.waterLog?.amountMl))) setArrived(glass);
+  const counted = glass !== undefined && arrived === glass;
   const failures = [
     remove.isError && { of: 'remove', day: remove.variables.day, text: failureText(language, remove.error, 'remove') },
     copy.isError && { of: 'copy', day: copy.variables.day, text: failureText(language, copy.error, 'copy') },
@@ -205,7 +209,7 @@ export default function Today() {
               onCopy={(entries) => copy.start({ day: date, meal, entries })} />}
           </Card>)}
           <WaterRow date={date} water={data.waterLog} language={language} saving={addWater.isPending}
-            failure={failureOf('water')} counted={counted || (ownWater && addWater.data === 'there')} onAdd={addGlass} />
+            failure={failureOf('water')} counted={ownWater && (counted || addWater.data === 'there')} onAdd={addGlass} />
           <Card>
             <Field label={t.notes} value={note} multiline maxLength={2000}
               onChangeText={(text) => setDrafts((all) => ({ ...all, [date]: text }))} />
