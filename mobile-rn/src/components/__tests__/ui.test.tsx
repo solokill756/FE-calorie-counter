@@ -8,7 +8,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 
+let warn: jest.SpyInstance;
 beforeEach(async () => {
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  warn.mockClear();
   await AsyncStorage.clear();
   resetLanguageForTests();
 });
@@ -38,6 +41,23 @@ it('shows a sentence of the screen as it is, and nothing without an error', asyn
   await show('ja', <><Message error="体重を入力してください。" /><Message error={null} /></>);
   expect(screen.getAllByRole('alert')).toHaveLength(1);
   expect(screen.getByText('体重を入力してください。')).toBeOnTheScreen();
+});
+
+it('tells a developer, and nobody else, what is behind the sentence', async () => {
+  const error = new Error('Set EXPO_PUBLIC_API_URL to connect.');
+  await show('en', <><Message error={error} text="Could not log in." /><Message error="A sentence" /></>);
+  expect(screen.getByText('Could not log in.')).toBeOnTheScreen();
+  expect(warn.mock.calls).toEqual([[error]]);
+
+  warn.mockClear();
+  const scope = globalThis as unknown as { __DEV__: boolean };
+  scope.__DEV__ = false;
+  try {
+    render(<Message error={new Error('private')} />);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    scope.__DEV__ = true;
+  }
 });
 
 it.each([['vi', 'Thử lại', 'Đang tải'], ['ja', 'もう一度試す', '読み込み中'], ['en', 'Try again', 'Loading']])(

@@ -812,7 +812,7 @@ describe('account', () => {
     await open();
     await press('Sửa tài khoản');
     type('Địa chỉ email', 'x');
-    expect(alerts()).toEqual(['Địa chỉ email chưa đúng.']);
+    expect(alerts()).toEqual(['Địa chỉ email chưa đúng định dạng.']);
     type('Địa chỉ email', 'mai@example.com');
     mockRequest.mockImplementation(async () => { throw new ApiError(409, 'Email already registered'); });
     await press('Lưu tài khoản');

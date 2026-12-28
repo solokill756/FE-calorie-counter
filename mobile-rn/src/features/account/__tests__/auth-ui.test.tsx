@@ -37,6 +37,8 @@ beforeAll(() => {
 afterAll(() => { process.env = before; });
 
 beforeEach(async () => {
+  // What is behind an error is written there, for developers.
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   await AsyncStorage.clear();
   resetLanguageForTests();
   global.fetch = jest.fn(async () => answer()) as unknown as typeof fetch;
@@ -113,10 +115,10 @@ it.each([
   ['vi', 'a wrong password', wrong, 'Email hoặc mật khẩu không đúng.'],
   ['ja', 'a wrong password', wrong, 'メールアドレスまたはパスワードが正しくありません。'],
   ['en', 'a wrong password', wrong, 'The email or password is not right.'],
-  ['vi', 'too many wrong passwords', locked, 'Bạn đã nhập sai quá nhiều lần. Hãy đợi khoảng 30 phút rồi thử lại.'],
-  ['ja', 'too many wrong passwords', locked, 'パスワードの間違いが続いたため、ログインを停止しています。30分ほど待ってから、もう一度お試しください。'],
-  ['en', 'too many wrong passwords', locked, 'Too many wrong tries. Wait about 30 minutes, then try again.'],
-  ['vi', 'an address that is none', refuse(400, 'validation.failed'), 'Địa chỉ email chưa đúng.'],
+  ['vi', 'too many wrong passwords', locked, 'Bạn đã nhập sai quá nhiều lần. Hãy đợi khoảng 30 phút rồi thử lại, hoặc đặt lại mật khẩu.'],
+  ['ja', 'too many wrong passwords', locked, 'パスワードの間違いが続いたため、ログインを一時的に停止しています。30分ほど待ってからもう一度試すか、パスワードを再設定してください。'],
+  ['en', 'too many wrong passwords', locked, 'Too many wrong tries. Wait about 30 minutes, then try again, or reset your password.'],
+  ['vi', 'an address that is none', refuse(400, 'validation.failed'), 'Địa chỉ email chưa đúng định dạng.'],
   ['vi', 'too many requests', refuse(429), 'Bạn đã thử quá nhiều lần. Hãy đợi một lúc rồi thử lại.'],
   ['ja', 'no network', offline, '接続できません。ネットワークを確認して、もう一度お試しください。'],
   ['vi', 'a broken server', refuse(500), 'Có lỗi xảy ra. Hãy thử lại.'],
@@ -135,6 +137,9 @@ it.each([
 it.each([
   ['a failure of Google', new Error('DEVELOPER_ERROR'), 'Chưa đăng nhập được bằng Google. Hãy thử lại hoặc dùng email.'],
   ['no network', Object.assign(new Error('A network error'), { code: 'auth/network-request-failed' }),
+    'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
+  // What Google's own window says on Android.
+  ['no network on Android', Object.assign(new Error('NETWORK_ERROR'), { code: '7' }),
     'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
 ])('sign-in with Google explains %s', async (_, error, sentence) => {
   jest.mocked(googleToken).mockRejectedValueOnce(error);
@@ -155,18 +160,29 @@ it.each([
   ['vi', 'an address already used', taken, 'Lan', 'Email này đã có tài khoản. Hãy đăng nhập.'],
   ['ja', 'an address already used', taken, 'Lan', 'このメールアドレスは登録済みです。ログインしてください。'],
   ['en', 'an address already used', taken, 'Lan', 'This email already has an account. Log in instead.'],
-  ['vi', 'an address that is none', invalid, '', 'Địa chỉ email chưa đúng.'],
-  ['ja', 'a name of one letter', invalid, 'L ', '名前は2文字以上で入力してください。'],
+  ['vi', 'an address that is none', invalid, '', 'Địa chỉ email chưa đúng định dạng.', 'user@example'],
+  // The address looks right, so it is not blamed.
+  ['vi', 'a refusal without a reason', invalid, 'Lan', 'Chưa tạo được tài khoản. Hãy kiểm tra lại thông tin đã nhập.'],
+  ['ja', 'a refusal without a reason', invalid, '葵', 'アカウントを作成できませんでした。入力内容を確認してください。'],
+  ['en', 'a refusal without a reason', invalid, '🙂', 'Your account could not be created. Check what you entered.'],
   ['vi', 'no network', offline, '', 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
   ['ja', 'too many requests', refuse(429), '', '試行回数が多すぎます。しばらく待ってから、もう一度お試しください。'],
   ['en', 'a broken server', refuse(503), '', 'Something went wrong. Please try again.'],
-] as const)('sign-up explains in %s %s', async (language, _, reply, name, sentence) => {
+] as const)('sign-up explains in %s %s', async (language, _, reply, name, sentence, email = 'user@example.com') => {
   answer = reply;
   const t = register[language];
   await open(language, <Register />);
   fireEvent.changeText(screen.getByLabelText(t.name), name);
-  fireEvent.changeText(screen.getByLabelText(signIn[language].email), 'user@example.com');
+  fireEvent.changeText(screen.getByLabelText(signIn[language].email), email);
   fireEvent.changeText(screen.getByLabelText(signIn[language].password), 'long-enough');
   fireEvent.press(screen.getByRole('button', { name: t.submit }));
   expect(await screen.findByRole('alert')).toHaveTextContent(sentence, { exact: true });
+});
+
+it.each([
+  ['vi', 'Ít nhất 8 ký tự.'], ['ja', '8文字以上で入力してください。'], ['en', 'At least 8 characters.'],
+] as const)('sign-up says in %s how long the password must be, before anything is typed', async (language, hint) => {
+  await open(language, <Register />);
+  expect(screen.getByText(hint)).toBeOnTheScreen();
+  expect(screen.getByLabelText(signIn[language].password)).toHaveProp('accessibilityHint', hint);
 });

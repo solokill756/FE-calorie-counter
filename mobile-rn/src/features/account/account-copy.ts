@@ -16,6 +16,9 @@ type AccountCopy = {
     finalTitle: string;
     finalBody: string;
     finalDelete: string;
+    deleteFailed: string;
+    /** No answer came back. */
+    deleteUnknown: string;
   };
   recover: {
     forgotTitle: string;
@@ -62,6 +65,8 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       finalTitle: 'Xoá vĩnh viễn?',
       finalBody: 'Đây là bước cuối. Không thể khôi phục.',
       finalDelete: 'Xoá vĩnh viễn',
+      deleteFailed: 'Chưa xoá được tài khoản. Hãy thử lại.',
+      deleteUnknown: 'Mất kết nối, chưa rõ tài khoản đã xoá hay chưa. Hãy thử lại.',
     },
     recover: {
       forgotTitle: 'Quên mật khẩu',
@@ -83,7 +88,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       settingPassword: 'Đang đặt mật khẩu…',
       badCode: 'Mã không đúng hoặc đã hết hạn.',
       oncePerMinute: 'Mỗi phút chỉ xin được một mã mới. Nếu bạn vừa xin, mã nhận gần nhất vẫn dùng được.',
-      invalidEmail: 'Địa chỉ email chưa đúng.',
+      invalidEmail: 'Địa chỉ email chưa đúng định dạng.',
       sendAgain: 'Gửi lại mã',
       otherEmail: 'Dùng email khác',
     },
@@ -106,6 +111,8 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       finalTitle: '完全に削除しますか？',
       finalBody: 'これが最後の確認です。元に戻せません。',
       finalDelete: '完全に削除',
+      deleteFailed: 'アカウントを削除できませんでした。もう一度お試しください。',
+      deleteUnknown: '通信が切れたため、アカウントを削除できたか確認できません。もう一度お試しください。',
     },
     recover: {
       forgotTitle: 'パスワードを忘れた場合',
@@ -150,6 +157,8 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       finalTitle: 'Delete permanently?',
       finalBody: 'This is the last step. It cannot be undone.',
       finalDelete: 'Delete permanently',
+      deleteFailed: 'Your account could not be deleted. Please try again.',
+      deleteUnknown: 'The connection was lost, so your account may already be deleted. Please try again.',
     },
     recover: {
       forgotTitle: 'Forgot password',

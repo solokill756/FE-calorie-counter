@@ -66,8 +66,8 @@ export default function SignIn() {
         autoComplete="current-password" onSubmitEditing={() => {
           if (!busy && email.trim() && password) void submit();
         }} />
-      <Message error={error && (error.provider ? providerErrorText(language, error.cause, providerNames[error.provider])
-        : signInErrorText(language, error.cause))} />
+      <Message error={error?.cause} text={error && (error.provider
+        ? providerErrorText(language, error.cause, providerNames[error.provider]) : signInErrorText(language, error.cause))} />
       <Action title={busy ? t.busy : t.submit}
         disabled={busy || !email.trim() || !password} onPress={() => void submit()} />
       <Action title={t.forgot} variant="text" disabled={busy} onPress={() => router.push('/recover')} />

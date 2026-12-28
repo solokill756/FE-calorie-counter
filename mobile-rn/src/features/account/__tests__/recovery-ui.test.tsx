@@ -28,7 +28,7 @@ jest.mock('expo-secure-store', () => ({
 
 const notice = 'If this email has an account, you will get a code in a few minutes';
 const server = { deleteStatus: 200, forgot: {} as object, resetStatus: 200, calls: [] as [string, string, unknown][],
-  deleteHeld: undefined as Promise<void> | undefined, offline: false, forgotStatus: 201 };
+  deleteHeld: undefined as Promise<void> | undefined, deleteLost: false, offline: false, forgotStatus: 201 };
 
 function respond(status: number, body: object) {
   return { ok: status < 400, status, text: async () => JSON.stringify(body) } as Response;
@@ -46,10 +46,12 @@ beforeAll(() => { process.env.EXPO_PUBLIC_API_URL = 'http://server.test'; });
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  // What is behind an error is written there, for developers.
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   mockStored.clear();
   delete mockParams.token;
   Object.assign(server, { deleteStatus: 200, forgot: { success: true }, resetStatus: 200, calls: [],
-    deleteHeld: undefined, offline: false, forgotStatus: 201 });
+    deleteHeld: undefined, deleteLost: false, offline: false, forgotStatus: 201 });
   await AsyncStorage.clear();
   resetLanguageForTests();
   global.fetch = jest.fn(async (url: string, init: RequestInit) => {
@@ -68,6 +70,7 @@ beforeEach(async () => {
     if (path === 'api/other' || path === 'auth/refresh') return respond(401, { message: 'Unauthorized' });
     if (path === 'auth/logout-all') return new Promise(() => undefined);
     if (path === 'users/me') await server.deleteHeld;
+    if (path === 'users/me' && server.deleteLost) throw new TypeError('Network request failed');
     if (path === 'users/me') return respond(server.deleteStatus, server.deleteStatus < 400 ? { success: true }
       : { message: 'The account could not be deleted.' });
     if (path === 'auth/forgot-password') {
@@ -188,7 +191,7 @@ describe('forgotten password, the fine print', () => {
   });
 
   it.each([
-    ['an address the server refuses', { forgotStatus: 400 }, 'Địa chỉ email chưa đúng.'],
+    ['an address the server refuses', { forgotStatus: 400 }, 'Địa chỉ email chưa đúng định dạng.'],
     ['no network', { offline: true }, 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
   ])('explains %s in the chosen language', async (_, state, sentence) => {
     await AsyncStorage.setItem('label-language', 'vi');
@@ -337,11 +340,43 @@ describe('deleting the account', () => {
     server.deleteStatus = 500;
     await AsyncStorage.setItem('meal-reminder', '{"enabled":true,"hour":8,"minute":0}');
     const client = await confirmTwice();
-    expect(await screen.findByText('Something went wrong. Please try again.')).toBeOnTheScreen();
+    expect(await screen.findByText('Your account could not be deleted. Please try again.')).toBeOnTheScreen();
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
     expect(mockStored.size).toBe(1);
     expect(client.getQueryData(['private'])).toBe('diary');
     expect(await AsyncStorage.getItem('meal-reminder')).not.toBeNull();
+  });
+});
+
+describe('a deletion that did not work out', () => {
+  const failed = {
+    vi: 'Chưa xoá được tài khoản. Hãy thử lại.',
+    ja: 'アカウントを削除できませんでした。もう一度お試しください。',
+    en: 'Your account could not be deleted. Please try again.',
+  };
+  const unknown = {
+    vi: 'Mất kết nối, chưa rõ tài khoản đã xoá hay chưa. Hãy thử lại.',
+    ja: '通信が切れたため、アカウントを削除できたか確認できません。もう一度お試しください。',
+    en: 'The connection was lost, so your account may already be deleted. Please try again.',
+  };
+  const remove = { vi: 'Xoá tài khoản', ja: 'アカウントを削除', en: 'Delete account' };
+
+  it.each([
+    ['vi', 500, failed.vi], ['ja', 409, failed.ja], ['en', 429, failed.en],
+    ['vi', 502, unknown.vi], ['ja', 503, unknown.ja], ['en', 504, unknown.en],
+    ['vi', 'no answer', unknown.vi], ['ja', 'no answer', unknown.ja],
+  ] as const)('tells in %s what is known after %s', async (language, outcome, sentence) => {
+    await AsyncStorage.setItem('label-language', language);
+    mockStored.set('calorie-counter.session', JSON.stringify({ accessToken: 'a', refreshToken: 'r' }));
+    if (outcome === 'no answer') server.deleteLost = true;
+    else server.deleteStatus = outcome;
+    // The person answers yes to both questions.
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) => { buttons![1].onPress!(); });
+    await open(<More />);
+    await screen.findByText('Lan');
+    fireEvent.press(screen.getByRole('button', { name: remove[language] }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence, { exact: true });
+    expect(mockStored.size).toBe(1);
   });
 });
 
@@ -370,5 +405,6 @@ describe('signing out', () => {
     // The phone is signed out, so there is nothing to complain about.
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(working)).toBeNull();
+    expect(await AsyncStorage.getItem('label-language')).toBe(language);
   });
 });

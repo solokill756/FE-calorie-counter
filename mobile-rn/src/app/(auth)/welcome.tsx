@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   statValue: { color: colors.ink, fontSize: 11, fontWeight: '700' },
   nutritionArt: { backgroundColor: '#E8F5E8' },
   // The upper part of the picture has English words in it, so it stays outside the frame.
-  nutritionImage: { position: 'absolute', top: '-75%', width: '100%', height: '175%' },
+  nutritionImage: { position: 'absolute', top: '-80%', width: '100%', height: '180%' },
   macroPanel: { position: 'absolute', left: '9%', top: '14%', padding: 14, gap: 8, borderRadius: 12,
     backgroundColor: 'rgba(22, 35, 34, 0.84)' },
   macro: { flexDirection: 'row', alignItems: 'center', gap: 9 },

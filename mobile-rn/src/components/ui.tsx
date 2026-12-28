@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useState, type ComponentProps, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { useEffect, useState, type ComponentProps, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useLabelLanguage } from '../features/labels/language';
 import { errorText, uiCopy } from './ui-copy';
@@ -108,17 +108,28 @@ export function Field({ label, trailing, onFocus, onBlur, style, ...props }: Tex
   );
 }
 
+type MessageProps = {
+  error: unknown;
+  /** What to say about an Error, when the screen knows more than the general sentence. */
+  text?: string;
+  retry?: () => void;
+};
+
 /** Shows a text as it is, and for an Error a sentence in the chosen language. */
-export function Message({ error, retry }: { error: unknown; retry?: () => void }) {
-  return error ? <ShownMessage error={error} retry={retry} /> : null;
+export function Message(props: MessageProps) {
+  return props.error ? <ShownMessage {...props} /> : null;
 }
 
-function ShownMessage({ error, retry }: { error: unknown; retry?: () => void }) {
+function ShownMessage({ error, text, retry }: MessageProps) {
   const { language } = useLabelLanguage();
+  useEffect(() => {
+    // Never in the app people use: it may hold personal data.
+    if (__DEV__ && error instanceof Error) console.warn(error);
+  }, [error]);
   return (
     <View style={styles.field}>
       <Text accessibilityRole="alert" style={styles.error}>
-        {error instanceof Error ? errorText(language, error) : String(error)}
+        {text ?? (error instanceof Error ? errorText(language, error) : String(error))}
       </Text>
       {retry && <Action title={uiCopy[language].retry} onPress={retry} />}
     </View>

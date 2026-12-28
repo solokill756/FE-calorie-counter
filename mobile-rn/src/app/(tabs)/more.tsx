@@ -6,8 +6,10 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, colors, Message, Screen } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
+import { isRefusal } from '../../features/diary/confirm-save';
 import { useLabelLanguage } from '../../features/labels/language';
 import { clearReminder } from '../../features/notifications/reminder-settings';
+import { ApiError } from '../../lib/api-client';
 import { features } from '../../lib/features';
 
 const destinations = [
@@ -44,6 +46,8 @@ export default function More() {
       void clearReminder().catch(() => undefined);
     },
   });
+  // The server deletes the account before it clears up, so without its answer the account may be gone.
+  const noAnswer = remove.error instanceof TypeError || (remove.error instanceof ApiError && !isRefusal(remove.error));
   // An error is not shown: the phone is signed out even when the server did not hear of it.
   const leave = useMutation({ mutationFn: signOut });
   const busy = remove.isPending || leave.isPending;
@@ -95,7 +99,7 @@ export default function More() {
         <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={busy} onPress={confirmDelete} />
       </View>
       {busy && <Text accessibilityLiveRegion="polite" style={styles.email}>{leave.isPending ? t.signingOut : t.deleting}</Text>}
-      <Message error={remove.error} />
+      <Message error={remove.error} text={noAnswer ? t.deleteUnknown : t.deleteFailed} />
     </Screen>
   );
 }

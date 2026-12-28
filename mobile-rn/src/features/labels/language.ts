@@ -12,7 +12,7 @@ const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
 
 /** The languages chosen on the phone, the first one first. */
 function phoneLocales(): readonly string[] {
-  // On an iPhone, Intl only names languages the app was built for, which the system takes to be English alone.
+  // On an iPhone, Intl only names languages the app was built with: English alone in Expo Go and in older builds.
   if (Platform.OS === 'ios') {
     try {
       const chosen: unknown = Settings.get('AppleLanguages');
