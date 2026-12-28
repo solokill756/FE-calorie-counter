@@ -57,7 +57,7 @@ it('uses the agreed words', () => {
     aiFailed: 'AIがアドバイスを作成できませんでした。',
     aiUsedUp: '新しいアドバイスは明日届きます。',
     aiOff: 'AIによるアドバイスは、プロフィールでオンにできます。',
-    retry: '再試行',
+    retry: 'もう一度試す',
   });
   expect(adviceCopy.ja.daysNeeded(2)).toBe('あと2日記録すると、最初のアドバイスが届きます。');
   expect(adviceCopy.en).toMatchObject({

@@ -140,7 +140,7 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     },
     sourcesTitle: 'AIが参考にした資料',
     loadError: 'アドバイスを読み込めませんでした。',
-    retry: '再試行',
+    retry: 'もう一度試す',
     aiSwitch: 'AIによるアドバイス',
     aiSwitchError: '設定を保存できませんでした。もう一度お試しください。',
     aiUnavailable: '現在、AIによるアドバイスはご利用いただけません。この設定は保存されます。',
