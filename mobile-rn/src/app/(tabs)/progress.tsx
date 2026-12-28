@@ -8,7 +8,7 @@ import {
   Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle, Text,
 } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { createDiaryApi, known } from '../../features/diary/api';
+import { createDiaryApi, known, knownSaltG } from '../../features/diary/api';
 import { keyDay, showNumber, todayCopy } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientNames } from '../../features/nutrition/nutrient-names';
@@ -91,11 +91,11 @@ export default function Progress() {
   const saltMax = known(limits.data?.healthNutrients?.sodium.max) || undefined;
   const isSaltOver = saltMax !== undefined && week.averageSaltG !== null && week.averageSaltG > saltG(saltMax);
   const loggedOn = (key: string) => days.find((day) => day.date === key && day.loggedItems > 0);
-  const energyDays = weekOf(language, nextDate(today, -7), (key) => loggedOn(key)?.caloriesIn ?? null);
   // A total of 0 means that no food had a figure.
+  const energyDays = weekOf(language, nextDate(today, -7), (key) => loggedOn(key)?.caloriesIn || null);
   const saltDays = weekOf(language, nextDate(today, -7), (key) => {
     const sodiumMg = loggedOn(key)?.sodiumMg ?? 0;
-    return saltG(sodiumMg) > 0 ? saltGExact(sodiumMg) : null;
+    return knownSaltG(sodiumMg) === undefined ? null : saltGExact(sodiumMg);
   });
   const recordWeight = () => router.push('/weight/form');
 

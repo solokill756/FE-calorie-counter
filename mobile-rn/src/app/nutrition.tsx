@@ -8,7 +8,7 @@ import {
   Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle, Text,
 } from '../components/ui';
 import { useSession } from '../features/account/session';
-import { known, knownTotals, type Diary } from '../features/diary/api';
+import { hasFood, known, knownTotals, type Diary } from '../features/diary/api';
 import { keyDay, showNumber, spoken, todayCopy } from '../features/diary/today-copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { createNutritionApi } from '../features/nutrition/api';
@@ -20,7 +20,7 @@ import { NutrientRow } from '../features/nutrition/nutrient-row';
 import { nutrientNames, nutrientUnit } from '../features/nutrition/nutrient-names';
 import { nutritionCopy } from '../features/nutrition/nutrition-copy';
 import { nutrientKey, ownLevels } from '../features/nutrition/own-levels';
-import { roundedDown, saltG, saltGExact } from '../features/nutrition/salt';
+import { leastOf, saltG, saltGExact } from '../features/nutrition/salt';
 import { weekOf } from '../features/progress/chart-days';
 import { weekCopy } from '../features/progress/week-copy';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
@@ -98,10 +98,14 @@ export default function Nutrition() {
     totalFat: total('totalFat'), totalSodiumMg: total('totalSodiumMg'),
     itemCount: reports.reduce((sum, day) => sum + (Number(day.itemCount) || 0), 0),
   } : reports[0] as unknown as Diary);
-  const unknown = new Set<TotalKey>(eaten ? ([
+  const told = new Map<TotalKey, number | undefined>(eaten && [
     ['totalCalories', eaten.calories], ['totalProtein', eaten.protein], ['totalCarbs', eaten.carbs],
     ['totalFat', eaten.fat], ['totalSodiumMg', eaten.sodiumMg],
-  ] as const).flatMap(([key, value]) => (value === undefined ? [key] : [])) : []);
+  ]);
+  // An older server does not tell which figures were missing, and adds them as 0.
+  const mayMiss = reports.some((day) => !day.incompleteNutrients && hasFood(day as unknown as Diary));
+  const isUnknown = (key: TotalKey) => (told.has(key) ? told.get(key) === undefined
+    : (mayMiss && total(key) === 0) || reports.every((day) => known(day[key]) === undefined));
   // Totals in which a food had no figure: the real amount may be higher.
   const incomplete = new Set(reports.flatMap((day) => day.incompleteNutrients ?? []));
 
@@ -109,6 +113,10 @@ export default function Nutrition() {
     if (key === 'totalCalories') {
       return dailyGoal ? { value: dailyGoal * periodDays, kind: 'target' as const } : undefined;
     }
+    // As on Today: the target first, for the limit is only the upper end of the same range.
+    const macro = macroRows.find((row) => row.key === key);
+    const target = macro && targets?.[macro.targetKey];
+    if (target) return { value: target * periodDays, kind: 'target' as const };
     const lookup = thresholdNames[key];
     const rule = lookup && limits.find((threshold) =>
       thresholdName(threshold.nutrient) === lookup && (!threshold.unit || threshold.unit.toLowerCase() === unit));
@@ -116,9 +124,7 @@ export default function Nutrition() {
       if (Number(rule.maxAmount) > 0) return { value: Number(rule.maxAmount) * periodDays, kind: 'max' as const };
       if (Number(rule.minAmount) > 0) return { value: Number(rule.minAmount) * periodDays, kind: 'min' as const };
     }
-    const macro = macroRows.find((row) => row.key === key);
-    const value = macro && targets?.[macro.targetKey];
-    return value ? { value: value * periodDays, kind: 'target' as const } : undefined;
+    return undefined;
   }
 
   /** What is shown of a nutrient: the amount beside its level, and in words how the two stand to each other. */
@@ -133,10 +139,9 @@ export default function Nutrition() {
     const raw = total(key);
     const isPart = incomplete.has(key);
     // "At least" is never more than was logged.
-    const least = isSalt ? roundedDown(saltGExact(raw), 1) : isEnergy ? roundedDown(raw, 0) : raw;
-    const isUnknown = unknown.has(key) || reports.every((day) => known(day[key]) === undefined) || (isPart && least <= 0);
-    const amount = isUnknown ? undefined : isPart ? least : inUnit(raw);
-    const atLeast = (text: string) => (isPart && !isUnknown ? weekCopy[language].atLeast(text) : text);
+    const least = leastOf(isSalt ? saltGExact(raw) : raw, isSalt ? 1 : isEnergy ? 0 : 2);
+    const amount = isUnknown(key) ? undefined : isPart ? least : inUnit(raw);
+    const atLeast = (text: string) => (isPart && amount !== undefined ? weekCopy[language].atLeast(text) : text);
 
     const goal = nutrientGoal(key, unit);
     const level = goal && inUnit(goal.value);
@@ -147,7 +152,8 @@ export default function Nutrition() {
       const enough = raw >= goal.value;
       isOver = goal.kind !== 'min' && raw > goal.value;
       if (isOver) {
-        verdict = number(between) === number(0) ? words.justOverLimit(number(level), nutrientUnit(language, field))
+        // Rounding, down too, may hide the excess.
+        verdict = amount <= level || number(between) === number(0) ? words.justOverLimit(number(level), nutrientUnit(language, field))
           : t.over(atLeast(withUnit(between)));
       } else if (goal.kind === 'min' && enough) verdict = t.reached;
       // The missing figures may take it over the limit.
@@ -158,29 +164,28 @@ export default function Nutrition() {
       amount, isPart, level, verdict, atLeast, number,
       text: level !== undefined ? `${figures} / ${withUnit(level)}` : amount === undefined ? '—' : atLeast(withUnit(amount)),
       isOverLimit: isOver && goal?.kind === 'max',
-      bar: goal && { value: isUnknown ? undefined : raw, max: goal.value },
+      bar: goal && { value: amount === undefined ? undefined : raw, max: goal.value },
     };
   }
 
   function row(field: NutrientField) {
     const [name, key] = field;
     const { text, verdict, isOverLimit, bar } = reading(field);
-    const isSalt = key === 'totalSodiumMg';
-    const color = isSalt ? colors.salt : macroRows.find((macro) => macro.key === key)?.color ?? colors.action;
+    const color = key === 'totalSodiumMg' ? colors.salt : macroRows.find((macro) => macro.key === key)?.color ?? colors.action;
     return <NutrientRow key={key} language={language} name={nutrientNames[language][name]} amount={text} verdict={verdict}
-      overLimit={isOverLimit ? (isSalt ? colors.saltText : colors.error) : undefined} bar={bar && { ...bar, color }} />;
+      isOverLimit={isOverLimit} bar={bar && { ...bar, color }} />;
   }
 
   const energy = reading(energyField);
   const energyFigure = energy.amount === undefined ? '—' : energy.number(energy.amount);
   const goalText = energy.level !== undefined && `${week ? t.weeklyGoal : t.dailyGoal} ${energy.number(energy.level)} kcal`;
   const shares = macroRows.map(({ label, key, energyPerGram }) => ({
-    label, known: !unknown.has(key) && !incomplete.has(key), calories: Math.max(0, total(key) * energyPerGram),
+    label, known: !isUnknown(key) && !incomplete.has(key), calories: Math.max(0, total(key) * energyPerGram),
   }));
   const shared = shares.reduce((sum, { calories }) => sum + calories, 0);
   const days = weekOf(language, start, (key) => {
     const day = reports.find(({ date: of }) => String(of).slice(0, 10) === key);
-    return day && day.itemCount !== 0 ? known(day.totalCalories) ?? null : null;
+    return day && day.itemCount !== 0 ? known(day.totalCalories) || null : null;
   });
   const otherHasLevel = [...moreMainFields, ...otherNutrientFields].some(([, key, , unit]) => nutrientGoal(key, unit));
 

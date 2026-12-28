@@ -19,8 +19,10 @@ import { amountText, failureText, showNumber, spoken, todayCopy } from '../../fe
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
 import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
+import { nutritionCopy } from '../../features/nutrition/nutrition-copy';
 import { ownLevels } from '../../features/nutrition/own-levels';
-import { saltG } from '../../features/nutrition/salt';
+import { leastOf, saltG, saltGExact } from '../../features/nutrition/salt';
+import { weekCopy } from '../../features/progress/week-copy';
 import { useAddWater, type Glass } from '../../features/water/use-add-water';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
@@ -31,49 +33,66 @@ function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard
   const t = todayCopy[language];
   const show = (value: number | undefined, decimals?: number) => showNumber(language, value, decimals);
   const eaten = knownTotals(diary);
+  // "At least" where a food had no figure: rounded down, and without what is left of the day.
+  const isPart = (key: string) => diary.incompleteNutrients?.includes(key) ?? false;
+  const atLeast = (part: boolean, text: string) => (part && text !== '—' ? weekCopy[language].atLeast(text) : text);
+  const isEnergyPart = isPart('totalCalories');
+  const energy = isEnergyPart ? leastOf(eaten.calories ?? 0, 0) : eaten.calories;
   const target = known(diary.targetCalories) || undefined;
-  const left = target !== undefined && eaten.calories !== undefined ? target - eaten.calories : undefined;
+  const left = target !== undefined && energy !== undefined ? target - energy : undefined;
+  const isOver = left !== undefined && left < 0;
+  const showsRest = left !== undefined && (isOver || !isEnergyPart);
+
   const saltMax = known(limits?.healthNutrients?.sodium.max) || undefined;
   const saltOver = saltMax !== undefined && eaten.sodiumMg !== undefined && eaten.sodiumMg > saltMax;
-  const macros = (['protein', 'fat', 'carbs'] as const).map((key) => {
-    // For these conditions a doctor sets the protein.
-    const goal = key === 'protein' && noLevels ? undefined : known(limits?.macros?.[key].target) || undefined;
-    return { key, goal, figure: show(eaten[key]) + (goal ? '/' + show(goal) : '') };
-  });
-  const saltText = (sodiumMg: number) => show(saltG(sodiumMg), 1);
+  const isSaltPart = isPart('totalSodiumMg');
+  const saltEaten = eaten.sodiumMg === undefined ? undefined
+    : isSaltPart ? leastOf(saltGExact(eaten.sodiumMg), 1) : saltG(eaten.sodiumMg);
+  const saltFigure = atLeast(isSaltPart, show(saltEaten, 1));
   let saltNote = '';
   if (saltMax !== undefined) {
-    const limit = saltText(saltMax);
-    const over = saltOver && saltText(eaten.sodiumMg!) === limit ? t.saltJustOver : t.saltOver;
+    const limit = show(saltG(saltMax), 1);
+    // Rounding, down too, may hide the excess.
+    const over = saltOver && (saltEaten ?? 0) <= saltG(saltMax) ? t.saltJustOver : t.saltOver;
     saltNote = ' · ' + (saltOver ? over : t.saltLimit)(limit);
   }
-  const salt = `${t.salt} ${eaten.sodiumMg === undefined ? '—' : saltText(eaten.sodiumMg) + ' g'}${saltNote}`;
-  const energy = `${show(eaten.calories)}${target ? ' / ' + show(target) : ''} kcal`;
-  const rest = left === undefined ? '' : left < 0 ? t.over(show(-left)) : t.left(show(left));
+  const salt = `${t.salt} ${saltFigure}${saltEaten === undefined ? '' : ' g'}${saltNote}`;
 
+  const macros = ([['protein', 'totalProtein'], ['fat', 'totalFat'], ['carbs', 'totalCarbs']] as const).map(([key, total]) => {
+    // For these conditions a doctor sets the protein.
+    const goal = key === 'protein' && noLevels ? undefined : known(limits?.macros?.[key].target) || undefined;
+    const amount = isPart(total) ? leastOf(eaten[key] ?? 0, 0) : eaten[key];
+    return { key, goal, amount, figure: atLeast(isPart(total), show(amount)) + (goal ? '/' + show(goal) : '') };
+  });
+  const energyText = `${atLeast(isEnergyPart, show(energy))}${target ? ' / ' + show(target) : ''} kcal`;
+  const rest = !showsRest ? '' : isOver ? t.over(atLeast(isEnergyPart, show(-left))) : t.left(show(left));
   const macroTexts = macros.map(({ key, figure }) => `${t[key]} ${figure} g`).join(' · ');
-  const isOver = left !== undefined && left < 0;
+  // Under the number in the ring.
+  const eatenWords = isEnergyPart && energy !== undefined ? nutritionCopy[language].eatenAtLeast : t.kcalEaten;
+  const overWords = isEnergyPart ? t.kcalOverAtLeast : t.kcalOver;
+
   // Grows with the text in it, as far as the phone is wide.
   const ring = Math.min(148 * fontScale, width - 2 * (16 + 8));
   const lines = [
-    { key: 'salt', of: eaten.sodiumMg, goal: saltMax, marked: saltOver,
-      figure: `${eaten.sodiumMg === undefined ? '—' : saltText(eaten.sodiumMg)}${saltMax ? '/' + saltText(saltMax) : ''} g` } as const,
+    { key: 'salt', of: saltEaten === undefined ? undefined : eaten.sodiumMg, goal: saltMax, marked: saltOver,
+      figure: `${saltFigure}${saltMax ? '/' + show(saltG(saltMax), 1) : ''} g` } as const,
     // Without a goal to compare with, the unit tells what the number is.
-    ...macros.map(({ key, goal, figure }) => ({ key, of: eaten[key], goal, marked: false, figure: goal ? figure : figure + ' g' })),
+    ...macros.map(({ key, goal, amount, figure }) =>
+      ({ key, of: amount, goal, marked: false, figure: goal ? figure : figure + ' g' })),
   ];
 
   return (
     <Pressable accessibilityRole="button" accessibilityHint={t.details}
-      accessibilityLabel={spoken(language, [energy, rest, macroTexts, salt].filter(Boolean).join(', '))}
+      accessibilityLabel={spoken(language, [energyText, rest, macroTexts, salt].filter(Boolean).join(', '))}
       onPress={() => router.push({ pathname: '/nutrition', params: { date: diary.date } })}
       style={({ pressed }) => [styles.figures, pressed && styles.pressed]}>
       <View style={styles.ringAndBars}>
-        <Ring value={eaten.calories} max={target} color={colors.action} size={ring}>
+        <Ring value={energy} max={target} color={colors.action} size={ring}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.calories, isOver && styles.over]}>
-            {show(left === undefined ? eaten.calories : Math.abs(left))}
+            {show(showsRest ? Math.abs(left) : energy)}
           </Text>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.caloriesNote, isOver && styles.over]}>
-            {left === undefined ? t.kcalEaten : isOver ? t.kcalOver : t.kcalLeft}
+            {!showsRest ? eatenWords : isOver ? overWords : t.kcalLeft}
           </Text>
         </Ring>
         <View style={[styles.bars, { flexBasis: 130 * fontScale }]}>
@@ -96,7 +115,7 @@ function Entry({ entry, language, onPress }: { entry: LoggedFood; language: Labe
   const name = entryName(entry, t.unnamed);
   const energy = showNumber(language, known(entry.calories));
   const servings = known(entry.numberOfServings);
-  const salt = knownSaltG(entry.sodiumMg);
+  const salt = knownSaltG(entry.sodiumMg, entry.food?.source);
   const details = [
     servings && amountText(language, { servings, size: known(entry.servingSize), unit: entry.unit ?? undefined }),
     salt !== undefined && `${t.salt} ${showNumber(language, salt, 1)} g`,

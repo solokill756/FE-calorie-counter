@@ -26,18 +26,20 @@ const bread = { id: 2, description: 'Bánh mì', calories: 430, sodiumMg: 984, s
 const noodles = { id: 9, foodId: 5, foodName: 'Mì ly', calories: 351, sodiumMg: 1929, numberOfServings: 1, servingSize: 78, unit: 'g' };
 /** 7.5 g of salt. */
 let maxSodium: number | null;
+let extra: object[];
 let answerSave: () => Promise<unknown>;
 
 beforeEach(async () => {
   await AsyncStorage.clear();
   maxSodium = 2953;
+  extra = [];
   answerSave = async () => ({ id: 50, ids: [50] });
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: Options) => {
     if (options?.method) return answerSave();
     if (path === 'api/dashboard/today') return { healthNutrients: { sodium: { current: 0, max: maxSodium } } };
     if (path === 'api/LogFood') return { items: [noodles], total: 1 };
-    if (path === 'api/Food') return { items: [tofu, bread] };
+    if (path === 'api/Food') return { items: [tofu, bread, ...extra] };
     return { totalCalories: 0 };
   });
 });
@@ -145,4 +147,35 @@ describe('the portion sheet', () => {
       method: 'POST', body: expect.objectContaining({ foodId: 1, meal: 'dinner', numberOfServings: 1 }) })));
     expect(await screen.findByText(/^Đã thêm Đậu phụ.* vào bữa tối/)).toBeOnTheScreen();
   });
+});
+
+describe('salt of a food', () => {
+  const portionSalt = () => screen.getAllByText(/^Muối (—|\d)/).map(({ props }) => props.children);
+  test.each([
+    ['a trace that rounds to 0', { sodiumMg: 1 }, '0,0 g'],
+    ['a measured 0', { sodiumMg: 0, source: 'MEXT:01088' }, '0,0 g'],
+    ['a 0 of any other source', { sodiumMg: 0, source: null }, undefined],
+    ['a 0 of an older server', { sodiumMg: 0 }, undefined],
+    ['none', { sodiumMg: null, source: 'MEXT:01088' }, undefined],
+  ])('is the same in the list and in the portion sheet for %s', async (_, figures, salt) => {
+    extra = [{ id: 3, description: 'Cơm trắng', calories: 156, servingSize: 100, servingUnit: 'g', ...figures }];
+    await open();
+    const row = screen.getByRole('button', { name: 'Cơm trắng' });
+    expect(row.props.accessibilityValue).toEqual({ text: `156 kcal · 100 g · muối ${salt ?? 'chưa biết'}` });
+    press('Cơm trắng');
+    expect(portionSalt()).toEqual([`Muối ${salt ?? '—'}`]);
+    // And among all the figures below.
+    expect(screen.getByLabelText(`Muối, ${salt ?? 'chưa biết'}`)).toBeOnTheScreen();
+  });
+});
+
+test('shows a dash for a main nutrient that nobody measured, never 0', async () => {
+  extra = [{ id: 3, description: 'Cơm trắng', calories: 156, sugarsG: null, saturatedFatG: null, dietaryFibersG: 0, calciumMg: null,
+    servingSize: 100, servingUnit: 'g' }];
+  await open();
+  press('Cơm trắng');
+  for (const label of ['Đường, chưa biết', 'Chất béo bão hoà, chưa biết', 'Chất xơ, 0 g']) {
+    expect(screen.getByLabelText(label)).toBeOnTheScreen();
+  }
+  expect(screen.queryByText('Canxi')).toBeNull();
 });

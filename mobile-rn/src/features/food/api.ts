@@ -15,6 +15,7 @@ export type FoodDetails = {
   servingUnit?: string;
   servingSize?: number;
   servingsPerContainer?: number;
+  source?: string | null;
 } & Partial<Record<string, string | number | null>>;
 type FoodInput = Omit<FoodDetails, 'id'> & { category: string };
 type MealInput = { name: string; directions?: string; imageUrl?: string };
@@ -28,7 +29,10 @@ const mealNutrients = {
   vitaminB6Mg: 'vitaminB6', vitaminB12Ug: 'vitaminB12', folateDfeUg: 'folateDfe',
 } as const;
 
-type MealNutrition = Partial<Record<(typeof mealNutrients)[keyof typeof mealNutrients], number>>;
+type MealNutrition = Partial<Record<(typeof mealNutrients)[keyof typeof mealNutrients], number | null>> & {
+  /** The figures that one of its foods does not have. They are the sum of what is known. */
+  incompleteNutrients?: string[];
+};
 
 export type SavedMeal = {
   id: number;
@@ -39,10 +43,12 @@ export type SavedMeal = {
   nutritionSummary?: MealNutrition;
 };
 
-export function scaledMealNutrients(value: SavedMeal, quantity: number) {
-  return Object.fromEntries(Object.entries(mealNutrients).map(([field, key]) => [
-    field, (value.nutritionSummary?.[key] ?? 0) * quantity,
-  ]));
+/** What is not known of the meal is left out. */
+export function scaledMealNutrients({ nutritionSummary: summary }: SavedMeal, quantity: number) {
+  return Object.fromEntries(Object.entries(mealNutrients).flatMap(([field, key]) => {
+    const value = summary?.[key];
+    return value == null || (!value && summary?.incompleteNutrients?.includes(key)) ? [] : [[field, value * quantity]];
+  }));
 }
 
 export function foodTitle(food: FoodDetails) {

@@ -80,7 +80,7 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       title: '日本で何を食べても、塩分がすぐわかる。',
       note: 'ベトナム料理も和食も記録して、毎日アドバイスを受け取れます。',
       advice: '麺類や汁物を食べるときは、スープを残しましょう。',
-      left: '残り（kcal）',
+      left: '残り kcal',
     },
     password: 'パスワード',
     signIn: {

@@ -104,7 +104,7 @@ test.each<[LabelLanguage, string[], string]>([
   ['vi', ['Hôm nay · CN 27/12', '760', 'kcal còn lại', 'Muối', '5,2/7,5 g', 'Đạm', '48/100', 'Béo', '30/60', 'Bột đường', '160/220',
     'Bữa sáng', '180 kcal', 'Bữa trưa', 'Bữa tối', 'Bữa phụ', 'Cơm nắm cá hồi', '180', 'Nước', '600 / 2.000 ml', '+200 ml', 'Ghi chú'],
   '1.240 / 2.000 kcal, còn 760 kcal, Đạm 48/100 g · Béo 30/60 g · Bột đường 160/220 g, Muối 5,2 g · mức nên dưới 7,5 g'],
-  ['ja', ['今日 · 12/27(日)', '760', 'kcal 残り', '食塩相当量', '5.2/7.5 g', 'たんぱく質', '48/100', '脂質', '30/60', '炭水化物', '160/220',
+  ['ja', ['今日 · 12/27(日)', '760', '残り kcal', '食塩相当量', '5.2/7.5 g', 'たんぱく質', '48/100', '脂質', '30/60', '炭水化物', '160/220',
     '朝食', '180 kcal', '昼食', '夕食', '間食', 'Cơm nắm cá hồi', '180', '水分', '600 / 2,000 ml', '+200 ml', 'メモ'],
   '1,240 / 2,000 kcal, 残り 760 kcal, たんぱく質 48/100 g · 脂質 30/60 g · 炭水化物 160/220 g, 食塩相当量 5.2 g · 目安 7.5 g 未満'],
   ['en', ['Today · Sun, Dec 27', '760', 'kcal left', 'Salt', '5.2/7.5 g', 'Protein', '48/100', 'Fat', '30/60', 'Carbs', '160/220',
@@ -810,4 +810,42 @@ test('a saved note that is emptied can still be saved', async () => {
   expect(screen.getByLabelText('Ghi chú')).toBeOnTheScreen();
   fireEvent.press(button('Lưu ghi chú'));
   await waitFor(() => expect(writes()).toEqual([['api/Diary/note', { method: 'PUT', body: { date: '2026-12-27', note: null } }]]));
+});
+
+describe('a total that misses the figure of a food', () => {
+  const missing = { ...eaten, totalCalories: 1240.6, totalSodiumMg: 2042,
+    incompleteNutrients: ['totalCalories', 'totalSodiumMg', 'totalProtein'] };
+
+  test.each<[LabelLanguage, string, string[], string]>([
+    ['vi', 'ít nhất 1.240 / 2.000 kcal, Đạm ít nhất 48/100 g · Béo 30/60 g · Bột đường 160/220 g, Muối ít nhất 5,1 g · mức nên dưới 7,5 g',
+      ['1.240', 'kcal đã ăn, ít nhất', 'ít nhất 5,1/7,5 g', 'ít nhất 48/100'], 'còn'],
+    ['ja', '少なくとも1,240 / 2,000 kcal, たんぱく質 少なくとも48/100 g · 脂質 30/60 g · 炭水化物 160/220 g, 食塩相当量 少なくとも5.1 g · 目安 7.5 g 未満',
+      ['1,240', 'kcal 以上を摂取', '少なくとも5.1/7.5 g', '少なくとも48/100'], '残り'],
+    ['en', 'at least 1,240 / 2,000 kcal, Protein at least 48/100 g · Fat 30/60 g · Carbs 160/220 g, Salt at least 5.1 g · best under 7.5 g',
+      ['1,240', 'kcal eaten, at least', 'at least 5.1/7.5 g', 'at least 48/100'], 'left'],
+  ])('is "at least", rounded down and without what is left, in %s', async (language, inWords, texts, left) => {
+    diaries['2026-12-27'] = missing;
+    await open(language);
+    // 5.187 g.
+    await screen.findByText(texts[2]);
+    expect(figures(language)).toBe(inWords);
+    for (const text of texts) expect(screen.getByText(text)).toBeOnTheScreen();
+    expect(screen.queryByText(new RegExp(left))).toBeNull();
+  });
+
+  test('is still said to be over', async () => {
+    diaries['2026-12-27'] = { ...missing, totalCalories: 2120.7, totalSodiumMg: 3150 };
+    await open();
+    expect(await screen.findByText('Muối ít nhất 8,0 g · vượt mức 7,5 g')).toBeOnTheScreen();
+    expect(figures()).toContain('ít nhất 2.120 / 2.000 kcal, vượt ít nhất 120 kcal');
+    expect(screen.getByText('120')).toBeOnTheScreen();
+    expect(screen.getByText('kcal vượt mức, ít nhất')).toBeOnTheScreen();
+  });
+
+  test('is unknown when all that is known is 0', async () => {
+    diaries['2026-12-27'] = { ...eaten, totalProtein: 0, incompleteNutrients: ['totalProtein'] };
+    await open();
+    expect(await screen.findByText('—/100')).toBeOnTheScreen();
+    expect(figures()).toContain('Đạm chưa biết/100 g');
+  });
 });

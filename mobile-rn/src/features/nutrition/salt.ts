@@ -11,6 +11,9 @@ export function roundedDown(value: number, decimals: number) {
   return Math.floor(Number(((value + 0.001) * 10 ** decimals).toFixed(6))) / 10 ** decimals;
 }
 
+/** What is certain of a total that misses the figure of a food, for "at least". None when all that is known is 0. */
+export const leastOf = (value: number, decimals: number) => roundedDown(value, decimals) || undefined;
+
 /** Grams of salt with one decimal. */
 export function saltG(sodiumMg: number): number {
   return Math.round(sodiumMg * SALT_PER_SODIUM / 100) / 10;

@@ -31,7 +31,7 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request:
 jest.mock('../warning-dialog', () => ({ agreeOnce: async () => true }));
 
 const rice = { id: 1, description: 'Rice', brandName: 'Akita', calories: 150, servingSize: 1, servingUnit: 'bowl',
-  servingsPerContainer: 1, proteinG: 2.5, sodiumMg: 435, sugarsG: null, potassiumMg: null };
+  servingsPerContainer: 1, proteinG: 2.5, sodiumMg: 435, sugarsG: null, saturatedFatG: null, potassiumMg: null };
 let foods: Record<string, unknown>[];
 let meals: Record<string, unknown>[];
 let client: QueryClient;
@@ -484,7 +484,7 @@ describe('the food form', () => {
   test('an edit keeps unknown values unknown and does not round untouched salt', async () => {
     show(<MyFood />, { edit: '1' });
     expect((await screen.findByLabelText('Salt (g)')).props.value).toBe('1.1');
-    expect(screen.getByLabelText('Sugars (g)').props.value).toBe('');
+    for (const name of ['Sugars (g)', 'Saturated fat (g)']) expect(screen.getByLabelText(name).props.value).toBe('');
     fireEvent.changeText(screen.getByLabelText('Protein (g)'), '3');
     expect(await savedBody('PUT')).toEqual({
       description: 'Rice', category: 'Rice', brandName: 'Akita', servingSize: 1, servingUnit: 'bowl', servingsPerContainer: 1,

@@ -80,7 +80,7 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
   if (valid) {
     shown = hasAmount ? rescaled(entry, servings!, size) : { calories: known(entry.calories), sodiumMg: known(entry.sodiumMg) };
   }
-  const salt = knownSaltG(shown.sodiumMg);
+  const salt = knownSaltG(shown.sodiumMg, entry.food?.source);
   const saltMax = known(client.getQueryData<Dashboard>(['dashboard', day])?.healthNutrients?.sodium.max) || undefined;
   const saltPart = salt !== undefined && saltMax !== undefined ? shown.sodiumMg! / saltMax : undefined;
   const saltNote = saltPart === undefined ? undefined : saltPart > 1

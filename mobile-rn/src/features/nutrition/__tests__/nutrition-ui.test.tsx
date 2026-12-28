@@ -306,7 +306,7 @@ test.each([
   expect(await screen.findByText('800')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
   for (const label of shown
-    ? ['Potassium, 1,000 / 4,700 mg, 3,700 mg to go', 'Protein, 40 / 110 g, 70 g left', 'Fiber, 0 / 25 g, 25 g to go']
+    ? ['Potassium, 1,000 / 4,700 mg, 3,700 mg to go', 'Protein, 40 / 100 g, 60 g left', 'Fiber, 0 / 25 g, 25 g to go']
     : ['Potassium, 1,000 mg', 'Protein, 40 g', 'Fiber, 0 g']) expect(screen.getByLabelText(label)).toBeOnTheScreen();
   for (const label of ['Salt, 0.9 / 3.8 g, 2.9 g left', 'Cholesterol, 100 / 300 mg, 200 mg left',
     'Carbs, 90 / 225 g, 135 g left', 'Fat, 25 / 60 g, 35 g left']) expect(screen.getByLabelText(label)).toBeOnTheScreen();
@@ -484,4 +484,79 @@ test('writes and titles the export in Vietnamese', async () => {
   await waitFor(() => expect(mockShare).toHaveBeenCalledWith(expect.any(String),
     { mimeType: 'text/csv', dialogTitle: 'Xuất nhật ký dinh dưỡng' }));
   mockFiles.clear();
+});
+
+describe('targets and limits', () => {
+  const range = (nutrient: string, maxAmount: number) => ({ nutrient, minAmount: 1, maxAmount, unit: 'g' });
+
+  test('protein, fat and carbs are compared with the target, as on Today, and with a limit only without one', async () => {
+    const nutritionalThresholds = [range('protein', 141.1), range('fat', 70), range('carbs', 280)];
+    mockProfile = { ...profile, nutritionalThresholds };
+    show();
+    expect(await screen.findByLabelText('Protein, 40 / 100 g, 60 g left')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Fat, 25 / 60 g, 35 g left')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Carbs, 90 / 225 g, 135 g left')).toBeOnTheScreen();
+    screen.unmount();
+    mockProfile = { nutritionalThresholds };
+    show();
+    expect(await screen.findByLabelText('Protein, 40 / 141.1 g, 101.1 g left')).toBeOnTheScreen();
+  });
+
+  test('a limit that is passed has the colours of salt over its limit', async () => {
+    mockDay = { ...fullDay, totalSaturatedFatG: 13.6, totalSodiumMg: 3000 };
+    mockProfile = { nutritionalThresholds: [...profile.nutritionalThresholds, { nutrient: 'saturated fat', maxAmount: 13.5, unit: 'g' }] };
+    show();
+    expect(await screen.findByLabelText('Saturated fat, 13.6 / 13.5 g, 0.1 g over')).toBeOnTheScreen();
+    expect(screen.getByText('0.1 g over')).toHaveStyle({ color: colors.saltText, fontWeight: '600' });
+    expect(screen.getAllByTestId('bar-fill', hidden).map((bar) => StyleSheet.flatten(bar.props.style).backgroundColor))
+      .toEqual([colors.salt, colors.salt]);
+  });
+});
+
+describe('a server that stores what is unknown as 0', () => {
+  const limits = [{ nutrient: 'saturated fat', maxAmount: 13.5, unit: 'g' }, { nutrient: 'fiber', minAmount: 20, unit: 'g' },
+    { nutrient: 'sugars', maxAmount: 25, unit: 'g' }, { nutrient: 'cholesterol', maxAmount: 300, unit: 'mg' },
+    { nutrient: 'potassium', minAmount: 2500, unit: 'mg' }];
+  const zeros = { ...fullDay, totalSugarsG: 0, totalCholesterolMg: 0, totalPotassiumMg: 0 };
+  const meal = { mealGroups: [{ mealType: 'lunch', logs: [{ id: 1 }] }] };
+  beforeEach(() => { mockProfile = { ...profile, nutritionalThresholds: limits }; });
+
+  test('gives no 0 and no verdict once there is food', async () => {
+    mockDay = { ...zeros, ...meal };
+    show();
+    await screen.findByText('800');
+    fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
+    for (const label of ['Saturated fat, unknown / 13.5 g', 'Fiber, unknown / 20 g', 'Sugars, unknown / 25 g',
+      'Cholesterol, unknown / 300 mg', 'Potassium, unknown / 2,500 mg']) expect(screen.getByLabelText(label)).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['a day without food', { ...zeros, mealGroups: [] }],
+    ['a server that names what is missing', { ...zeros, ...meal, incompleteNutrients: [] }],
+  ])('leaves the 0 of %s', async (_, day) => {
+    mockDay = day;
+    show();
+    expect(await screen.findByLabelText('Saturated fat, 0 / 13.5 g, 13.5 g left')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Fiber, 0 / 20 g, 20 g to go')).toBeOnTheScreen();
+  });
+});
+
+test('draws no bar for a day with food whose energy is not known', async () => {
+  mockParams = { date: '2026-12-28' };
+  mockWeek = [{ ...fullDay, date: '2026-12-27', totalCalories: 0, itemCount: 1 }, { ...fullDay, date: '2026-12-28', itemCount: 1 }];
+  show();
+  fireEvent.press(await screen.findByRole('tab', { name: 'Week' }));
+  expect(await screen.findByRole('image')).toHaveProp('accessibilityLabel',
+    expect.stringContaining('Sun, Dec 27: unknown. Mon, Dec 28: 800.'));
+});
+
+test('leaves the cell of an unknown figure empty, and keeps a 0 that the server sends', () => {
+  const [header, row] = nutritionCsv([{ sugarsG: null, saturatedFatG: 0, proteinG: 3 }], 'en').split('\r\n');
+  const cell = (name: string) => row.split(',')[header.split(',').indexOf(name)];
+  expect(['Sugars (g)', 'Saturated fat (g)', 'Protein (g)'].map(cell)).toEqual(['', '0', '3']);
+});
+
+test('keeps the measured 0 salt of a food of the Japanese table', () => {
+  const [header, row] = nutritionCsv([{ sodiumMg: 0, food: { description: 'Gạo', source: 'MEXT:01088' } }], 'en').split('\r\n');
+  expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe('0');
 });

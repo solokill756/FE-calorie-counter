@@ -17,6 +17,8 @@ type TodayCopy = {
   /** Under the number in the ring. */
   kcalLeft: string;
   kcalOver: string;
+  /** When a food had no figure. */
+  kcalOverAtLeast: string;
   kcalEaten: string;
   protein: string;
   fat: string;
@@ -115,6 +117,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     over: (kcal) => `vượt ${kcal} kcal`,
     kcalLeft: 'kcal còn lại',
     kcalOver: 'kcal vượt mức',
+    kcalOverAtLeast: 'kcal vượt mức, ít nhất',
     kcalEaten: 'kcal đã ăn',
     protein: 'Đạm',
     fat: 'Béo',
@@ -187,8 +190,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     nextDay: '次の日',
     left: (kcal) => `残り ${kcal} kcal`,
     over: (kcal) => `${kcal} kcal 超過`,
-    kcalLeft: 'kcal 残り',
+    kcalLeft: '残り kcal',
     kcalOver: 'kcal 超過',
+    kcalOverAtLeast: 'kcal 以上超過',
     kcalEaten: 'kcal 摂取',
     protein: 'たんぱく質',
     fat: '脂質',
@@ -264,6 +268,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     over: (kcal) => `${kcal} kcal over`,
     kcalLeft: 'kcal left',
     kcalOver: 'kcal over',
+    kcalOverAtLeast: 'kcal over, at least',
     kcalEaten: 'kcal eaten',
     protein: 'Protein',
     fat: 'Fat',

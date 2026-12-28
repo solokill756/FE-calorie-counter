@@ -212,3 +212,12 @@ it.each([
   expect(await screen.findByText(sentence)).toBeOnTheScreen();
   expect(screen.queryByText('Internal server error')).toBeNull();
 });
+
+it('draws no 0 for a day with food whose energy is not known, and a known trace of salt as 0.0', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
+  const on = (date: string, change: object) => day(0, { date, loggedItems: 1, ...change });
+  open([on('2026-12-26', { caloriesIn: 0, sodiumMg: 2000 }), on('2026-12-27', { caloriesIn: 1801, sodiumMg: 1 })]);
+  await screen.findAllByRole('image');
+  expect(chart('energy')).toContain('Sat, Dec 26: unknown. Sun, Dec 27: 1,801.');
+  expect(chart('salt')).toContain('Sat, Dec 26: 5.1. Sun, Dec 27: 0.0.');
+});

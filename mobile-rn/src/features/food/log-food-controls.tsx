@@ -171,7 +171,7 @@ export function FoodRow({ food, first, saltLimitG, labelled = false, added, busy
   const kind = labelled ? copy.mine.kinds.food : undefined;
   const calories = food.calories == null ? undefined : foodNumber(language, food.calories);
   const text = rowText(language, {
-    calories, size: sizeText(language, food.servingSize, food.servingUnit), saltGrams: knownSaltG(food.sodiumMg),
+    calories, size: sizeText(language, food.servingSize, food.servingUnit), saltGrams: knownSaltG(food.sodiumMg, food.source),
   }, saltLimitG);
   return <View style={!first && styles.line}>
     <View style={styles.row}>

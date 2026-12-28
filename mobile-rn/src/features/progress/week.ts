@@ -1,5 +1,5 @@
 import { nextDate } from '../../lib/local-date';
-import { roundedDown, saltGExact } from '../nutrition/salt';
+import { leastOf, saltGExact } from '../nutrition/salt';
 import type { TrendDay } from './api';
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -17,9 +17,9 @@ export function weekSummary(days: TrendDay[], todayKey: string): {
   const weights = week.flatMap(({ weightKg }) => weightKg == null ? [] : [weightKg]);
   return {
     loggedDays: logged.length,
-    averageCalories: logged.length ? roundedDown(mean(logged.map((day) => day.caloriesIn)), 0) || null : null,
+    averageCalories: logged.length ? leastOf(mean(logged.map((day) => day.caloriesIn)), 0) ?? null : null,
     // The server sends whole milligrams, so half a one may be missing: 2 g of salt comes as 787 mg.
-    averageSaltG: sodium.some((value) => value > 0) ? roundedDown(saltGExact(mean(sodium) + 0.5), 1) || null : null,
+    averageSaltG: sodium.some((value) => value > 0) ? leastOf(saltGExact(mean(sodium) + 0.5), 1) ?? null : null,
     weightChangeKg: weights.length > 1 ? Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10 || 0 : null,
   };
 }

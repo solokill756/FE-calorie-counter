@@ -28,7 +28,7 @@ import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { isServing } from '../../features/food/serving-unit';
 import { useLabelLanguage } from '../../features/labels/language';
-import { nutrientFields } from '../../features/nutrition/fields';
+import { mainNutrients, nutrientFields } from '../../features/nutrition/fields';
 import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG, saltGExact } from '../../features/nutrition/salt';
 import { features } from '../../lib/features';
@@ -306,6 +306,7 @@ function PortionEditor({ food, saltLimitG, meal, onMealChange, busy, error, clos
   const scale = amount * servingSize / defaultServing(food);
   const energy = known(food.calories);
   const calories = showNumber(language, valid && energy !== undefined ? energy * scale : undefined);
+  const hasSalt = knownSaltG(food.sodiumMg, food.source) !== undefined;
   return <Sheet onClose={close} closeLabel={copy.portion.close} closable={!busy}>
     <View>
       <Text accessibilityRole="header" style={styles.foodTitle}>{food.description}</Text>
@@ -315,7 +316,7 @@ function PortionEditor({ food, saltLimitG, meal, onMealChange, busy, error, clos
       <Text accessibilityLiveRegion="polite" accessibilityLabel={spoken(language, calories + ' kcal')} style={styles.calories}>
         {calories}<Text style={styles.unit}> kcal</Text>
       </Text>
-      <PortionSalt sodiumMg={valid && knownSaltG(food.sodiumMg) ? Number(food.sodiumMg) * scale : undefined} limitG={saltLimitG} />
+      <PortionSalt sodiumMg={valid && hasSalt ? Number(food.sodiumMg) * scale : undefined} limitG={saltLimitG} />
     </View>
     <Servings value={quantity} change={setQuantity} disabled={busy} />
     <Field label={t.servingSize(isServing(food.servingUnit) ? undefined : food.servingUnit)} editable={!busy}
@@ -327,12 +328,17 @@ function PortionEditor({ food, saltLimitG, meal, onMealChange, busy, error, clos
     <Action title={t.cancel} variant="text" disabled={busy} onPress={close} />
     <View>
       <SectionTitle>{copy.portion.facts}</SectionTitle>
-      {nutrientFields.filter(([key]) => food[key] != null).map(([key], index) => {
-        const value = (Number(food[key]) || 0) * scale;
-        const shown = key === 'sodiumMg' ? showNumber(language, saltG(value), 1) : foodNumber(language, value);
-        return <View key={key} style={[styles.nutrient, index > 0 && styles.line]}>
-          <Text style={styles.nutrientName}>{nutrientNames[language][key]}</Text>
-          <Text style={styles.nutrientText}>{valid ? shown : '—'} {nutrientUnit(language, key)}</Text>
+      {nutrientFields.filter(([key]) => mainNutrients.includes(key) || food[key] != null).map(([key], index) => {
+        const isSalt = key === 'sodiumMg';
+        const value = isSalt && !hasSalt ? undefined : known(food[key]);
+        const shown = value === undefined || !valid ? '—' : [
+          isSalt ? showNumber(language, saltG(value * scale), 1) : foodNumber(language, value * scale), nutrientUnit(language, key),
+        ].join(' ');
+        const name = nutrientNames[language][key];
+        return <View key={key} accessible accessibilityLabel={spoken(language, `${name}, ${shown}`)}
+          style={[styles.nutrient, index > 0 && styles.line]}>
+          <Text style={styles.nutrientName}>{name}</Text>
+          <Text style={styles.nutrientText}>{shown}</Text>
         </View>;
       })}
     </View>
