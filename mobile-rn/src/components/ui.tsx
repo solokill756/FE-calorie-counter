@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useState, type ComponentProps, type PropsWithChildren, type ReactNode } from 'react';
+import { useState, type ComponentProps, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
 export const colors = {
@@ -18,11 +18,11 @@ export const colors = {
   error: '#B3261E',
 };
 
-export function Screen({ children, title, white = false, padded = false }: PropsWithChildren<{
-  title?: string; white?: boolean; padded?: boolean;
+export function Screen({ children, title, white = false, padded = false, scrollRef }: PropsWithChildren<{
+  title?: string; white?: boolean; padded?: boolean; scrollRef?: Ref<ScrollView>;
 }>) {
   return (
-    <ScrollView style={white ? styles.white : styles.background}
+    <ScrollView ref={scrollRef} style={white ? styles.white : styles.background}
       contentContainerStyle={[styles.screen, padded && styles.padded]} keyboardShouldPersistTaps="handled">
       {title && <Text accessibilityRole="header" style={styles.heading}>{title}</Text>}
       {children}

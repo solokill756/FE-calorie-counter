@@ -4,7 +4,7 @@ type AccountCopy = {
   more: {
     guest: string;
     openProfile: string;
-    destinations: { '/profile': string; '/profile/goal': string };
+    destinations: { '/profile': string; '/profile?section=goal': string };
     signOut: string;
     deleteAccount: string;
     deleting: string;
@@ -48,7 +48,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
     more: {
       guest: 'Khách',
       openProfile: 'Mở hồ sơ',
-      destinations: { '/profile': 'Hồ sơ', '/profile/goal': 'Mục tiêu' },
+      destinations: { '/profile': 'Hồ sơ', '/profile?section=goal': 'Mục tiêu' },
       signOut: 'Đăng xuất',
       deleteAccount: 'Xoá tài khoản',
       deleting: 'Đang xoá tài khoản…',
@@ -92,7 +92,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
     more: {
       guest: 'ゲスト',
       openProfile: 'プロフィールを開く',
-      destinations: { '/profile': 'プロフィール', '/profile/goal': '目標' },
+      destinations: { '/profile': 'プロフィール', '/profile?section=goal': '目標' },
       signOut: 'ログアウト',
       deleteAccount: 'アカウントを削除',
       deleting: 'アカウントを削除しています…',
@@ -136,7 +136,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
     more: {
       guest: 'Guest',
       openProfile: 'Open profile',
-      destinations: { '/profile': 'Profile', '/profile/goal': 'Goal' },
+      destinations: { '/profile': 'Profile', '/profile?section=goal': 'Goal' },
       signOut: 'Sign out',
       deleteAccount: 'Delete account',
       deleting: 'Deleting your account…',

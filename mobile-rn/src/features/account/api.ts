@@ -27,6 +27,8 @@ export type UserProfile = {
   nutritionalThresholds?: { nutrient: string; minAmount?: number | null; maxAmount?: number | null; unit?: string }[];
   nutritionTargets?: {
     targetCalories: number;
+    /** True when the person typed the calories. */
+    customCalories?: boolean;
     proteinG: number;
     carbsG: number;
     fatG: number;
