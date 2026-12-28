@@ -1,16 +1,24 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import Nutrition from '../../../app/nutrition';
+import { resetLanguageForTests, useLabelLanguage } from '../../labels/language';
 import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
+import { nutrientNames, nutrientUnit } from '../nutrient-names';
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 const fullDay = { totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 };
 let mockDay: object = fullDay;
 let mockWeek: object[] = [];
 let mockParams: { date?: string } = {};
-jest.mock('expo-router', () => ({ Stack: { Screen: ({ options }: { options: { headerRight(): ReactNode } }) => options.headerRight() }, useLocalSearchParams: () => mockParams }));
+let mockTitle: string | undefined;
+let mockLogs: object[] = [{ foodName: 'Rice', loggedOn: '2026-12-28' }];
+jest.mock('expo-router', () => ({ Stack: { Screen: ({ options }: { options: { title?: string; headerRight(): ReactNode } }) => {
+  mockTitle = options.title;
+  return options.headerRight();
+} }, useLocalSearchParams: () => mockParams }));
 const profile = {
   nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
   nutritionalThresholds: [{ nutrient: 'sodium', maxAmount: 1500, unit: 'mg' }] as object[],
@@ -21,7 +29,7 @@ jest.mock('../api', () => ({
   createNutritionApi: () => ({
     day: async () => mockDay,
     range: async () => mockWeek,
-    logs: async () => [{ foodName: 'Rice', loggedOn: '2026-12-28' }],
+    logs: async () => mockLogs,
   }),
 }));
 const mockFiles = new Set<string>();
@@ -41,11 +49,29 @@ jest.mock('expo-file-system', () => ({
   },
 }));
 const mockShare = jest.fn();
-jest.mock('expo-sharing', () => ({ isAvailableAsync: async () => true, shareAsync: (uri: string) => mockShare(uri) }));
+let mockCanShare = true;
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: async () => mockCanShare,
+  shareAsync: (uri: string, options: object) => mockShare(uri, options),
+}));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
+/** Loaded before the screen opens, as in the app. */
+async function speak(language: string) {
+  await AsyncStorage.setItem('label-language', language);
+  resetLanguageForTests();
+  const { result, unmount } = renderHook(() => useLabelLanguage());
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  unmount();
+}
+beforeEach(() => speak('en'));
 
 function show() {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })}>
+    <QueryClientProvider client={new QueryClient({
+      defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } },
+    })}>
       <Nutrition />
     </QueryClientProvider>,
   );
@@ -55,10 +81,10 @@ test('shows the eight main nutrients and the rest behind Show all', async () => 
   show();
   expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
-  for (const label of ['Calories', 'Protein', 'Fat', 'Carbs', 'Salt', 'Sugars', 'Saturated fat', 'Fiber']) {
+  for (const label of ['Energy', 'Protein', 'Fat', 'Carbs', 'Salt', 'Sugars', 'Saturated fat', 'Fiber']) {
     expect(screen.getAllByText(label).length).toBeGreaterThan(0);
   }
-  expect(screen.getByText('2000 kcal')).toBeOnTheScreen();
+  expect(screen.getByText('2,000 kcal')).toBeOnTheScreen();
   for (const label of ['Vitamin C', 'Cholesterol', 'Potassium']) expect(screen.queryByText(label)).not.toBeOnTheScreen();
   expect(screen.getByRole('button', { name: 'Show all' })).toBeCollapsed();
   fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
@@ -74,12 +100,33 @@ test('names the main nutrients by their food field', () => {
     'saturatedFatG', 'dietaryFibersG']);
 });
 
-test('keeps every nutrient in the CSV, with sodium still in milligrams', () => {
-  const [header, row] = nutritionCsv([{ loggedOn: '2026-12-28', sodiumMg: 433, folateDfeUg: 7 }]).split('\r\n');
-  for (const [, , label, unit] of nutrientFields) expect(header.split(',')).toContain(`${label} (${unit})`);
-  expect(header).toContain('Sodium (mg)');
-  expect(row.split(',')).toContain('433');
+test.each(['vi', 'ja', 'en'] as const)('keeps every nutrient in the %s CSV, with salt in grams', (language) => {
+  const [header, row] = nutritionCsv([{ loggedOn: '2026-12-28', sodiumMg: '787', folateDfeUg: 7 }], language).split('\r\n');
+  for (const [key] of nutrientFields) {
+    expect(header.split(',')).toContain(`${nutrientNames[language][key]} (${nutrientUnit(language, key)})`);
+  }
+  expect(header).not.toMatch(/Sodium|Natri|ナトリウム/);
+  expect(row.split(',')).toContain('2');
+  expect(row).not.toContain('787');
 });
+
+// Without the mark, Excel reads the file in the code page of the computer and garbles Vietnamese and Japanese.
+test('starts with the UTF-8 mark and names columns and meals in the chosen language', () => {
+  const logs = [{ loggedOn: '2026-12-28', meal: 'BREAKFAST', foodName: 'Phở bò' },
+    { loggedOn: '2026-12-28', mealType: 'snack', foodName: 'おにぎり' }];
+  const vi = nutritionCsv(logs, 'vi');
+  expect(vi.startsWith('\uFEFFNgày,Bữa,Tên món,')).toBe(true);
+  expect(vi).toContain('2026-12-28,Bữa sáng,Phở bò,');
+  expect(vi).toContain(',Lượng mỗi phần,Số phần\r\n');
+  const ja = nutritionCsv(logs, 'ja');
+  expect(ja.startsWith('\uFEFF日付,食事,食品名,')).toBe(true);
+  expect(ja).toContain('2026-12-28,間食,おにぎり,');
+});
+
+test.each(['=1+1', '+1', '-1', '@SUM(A1)', '  =1', '\t=1', '\u3000=1', '＝1+1', '＋1', '－1', '＠a'])(
+  'does not let the food name %j run as a formula', (name) => {
+    expect(nutritionCsv([{ foodName: name }], 'en').split('\r\n')[1].split(',')[2]).toBe(`'${name}`);
+  });
 
 test('switches from the calorie summary to nutrients and macros without leaving the report', async () => {
   show();
@@ -109,7 +156,7 @@ test.each([
   expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
   fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
-  for (const goal of ['≥4700 mg', '≤110 g', '≥25 g']) expect(screen.queryAllByText(goal)).toHaveLength(shown ? 1 : 0);
+  for (const goal of ['≥4,700 mg', '≤110 g', '≥25 g']) expect(screen.queryAllByText(goal)).toHaveLength(shown ? 1 : 0);
   expect(screen.queryByText('100 g')).toBeNull();
   for (const goal of ['≤3.8 g', '≤300 mg', '225 g', '60 g']) expect(screen.getByText(goal)).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
@@ -201,5 +248,56 @@ test('exports also when an older file cannot be deleted, and still clears the ne
   await exported();
   expect([...mockFiles]).toEqual(['cache/nutrition-locked.csv', mockShare.mock.calls[0][0]]);
   expect(screen.queryByRole('alert')).toBeNull();
+  mockFiles.clear();
+});
+
+test.each([
+  ['vi', 'Dinh dưỡng', ['Calo', 'Dinh dưỡng', '3 chất chính'], 'Tuần', 'Mục tiêu ngày · 2.000 kcal', 'CN 27/12',
+    ['Chất', 'Đã ăn', 'Mức', 'Còn lại', 'Muối', '0,9 g', '≤3,8 g'], 'Xem tất cả', 'Mục tiêu 100 g', 'Xuất file CSV'],
+  ['ja', '栄養', ['カロリー', '栄養素', 'PFCバランス'], '週', '1日の目標 · 2,000 kcal', '12/27(日)',
+    ['合計', '目標', '残り', '食塩相当量', '0.9 g', '≤3.8 g'], 'すべて表示', '目標 100 g', 'CSVを書き出す'],
+])('is fully in %s', async (language, title, tabs, week, goal, date, table, showAll, macroGoal, exportLabel) => {
+  await speak(language);
+  mockParams = { date: '2026-12-27' };
+  show();
+  expect(await screen.findByText(goal)).toBeOnTheScreen();
+  expect(mockTitle).toBe(title);
+  expect(screen.getByText(date)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: exportLabel })).toBeOnTheScreen();
+  expect(screen.getByRole('tab', { name: week })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: tabs[1] }));
+  for (const text of table) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: showAll })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: tabs[2] }));
+  expect(screen.getByText(macroGoal)).toBeOnTheScreen();
+  mockParams = {};
+});
+
+test.each([
+  ['there is nothing to export', () => { mockLogs = []; }, 'この期間に書き出せる食事の記録はありません。'],
+  ['the device cannot share', () => { mockCanShare = false; }, 'この端末ではファイルを共有できません。'],
+  ['sharing failed', () => { mockShare.mockRejectedValue(new Error('Another share request is being processed')); },
+    '書き出せませんでした。もう一度お試しください。'],
+])('says in Japanese that %s', async (_, arrange, sentence) => {
+  await speak('ja');
+  mockShare.mockReset();
+  arrange();
+  show();
+  await screen.findByText('800 kcal');
+  fireEvent.press(screen.getByRole('button', { name: 'CSVを書き出す' }));
+  expect(await screen.findByText(sentence)).toBeOnTheScreen();
+  mockLogs = [{ foodName: 'Rice', loggedOn: '2026-12-28' }];
+  mockCanShare = true;
+});
+
+test('writes and titles the export in Vietnamese', async () => {
+  await speak('vi');
+  mockShare.mockReset().mockResolvedValue(undefined);
+  mockFiles.clear();
+  show();
+  await screen.findByText('800 kcal');
+  fireEvent.press(screen.getByRole('button', { name: 'Xuất file CSV' }));
+  await waitFor(() => expect(mockShare).toHaveBeenCalledWith(expect.any(String),
+    { mimeType: 'text/csv', dialogTitle: 'Xuất nhật ký dinh dưỡng' }));
   mockFiles.clear();
 });

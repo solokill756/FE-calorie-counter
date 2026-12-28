@@ -1,4 +1,9 @@
+import { todayCopy } from '../diary/today-copy';
+import type { LabelLanguage } from '../labels/language';
 import { nutrientFields } from './fields';
+import { nutrientNames, nutrientUnit } from './nutrient-names';
+import { nutritionCopy } from './nutrition-copy';
+import { saltG } from './salt';
 
 export type ExportLog = {
   loggedOn?: string;
@@ -15,7 +20,8 @@ export type ExportLog = {
 
 function escapeCell(value: unknown) {
   const raw = String(value ?? '');
-  const text = typeof value === 'string' && /^[\t\r\n ]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+  // Japanese input methods type the full-width signs, which Excel there also takes as the start of a formula.
+  const text = typeof value === 'string' && /^\s*[=+@\-＝＋＠－]/.test(raw) ? `'${raw}` : raw;
   return /[,"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -23,13 +29,22 @@ function day(log: ExportLog) {
   return (log.loggedOn ?? log.date ?? log.loggedAt ?? log.LoggedAt ?? '').slice(0, 10);
 }
 
-export function nutritionCsv(items: ExportLog[]) {
-  const headings = ['Date', 'Meal', 'Food Name', ...nutrientFields.map(([, , label, unit]) => `${label} (${unit})`),
-    'Serving Size', 'Servings'];
+function mealName(language: LabelLanguage, meal = '') {
+  const names: Partial<Record<string, string>> = todayCopy[language].meals;
+  return names[meal.toLowerCase()] ?? meal;
+}
+
+export function nutritionCsv(items: ExportLog[], language: LabelLanguage) {
+  const { date, foodName } = nutritionCopy[language];
+  const { meal, servingSize, servings } = todayCopy[language];
+  const headings = [date, meal, foodName,
+    ...nutrientFields.map(([key]) => `${nutrientNames[language][key]} (${nutrientUnit(language, key)})`),
+    servingSize(), servings];
   const logs = [...items].sort((first, second) => day(first).localeCompare(day(second)));
   const rows = logs.map((log) => [
-    day(log), log.meal ?? log.mealType, log.foodName ?? log.food?.description,
-    ...nutrientFields.map(([key]) => log[key] ?? 0), log.servingSize ?? 0, log.numberOfServings ?? 0,
+    day(log), mealName(language, log.meal ?? log.mealType), log.foodName ?? log.food?.description,
+    ...nutrientFields.map(([key]) => (key === 'sodiumMg' ? saltG(Number(log[key] ?? 0)) : log[key] ?? 0)), log.servingSize ?? 0, log.numberOfServings ?? 0,
   ]);
-  return [headings, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n') + '\r\n';
+  // The mark at the start makes Excel read the file as UTF-8.
+  return '\uFEFF' + [headings, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n') + '\r\n';
 }

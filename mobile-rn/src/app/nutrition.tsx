@@ -7,22 +7,28 @@ import Svg, { Circle } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { knownTotals, type Diary } from '../features/diary/api';
+import { keyDay, showNumber, todayCopy } from '../features/diary/today-copy';
+import { useLabelLanguage } from '../features/labels/language';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
 import { createExport } from '../features/nutrition/export-files';
 import { mainNutrientFields, nutrientFields, otherNutrientFields } from '../features/nutrition/fields';
+import { nutrientNames, nutrientUnit } from '../features/nutrition/nutrient-names';
+import { nutritionCopy } from '../features/nutrition/nutrition-copy';
 import { nutrientKey, ownLevels } from '../features/nutrition/own-levels';
 import { saltG } from '../features/nutrition/salt';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
-const sections = ['Calories', 'Nutrients', 'Macros'] as const;
-const periods = ['Day', 'Week'] as const;
-const dateFormatter = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' });
-const weekdayFormatter = new Intl.DateTimeFormat('en', { weekday: 'short' });
+const sections = ['calories', 'nutrients', 'macros'] as const;
+const weekdays = {
+  vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+  ja: ['日', '月', '火', '水', '木', '金', '土'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+};
 const macroRows = [
-  { label: 'Protein', key: 'totalProtein', targetKey: 'proteinG', color: '#1565C0', energyPerGram: 4 },
-  { label: 'Carbs', key: 'totalCarbs', targetKey: 'carbsG', color: '#E65100', energyPerGram: 4 },
-  { label: 'Fat', key: 'totalFat', targetKey: 'fatG', color: '#6A1B9A', energyPerGram: 9 },
+  { label: 'protein', key: 'totalProtein', targetKey: 'proteinG', color: '#1565C0', energyPerGram: 4 },
+  { label: 'carbs', key: 'totalCarbs', targetKey: 'carbsG', color: '#E65100', energyPerGram: 4 },
+  { label: 'fat', key: 'totalFat', targetKey: 'fatG', color: '#6A1B9A', energyPerGram: 9 },
 ] as const;
 type TotalKey = (typeof nutrientFields)[number][1];
 const thresholdNames: Partial<Record<TotalKey, string>> = {
@@ -36,13 +42,11 @@ function thresholdName(value: string) {
   return normalized === 'dietaryfiber' || normalized === 'dietaryfibers' ? 'fiber' : normalized;
 }
 
-function amountLabel(value: number, unit: string) {
-  return (Math.round(value * 100) / 100) + ' ' + unit;
-}
-
-function formatDate(key: string) {
-  const date = parseLocalDate(key);
-  return date ? dateFormatter.format(date) : key;
+/** Why there is no file, said in the language of the screen. */
+class NoExport extends Error {
+  constructor(readonly reason: 'nothingToExport' | 'noSharing') {
+    super(reason);
+  }
 }
 
 function NutritionMeter({ consumed, target, color }: { consumed: number; target: number; color: string }) {
@@ -50,7 +54,7 @@ function NutritionMeter({ consumed, target, color }: { consumed: number; target:
   return <View style={styles.track}><View style={[styles.fill, { width, backgroundColor: color }]} /></View>;
 }
 
-function MacroRing({ slices }: { slices: { label: string; color: string; calories: number }[] }) {
+function MacroRing({ slices, empty }: { slices: { label: string; color: string; calories: number }[]; empty: string }) {
   const total = slices.reduce((sum, slice) => sum + slice.calories, 0);
   const ringLength = 2 * Math.PI * 49;
   let offset = 0;
@@ -63,7 +67,7 @@ function MacroRing({ slices }: { slices: { label: string; color: string; calorie
 
   return <View accessible accessibilityRole="image"
     accessibilityLabel={arcs.length ? arcs.map(({ label, fraction }) => label + ' ' + Math.round(fraction * 100) + '%').join(', ')
-      : 'No macros for this period'} style={styles.ring}>
+      : empty} style={styles.ring}>
     <Svg width={124} height={124} style={StyleSheet.absoluteFill}>
       <Circle cx={62} cy={62} r={49} fill="none" stroke={colors.track} strokeWidth={16} />
       {arcs.map(({ label, color, fraction, offset: start }) => <Circle key={label}
@@ -77,10 +81,15 @@ function MacroRing({ slices }: { slices: { label: string; color: string; calorie
 export default function Nutrition() {
   const { api, profile } = useSession();
   const service = createNutritionApi(api);
+  const { language } = useLabelLanguage();
+  const t = nutritionCopy[language];
+  const words = todayCopy[language];
+  // Up to two decimals, as the figures were logged.
+  const figure = (value: number) => new Intl.NumberFormat(words.locale, { maximumFractionDigits: 2 }).format(value);
   const { date } = useLocalSearchParams<{ date?: string }>();
   const [end, setEnd] = useState(() => (date && parseLocalDate(date) ? date : localDateKey(new Date())));
   const [week, setWeek] = useState(false);
-  const [section, setSection] = useState<(typeof sections)[number]>('Calories');
+  const [section, setSection] = useState<(typeof sections)[number]>('calories');
   const [showAll, setShowAll] = useState(false);
   const start = week ? nextDate(end, -6) : end;
   const data = useQuery({
@@ -94,10 +103,10 @@ export default function Nutrition() {
   const share = useMutation({
     mutationFn: async () => {
       const logs = await service.logs(start, end);
-      if (!logs.length) throw new Error('There are no foods to export for this period.');
-      if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable on this device.');
-      await Sharing.shareAsync(createExport(`${start}-${end}`, nutritionCsv(logs)),
-        { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
+      if (!logs.length) throw new NoExport('nothingToExport');
+      if (!(await Sharing.isAvailableAsync())) throw new NoExport('noSharing');
+      await Sharing.shareAsync(createExport(`${start}-${end}`, nutritionCsv(logs, language)),
+        { mimeType: 'text/csv', dialogTitle: t.exportTitle });
     },
   });
   const { targets, limits } = ownLevels(profile);
@@ -125,7 +134,7 @@ export default function Nutrition() {
   const calorieBars = Array.from({ length: 7 }, (_, index) => {
     const key = nextDate(start, index);
     const day = parseLocalDate(key);
-    return { key, label: day ? weekdayFormatter.format(day) : key, value: dailyCalories.get(key) ?? 0 };
+    return { key, label: day ? weekdays[language][day.getDay()] : key, value: dailyCalories.get(key) ?? 0 };
   });
   const maxCalories = Math.max(1, dailyGoal ?? 0, ...calorieBars.map(({ value }) => value));
 
@@ -148,31 +157,33 @@ export default function Nutrition() {
   return (
     <Screen>
       <Stack.Screen options={{
-        headerRight: () => <IconAction label="Export CSV" icon="ios-share" disabled={share.isPending}
+        title: t.title,
+        headerRight: () => <IconAction label={t.export} icon="ios-share" disabled={share.isPending}
           onPress={() => share.mutate()} />,
       }} />
-      <ChoiceTabs<(typeof sections)[number]> options={sections} value={section} onChange={setSection} />
+      <ChoiceTabs options={sections.map((name) => t[name])} value={t[section]}
+        onChange={(label) => setSection(sections.find((name) => t[name] === label)!)} />
       <Card>
-        <ChoiceTabs options={periods} value={week ? 'Week' : 'Day'} onChange={(period) => setWeek(period === 'Week')} />
+        <ChoiceTabs options={[t.day, t.week]} value={week ? t.week : t.day} onChange={(period) => setWeek(period === t.week)} />
         <View style={styles.period}>
-          <IconAction label="Previous period" icon="chevron-left" onPress={() => setEnd(nextDate(end, -periodDays))} />
-          <Text style={styles.periodLabel}>{week ? `${formatDate(start)} – ${formatDate(end)}` : formatDate(end)}</Text>
-          <IconAction label="Next period" icon="chevron-right" onPress={() => setEnd(nextDate(end, periodDays))} />
+          <IconAction label={t.previous} icon="chevron-left" onPress={() => setEnd(nextDate(end, -periodDays))} />
+          <Text style={styles.periodLabel}>{week ? `${keyDay(language, start)} – ${keyDay(language, end)}` : keyDay(language, end)}</Text>
+          <IconAction label={t.next} icon="chevron-right" onPress={() => setEnd(nextDate(end, periodDays))} />
         </View>
       </Card>
       {data.isPending && <Loading />}
-      <Message error={data.error} retry={() => void data.refetch()} />
-      {data.isSuccess && !reports.length && <Card><Body>No nutrition data for this period.</Body></Card>}
-      {reports.length > 0 && section === 'Calories' && <Card>
-        <SectionTitle icon="local-fire-department">Calories</SectionTitle>
-        <Text style={styles.calories}>{unknown.has('totalCalories') ? '—' : calorieTotal} kcal</Text>
+      <Message error={data.error && words.loadFailed} retry={() => void data.refetch()} />
+      {data.isSuccess && !reports.length && <Card><Body>{t.noData}</Body></Card>}
+      {reports.length > 0 && section === 'calories' && <Card>
+        <SectionTitle icon="local-fire-department">{t.calories}</SectionTitle>
+        <Text style={styles.calories}>{unknown.has('totalCalories') ? '—' : figure(calorieTotal)} kcal</Text>
         {dailyGoal != null && <>
           <NutritionMeter consumed={calorieTotal} target={dailyGoal * periodDays} color={colors.action} />
-          <Text style={styles.muted}>{week ? 'Weekly goal' : 'Daily goal'} · {dailyGoal * periodDays} kcal</Text>
+          <Text style={styles.muted}>{week ? t.weeklyGoal : t.dailyGoal} · {figure(dailyGoal * periodDays)} kcal</Text>
         </>}
         {week && <View style={styles.bars}>
           {calorieBars.map(({ key, label, value }) => <View key={key} accessible
-            accessibilityLabel={key + ', ' + value + ' kcal'} style={styles.barColumn}>
+            accessibilityLabel={keyDay(language, key) + ', ' + figure(value) + ' kcal'} style={styles.barColumn}>
             <View style={styles.barArea}>
               <View style={[styles.bar, { height: Math.max(2, value / maxCalories * 100),
                 backgroundColor: value > 0 ? colors.action : colors.track }]} />
@@ -181,22 +192,22 @@ export default function Nutrition() {
           </View>)}
         </View>}
       </Card>}
-      {reports.length > 0 && section === 'Nutrients' && <Card>
-        <SectionTitle icon="restaurant">Nutrients</SectionTitle>
+      {reports.length > 0 && section === 'nutrients' && <Card>
+        <SectionTitle icon="restaurant">{t.nutrients}</SectionTitle>
         <View style={[styles.tableRow, styles.tableHeader]}>
-          <Text style={styles.tableName}>Nutrient</Text>
-          <Text style={styles.tableCell}>Total</Text>
-          <Text style={styles.tableCell}>Goal</Text>
-          <Text style={styles.tableCell}>Left</Text>
+          <Text style={styles.tableName}>{t.nutrient}</Text>
+          <Text style={styles.tableCell}>{t.total}</Text>
+          <Text style={styles.tableCell}>{t.goal}</Text>
+          <Text style={styles.tableCell}>{t.left}</Text>
         </View>
-        {(showAll ? [...mainNutrientFields, ...otherNutrientFields] : mainNutrientFields).map(([, key, label, unit]) => {
+        {(showAll ? [...mainNutrientFields, ...otherNutrientFields] : mainNutrientFields).map(([field, key, , unit]) => {
           // Salt is what Japanese labels and limits use; the server counts milligrams of sodium.
-          const salt = key === 'totalSodiumMg';
-          const show = (value: number) => salt ? saltG(value).toFixed(1) + ' g' : amountLabel(value, unit);
+          const show = (value: number) => (key === 'totalSodiumMg'
+            ? showNumber(language, saltG(value), 1) : figure(value)) + ' ' + nutrientUnit(language, field);
           const amount = total(key);
           const goal = nutrientGoal(key, unit);
           return <View key={key} style={styles.tableRow}>
-            <Text style={styles.tableName}>{salt ? 'Salt' : label}</Text>
+            <Text style={styles.tableName}>{nutrientNames[language][field]}</Text>
             <Text style={[styles.tableCell, goal?.kind === 'max' && amount > goal.value && styles.overLimit]}>
               {unknown.has(key) ? '—' : show(amount)}
             </Text>
@@ -206,28 +217,28 @@ export default function Nutrition() {
             <Text style={styles.tableCell}>{goal && !unknown.has(key) ? show(Math.max(0, goal.value - amount)) : '—'}</Text>
           </View>;
         })}
-        <Action title={showAll ? 'Show main only' : 'Show all'} variant="text" expanded={showAll}
+        <Action title={showAll ? t.showMain : t.showAll} variant="text" expanded={showAll}
           onPress={() => setShowAll(!showAll)} />
       </Card>}
-      {reports.length > 0 && section === 'Macros' && <Card>
-        <SectionTitle icon="pie-chart">Macros</SectionTitle>
-        <MacroRing slices={macroValues} />
+      {reports.length > 0 && section === 'macros' && <Card>
+        <SectionTitle icon="pie-chart">{t.macros}</SectionTitle>
+        <MacroRing slices={macroValues.map((row) => ({ ...row, label: words[row.label] }))} empty={t.noMacros} />
         {macroValues.map(({ label, key, targetKey, color, consumed }) => {
           const goal = targets?.[targetKey];
           return <View key={key} style={styles.macro}>
             <View style={styles.nutrient}>
-              <Text style={styles.muted}>{label}</Text>
-              <Text style={styles.value}>{unknown.has(key) ? '—' : consumed} g</Text>
+              <Text style={styles.muted}>{words[label]}</Text>
+              <Text style={styles.value}>{unknown.has(key) ? '—' : figure(consumed)} g</Text>
             </View>
             {goal != null && <>
               <NutritionMeter consumed={consumed} target={goal * periodDays} color={color} />
-              <Text style={styles.muted}>Goal {goal * periodDays} g</Text>
+              <Text style={styles.muted}>{t.goalAmount(figure(goal * periodDays))}</Text>
             </>}
           </View>;
         })}
       </Card>}
       {share.isPending && <Loading />}
-      <Message error={share.error} />
+      <Message error={share.error && t[share.error instanceof NoExport ? share.error.reason : 'exportFailed']} />
     </Screen>
   );
 }
