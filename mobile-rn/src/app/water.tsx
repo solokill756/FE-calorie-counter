@@ -11,7 +11,7 @@ import { useLabelLanguage } from '../features/labels/language';
 import { BigRing } from '../features/nutrition/big-ring';
 import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
-import { isCounted, useAddWater, type Glass, type WaterOutcome } from '../features/water/use-add-water';
+import { useAddWater, type Glass, type WaterOutcome } from '../features/water/use-add-water';
 import { waterCopy } from '../features/water/water-copy';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
@@ -67,7 +67,7 @@ export default function Water() {
     },
   });
   const counted = save.variables?.action === 'add'
-    && isCounted(save.error, save.variables, save.variables.day === date ? mealWater.data?.amountMl : undefined);
+    && addWater.counted(save.error, save.variables, save.variables.day === date ? mealWater.data?.amountMl : undefined);
   const dayName = (key: string) => (parseLocalDate(key) && key !== today ? keyDay(language, key) : undefined);
   const formDay = dayName(entryDay);
   const savedDay = save.variables && save.variables.day !== date ? keyDay(language, save.variables.day) + ': ' : '';

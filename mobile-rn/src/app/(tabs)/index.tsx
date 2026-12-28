@@ -21,7 +21,7 @@ import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
 import { ownLevels } from '../../features/nutrition/own-levels';
 import { saltG } from '../../features/nutrition/salt';
-import { isCounted, useAddWater, type Glass } from '../../features/water/use-add-water';
+import { useAddWater, type Glass } from '../../features/water/use-add-water';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -169,11 +169,7 @@ export default function Today() {
   const heldByNote = useHeldDay(date, isToday, note.trim() !== savedNote);
 
   const ownWater = addWater.variables?.day === date;
-  // Once seen it stays so: the total may change again, and this may be asked from another day.
-  const [arrived, setArrived] = useState<Glass>();
-  const glass = addWater.variables;
-  if (ownWater && arrived !== glass && isCounted(addWater.error, glass, known(data?.waterLog?.amountMl))) setArrived(glass);
-  const counted = glass !== undefined && arrived === glass;
+  const counted = sendWater.counted(addWater.error, addWater.variables, ownWater ? known(data?.waterLog?.amountMl) : undefined);
   const failures = [
     remove.isError && { of: 'remove', day: remove.variables.day, text: failureText(language, remove.error, 'remove') },
     copy.isError && { of: 'copy', day: copy.variables.day, text: failureText(language, copy.error, 'copy') },

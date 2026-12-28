@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { randomUUID } from 'expo-crypto';
 import Water from '../../../app/water';
@@ -384,6 +384,22 @@ describe('adding again after an unknown outcome', () => {
     await add();
     expect(ids()).toEqual(['request-1', 'request-2']);
     expect(total).toBe(1100);
+  });
+
+  test('stays counted when the total changes again, so the next tap is another glass', async () => {
+    await open();
+    await lose('no answer');
+    await reload();
+    expect(screen.getByText(counted)).toBeOnTheScreen();
+    // Another phone adds some.
+    total = 1300;
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await screen.findByText('1,300');
+    focusManager.setFocused(undefined);
+    expect(screen.getByText(counted)).toBeOnTheScreen();
+    await add();
+    expect(ids()).toEqual(['request-1', 'request-2']);
+    expect(total).toBe(1550);
   });
 
   test('stays unsure while the day cannot be read', async () => {
