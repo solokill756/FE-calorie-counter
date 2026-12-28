@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, colors, Message } from '../../components/ui';
+import { Body, Card, colors, Message } from '../../components/ui';
 import { useSession } from '../account/session';
 import type { LabelLanguage } from '../labels/language';
 import { hasCondition } from '../nutrition/own-levels';
@@ -10,8 +10,10 @@ import { showNumber, spoken, todayCopy } from './today-copy';
 export const GLASS_ML = 200;
 
 /** The saving is kept by the screen, because this row is not there while another day loads. */
-export function WaterRow({ date, water, language, saving, failure, onAdd }: {
-  date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failure?: string; onAdd(): void;
+export function WaterRow({ date, water, language, saving, failure, counted, onAdd }: {
+  date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failure?: string;
+  /** An earlier try without an answer had arrived, so it was not added twice. */
+  counted: boolean; onAdd(): void;
 }) {
   const t = todayCopy[language];
   const { profile } = useSession();
@@ -33,6 +35,7 @@ export function WaterRow({ date, water, language, saving, failure, onAdd }: {
         </Pressable>
       </View>
       <Message error={failure} />
+      {counted && <View accessibilityLiveRegion="polite"><Body>{t.waterCounted}</Body></View>}
     </Card>
   );
 }

@@ -270,6 +270,34 @@ test('says so when water could not be saved, and lets it be tried again', async 
   expect(writes()[1]).toEqual(writes()[0]);
 });
 
+test('water with a lost answer and an unknown total is counted once, says so, and the next tap adds more', async () => {
+  let total = 600;
+  const seen = new Set<unknown>();
+  answerSave = async () => {
+    const { requestId } = mockRequest.mock.lastCall![1].body;
+    if (!seen.has(requestId)) total += 200;
+    seen.add(requestId);
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: total, targetMl: 2000 } };
+    if (writes().length === 1) throw new TypeError('Network request failed');
+  };
+  diaries['2026-12-27'] = { ...eaten, waterLog: null };
+  await open();
+  const tap = async (count: number) => {
+    fireEvent.press(button('Thêm 200 ml nước'));
+    await waitFor(() => expect(writes()).toHaveLength(count));
+    await waitFor(() => expect(button('Thêm 200 ml nước')).toBeEnabled());
+  };
+  const counted = 'Nước của lần bấm trước đã được tính một lần. Bấm lại nếu bạn muốn thêm nữa.';
+  await tap(1);
+  expect(await screen.findByText(todayCopy.vi.saveUnknown)).toBeOnTheScreen();
+  await tap(2);
+  expect(await screen.findByText(counted)).toBeOnTheScreen();
+  expect(total).toBe(800);
+  await tap(3);
+  expect(await screen.findByText('1.000 / 2.000 ml')).toBeOnTheScreen();
+  expect(screen.queryByText(counted)).toBeNull();
+});
+
 test('has no button to complete the day and still edits the note of a completed one', async () => {
   diaries['2026-12-27'] = { ...eaten, isCompleted: true, note: 'cũ' };
   await open();
