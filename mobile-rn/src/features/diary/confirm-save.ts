@@ -14,6 +14,12 @@ export class UnknownOutcomeError extends Error {
   }
 }
 
+/** The day as the server has it, outside the query cache, where another save or another account could change what comes back. */
+export function readDay(api: ApiClient, day: string): Promise<Diary> {
+  return within(READ_TIMEOUT_MS, (signal) => createDiaryApi(api).getDiary(day, signal))
+    .catch(() => { throw new UnknownOutcomeError(); });
+}
+
 /** Whether the server itself answered with an error, so that nothing was changed. */
 export function isRefusal(error: unknown) {
   return error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status);
@@ -36,7 +42,6 @@ export function mayTakeNewId(error: unknown, repeat: boolean) {
  * Runs `save`, a change to `day`, and decides once whether it arrived. For use inside a `mutationFn`.
  * An answer of the server is final. When the reply was lost, the day is read again: with the change in it
  * (`arrived`) this returns as after a normal save, without it the original error is thrown. `undefined` means the day does not tell.
- * The day is read outside the query cache, where another save or another account could change what comes back.
  */
 export async function confirmSave({ api, day, save, arrived }: {
   api: ApiClient; day: string; save(): Promise<unknown>; arrived(diary: Diary): boolean | undefined;
@@ -45,9 +50,7 @@ export async function confirmSave({ api, day, save, arrived }: {
     await save();
   } catch (error) {
     if (isRefusal(error)) throw error;
-    const diary = await within(READ_TIMEOUT_MS, (signal) => createDiaryApi(api).getDiary(day, signal))
-      .catch(() => { throw new UnknownOutcomeError(); });
-    const outcome = arrived(diary);
+    const outcome = arrived(await readDay(api, day));
     if (outcome === undefined) throw new UnknownOutcomeError();
     if (!outcome) throw error;
   }

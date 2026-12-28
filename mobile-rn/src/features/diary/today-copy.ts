@@ -67,6 +67,8 @@ type TodayCopy = {
   added: (name: string, place: string) => string;
   /** An earlier try, whose reply was lost, had arrived. */
   alreadyThere: (name: string, place: string) => string;
+  /** The same for water, whose earlier try got no answer. */
+  waterCounted: string;
   addFailed: (name: string, place: string) => string;
   addUnknown: (name: string, place: string) => string;
   /** What the server takes as one addition of water. */
@@ -147,7 +149,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: 'Chưa ghi món nào trong 30 ngày qua.',
     portions: (count) => `${count} phần`,
     added: (name, place) => `Đã thêm ${name} vào ${place}.`,
-    alreadyThere: (name, place) => `${name} đã có trong ${place} từ lần bấm trước.`,
+    alreadyThere: (name, place) => `${name} đã có trong ${place} từ lần bấm trước. Hãy thêm lại nếu bạn muốn một phần nữa.`,
+    waterCounted: 'Nước của lần bấm trước đã được tính một lần. Bấm lại nếu bạn muốn thêm nữa.',
     addFailed: (name, place) => `Chưa thêm được ${name} vào ${place}. Hãy thử lại.`,
     addUnknown: (name, place) => `Mất kết nối, chưa rõ đã thêm ${name} vào ${place} hay chưa. Thử lại cũng chỉ thêm một lần.`,
     waterRange: 'Mỗi lần thêm được từ 50 đến 3.000 ml.',
@@ -212,7 +215,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: '過去30日間の食事の記録はありません。',
     portions: (count) => `${count}食分`,
     added: (name, place) => `${place}に${name}を追加しました。`,
-    alreadyThere: (name, place) => `${name}は前回の操作で${place}に追加済みです。`,
+    alreadyThere: (name, place) => `${name}は前回の操作で${place}に追加済みです。もう1つ追加する場合は、もう一度追加してください。`,
+    waterCounted: '前回押した分の水は1回分だけ記録されています。さらに追加する場合は、もう一度押してください。',
     addFailed: (name, place) => `${place}に${name}を追加できませんでした。もう一度お試しください。`,
     addUnknown: (name, place) =>
       `通信が切れたため、${place}に${name}を追加できたか確認できません。もう一度試しても、二重には追加されません。`,
@@ -278,7 +282,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     againEmpty: 'Nothing logged in the last 30 days.',
     portions: (count) => `${count} ${count === '1' ? 'serving' : 'servings'}`,
     added: (name, place) => `Added ${name} to ${place}.`,
-    alreadyThere: (name, place) => `${name} is already in ${place} from your earlier tap.`,
+    alreadyThere: (name, place) => `${name} is already in ${place} from your earlier tap. Add it again if you want another.`,
+    waterCounted: 'The water from your earlier tap has been counted once. Tap again to add more.',
     addFailed: (name, place) => `Could not add ${name} to ${place}. Please try again.`,
     addUnknown: (name, place) =>
       `The connection was lost, so ${name} may already be in ${place}. Trying again will not add it twice.`,

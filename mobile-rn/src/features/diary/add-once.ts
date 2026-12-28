@@ -4,8 +4,8 @@ import type { UserProfile } from '../account/api';
 import { agreeOnce } from '../food/warning-dialog';
 import type { Additions } from '../food/warnings';
 import type { LabelLanguage } from '../labels/language';
-import { createDiaryApi, entriesForMeal, type LoggedFood, type Meal } from './api';
-import { confirmSave, entryCounter, mayTakeNewId } from './confirm-save';
+import { createDiaryApi, entriesForMeal, type Diary, type LoggedFood, type Meal } from './api';
+import { confirmSave, entryCounter, mayTakeNewId, readDay } from './confirm-save';
 import { requestKey, runningRequests, sentRequests, type Outcome, type SentRequest } from './request-ids';
 
 /** Where an entry goes, and for whom. */
@@ -33,31 +33,48 @@ export function addOnce(entry: Entry): Promise<Outcome> {
   return started;
 }
 
+/**
+ * After an unanswered try the same request is sent again. To an id that it knows the server only repeats its first answer,
+ * so the day before and after tells what became of the entry: only now stored, there already, or removed since.
+ */
 async function run(key: string, { api, profile, language, day, meal, nutrients, matches, send }: Entry): Promise<Outcome> {
   const { count, arrived } = entryCounter(meal, matches);
 
-  const diary = await createDiaryApi(api).getDiary(day).catch(() => undefined);
-  const earlier = sentRequests.get(key);
-  if (earlier && diary && arrived(diary, earlier.before)) {
-    sentRequests.delete(key);
-    return 'there';
+  async function attempt(request: SentRequest, repeat: boolean) {
+    sentRequests.set(key, request);
+    let ids: number[] | undefined;
+    try {
+      await confirmSave({
+        api, day,
+        save: async () => { ids = await send(request); },
+        arrived: (after) => arrived(after, request.before),
+      });
+    } catch (error) {
+      if (mayTakeNewId(error, repeat)) sentRequests.delete(key);
+      throw error;
+    }
+    return ids;
   }
+
+  const earlier = sentRequests.get(key);
+  // A first try can do without the day.
+  const diary = earlier ? await readDay(api, day) : await createDiaryApi(api).getDiary(day).catch(() => undefined);
   const request: SentRequest = earlier ?? { id: randomUUID(), before: diary && count(diary) };
-  if (!(await agreeOnce(request, language, diary, nutrients, profile))) return 'cancelled';
-  sentRequests.set(key, request);
-  let ids: number[] | undefined;
-  try {
-    await confirmSave({
-      api, day,
-      save: async () => { ids = await send(request); },
-      arrived: (after) => arrived(after, request.before),
-    });
-  } catch (error) {
-    if (mayTakeNewId(error, Boolean(earlier))) sentRequests.delete(key);
-    throw error;
+  // Once the first try is in the day, there is nothing more to agree to.
+  const arrivedBefore = earlier && diary && arrived(diary, earlier.before);
+  if (!arrivedBefore && !(await agreeOnce(request, language, diary, nutrients, profile))) return 'cancelled';
+  const ids = await attempt(request, Boolean(earlier));
+  let outcome: Outcome = 'added';
+  if (earlier && diary) {
+    const has = (shown: Diary) => (ids
+      ? entriesForMeal(shown, meal).some(({ id }) => ids.includes(id)) : arrived(shown, earlier.before));
+    if (has(diary)) outcome = 'there';
+    else {
+      const now = await readDay(api, day);
+      // Removed or moved since: this one is meant as another.
+      if (!has(now)) await attempt({ id: randomUUID(), before: count(now), agreed: request.agreed }, false);
+    }
   }
   sentRequests.delete(key);
-  // To a repeat the server gives the ids of the first try.
-  const wasThere = earlier && diary && entriesForMeal(diary, meal).some(({ id }) => ids?.includes(id));
-  return wasThere ? 'there' : 'added';
+  return outcome;
 }

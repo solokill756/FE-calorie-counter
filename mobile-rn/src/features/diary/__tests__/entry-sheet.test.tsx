@@ -412,6 +412,22 @@ describe('copying a meal from the day before', () => {
     await waitFor(() => expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-2']));
   });
 
+  test('copies again when the copy of an unanswered try was removed elsewhere', async () => {
+    answerSave = async () => { throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await screen.findByText('Chưa chép được. Hãy thử lại.');
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    answerSave = async () => {
+      if (writes().length === 2) return { ids: [98, 99] };
+      days[TODAY] = { ...days[TODAY], lunch: noodles };
+      return { ids: [11, 12] };
+    };
+    fireEvent.press(button(copyLunch));
+    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
   test('asks once about the limits for the whole meal, and not again for a retry', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     // Each of the two would stay under the limit of 2,300 kcal.

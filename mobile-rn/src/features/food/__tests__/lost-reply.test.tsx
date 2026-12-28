@@ -30,11 +30,12 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request:
 
 const DAY = '2026-12-26';
 const banana = { id: 7, description: 'Banana', calories: 90, servingSize: 120.345, servingUnit: 'g' };
-const bento = { id: 7, name: 'Bento', items: [], nutritionSummary: { calories: 500 } };
+let bento: { id: number; name: string; items: []; nutritionSummary: { calories: number } };
 /** Lunch as the server has it. */
 let lunch: Record<string, unknown>[];
 let stored: Map<unknown, number>;
 let dayFails: boolean;
+let offline: boolean;
 let afterStore: () => void;
 let client: QueryClient;
 
@@ -69,9 +70,12 @@ beforeEach(async () => {
   lunch = [];
   stored = new Map();
   dayFails = false;
+  offline = false;
+  bento = { id: 7, name: 'Bento', items: [], nutritionSummary: { calories: 500 } };
   afterStore = () => undefined;
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: Options) => {
+    if (offline && options?.method) lost();
     if (options?.method) { const answer = store(options.body); afterStore(); return answer; }
     if (path.startsWith('api/Diary/')) {
       if (dayFails) lost();
@@ -180,11 +184,13 @@ describe.each(ways)('%s', (name, add, added) => {
   test('sends the same id and body again after an unknown outcome, and a new id for the next one', async () => {
     // Every reading of the clock is a second later, so a body made again would differ.
     let second = 0;
+    offline = true;
+    dayFails = true;
     jest.spyOn(Date.prototype, 'getSeconds').mockImplementation(() => second += 1);
-    afterStore = () => { dayFails = true; lost(); };
     await add();
     await screen.findByText(unsure(name));
-    afterStore = () => undefined;
+    offline = false;
+    dayFails = false;
     await again(name);
     await added();
     expect(posts()).toHaveLength(2);
@@ -198,15 +204,56 @@ describe.each(ways)('%s', (name, add, added) => {
     expect(lunch).toHaveLength(2);
   });
 
-  test('sends nothing again when the day now shows that the first try arrived', async () => {
+  /** Stored, but neither the reply nor the day came back. */
+  async function addUnanswered() {
     afterStore = () => { dayFails = true; lost(); };
     await add();
     await screen.findByText(unsure(name));
+    afterStore = () => undefined;
     dayFails = false;
+  }
+
+  test('is stored once when the first try had arrived, and never says that this one was added', async () => {
+    await addUnanswered();
     await again(name);
     if (name.startsWith('quick')) await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
-    else expect(await screen.findByText(/^(Banana|Bento) đã có trong bữa trưa.* từ lần bấm trước\.$/)).toBeOnTheScreen();
-    expect(posts()).toHaveLength(1);
+    else {
+      expect(await screen.findByText(/^(Banana|Bento) đã có trong bữa trưa.* từ lần bấm trước\. Hãy thêm lại nếu/)).toBeOnTheScreen();
+      expect(screen.queryByText(/^Đã thêm/)).toBeNull();
+      expect(screen.UNSAFE_queryAllByProps({ name: 'check' })).toHaveLength(0);
+    }
+    expect(ids()).toEqual(['request-1', 'request-1']);
+    expect(lunch).toHaveLength(1);
+  });
+
+  test('is added again when the first one was removed or moved meanwhile', async () => {
+    await addUnanswered();
+    lunch = [];
+    await again(name);
+    await added();
+    expect(ids()).toEqual(['request-1', 'request-1', 'request-2']);
+    expect(lunch).toHaveLength(1);
+  });
+
+  test('stays unsure while the day cannot be read, and is stored once after that', async () => {
+    await addUnanswered();
+    lunch = [];
+    dayFails = true;
+    await again(name);
+    await again(name);
+    expect(await screen.findByText(unsure(name))).toBeOnTheScreen();
+    dayFails = false;
+    afterStore = () => { dayFails = true; };
+    await again(name);
+    // Answered, but nobody can see whether that was a new one.
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(await screen.findByText(unsure(name))).toBeOnTheScreen();
+    expect(screen.queryByText(/^Đã thêm/)).toBeNull();
+    dayFails = false;
+    afterStore = () => undefined;
+    await again(name);
+    await added();
+    expect(lunch).toHaveLength(1);
   });
 
   test('says so when the server knows the id from something else, and then takes a new one', async () => {
@@ -229,6 +276,39 @@ test.each([
   fireEvent.changeText(screen.getByLabelText(label), value);
   await again(name);
   await waitFor(() => expect(ids()).toEqual(['request-1', 'request-2']));
+});
+
+test.each([1, 0])('a portion added later on purpose is said to be there or is added, never lost (%#)', async (index) => {
+  const [name, add, added] = ways[index];
+  afterStore = () => { dayFails = true; lost(); };
+  await add();
+  await screen.findByText(unsure(name));
+  screen.unmount();
+  afterStore = () => undefined;
+  dayFails = false;
+  await add();
+  expect(await screen.findByText(/^Banana đã có trong bữa trưa/)).toBeOnTheScreen();
+  // Longer than the sentence after a normal save.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 2700)); });
+  expect(screen.getByText(/^Banana đã có trong bữa trưa/)).toBeOnTheScreen();
+  screen.unmount();
+  await add();
+  await added();
+  expect(lunch).toHaveLength(2);
+});
+
+test('a saved meal that was changed after a failed try goes with its new numbers and a new id', async () => {
+  const [name, add, added] = ways[2];
+  afterStore = () => { lunch = []; dayFails = true; lost(); };
+  await add();
+  await screen.findByText(unsure(name));
+  screen.unmount();
+  afterStore = () => undefined;
+  dayFails = false;
+  bento = { ...bento, nutritionSummary: { calories: 700 } };
+  await add();
+  await added();
+  expect(bodies().map(({ requestId, calories }) => [requestId, calories])).toEqual([['request-1', 750], ['request-2', 1050]]);
 });
 
 test('a quick entry in a form opened again is a new one, also with the same content', async () => {

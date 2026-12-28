@@ -132,13 +132,14 @@ test('logs with one tap to the day and meal chosen, once for a double tap', asyn
 const unsure = 'Mất kết nối, chưa rõ đã thêm Cơm nắm vào bữa sáng (T7 26/12) hay chưa. Thử lại cũng chỉ thêm một lần.';
 const failed = 'Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.';
 const done = 'Đã thêm Cơm nắm vào bữa sáng (T7 26/12).';
-const there = 'Cơm nắm đã có trong bữa sáng (T7 26/12) từ lần bấm trước.';
+const there = 'Cơm nắm đã có trong bữa sáng (T7 26/12) từ lần bấm trước. Hãy thêm lại nếu bạn muốn một phần nữa.';
 const requestIds = () => copies().map(({ requestId }) => requestId);
 /** The copy reaches the diary and, as its newest entry, the list. */
 function arrive() {
   const copy = { ...rice, id: 50 + eaten.length };
   eaten = [...eaten, copy];
   logs = [copy, ...logs];
+  return { ids: [copy.id] };
 }
 async function tap() {
   const count = copies().length;
@@ -168,7 +169,7 @@ test('says that it failed when the day does not have it, and keeps the id', asyn
   await tap();
   expect(await screen.findByText(failed)).toBeOnTheScreen();
   expect(screen.queryByText('Network request failed')).toBeNull();
-  answerCopy = async () => ({ ids: [50] });
+  answerCopy = async () => arrive();
   await tap();
   expect(await screen.findByText(done)).toBeOnTheScreen();
   await tap();
@@ -181,10 +182,11 @@ test('keeps the id of an unknown outcome when the screen is left and opened agai
   await tap();
   expect(await screen.findByText(unsure)).toBeOnTheScreen();
   screen.unmount();
+  dayFails = false;
   answerCopy = async () => ({ ids: [50] });
   await open();
   await tap();
-  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(await screen.findByText(there)).toBeOnTheScreen();
   expect(requestIds()).toEqual(['request-1', 'request-1']);
   await tap();
   expect(requestIds()).toEqual(['request-1', 'request-1', 'request-2']);
@@ -196,16 +198,15 @@ test('says that the first try arrived when the day shows it, and the next tap is
   await tap();
   screen.unmount();
   dayFails = false;
-  answerCopy = async () => { arrive(); return { ids: [51] }; };
+  answerCopy = async () => ({ ids: [50] });
   await open();
-  await ready();
-  fireEvent.press(await again());
+  await tap();
   expect(await screen.findByText(there)).toBeOnTheScreen();
   expect(screen.queryByText(done)).toBeNull();
-  expect(copies()).toHaveLength(1);
+  answerCopy = async () => arrive();
   await tap();
   expect(await screen.findByText(done)).toBeOnTheScreen();
-  expect(requestIds()).toEqual(['request-1', 'request-2']);
+  expect(requestIds()).toEqual(['request-1', 'request-1', 'request-2']);
   expect(eaten).toHaveLength(2);
 });
 
@@ -241,9 +242,9 @@ test('keeps the id when a repeat is refused, because the first try may have arri
   answerCopy = async () => { arrive(); throw new ApiError(504, 'Gateway timeout'); };
   await open();
   await tap();
+  dayFails = false;
   answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
   await tap();
-  dayFails = false;
   answerCopy = async () => ({ ids: [50] });
   await tap();
   expect(await screen.findByText(there)).toBeOnTheScreen();
@@ -359,6 +360,23 @@ test('asks before going over a limit, but not again for a retry', async () => {
   fireEvent.press(await again());
   await waitFor(() => expect(copies()).toHaveLength(2));
   expect(alert).toHaveBeenCalledTimes(2);
+});
+
+test('asks nothing for a retry when the food of the first try is what filled the day', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  answerCopy = async () => { arrive(); dayFails = true; throw lostReply(); };
+  await open();
+  await tap();
+  dayFails = false;
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: object) => {
+    const day = await answer(path, options);
+    return path.startsWith('api/Diary/') ? { ...day, totalSodiumMg: 4000 } : day;
+  });
+  answerCopy = async () => ({ ids: [50] });
+  fireEvent.press(await again());
+  expect(await screen.findByText(there)).toBeOnTheScreen();
+  expect(alert).not.toHaveBeenCalled();
 });
 
 test('asks on the next try when the day has filled up since the first one', async () => {

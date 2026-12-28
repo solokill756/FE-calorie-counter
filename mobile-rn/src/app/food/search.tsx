@@ -87,14 +87,15 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const [foodDetail, setFoodDetail] = useState<FoodDetails>();
   const [mealDetail, setMealDetail] = useState<SavedMeal>();
   const [portions, setPortions] = useState('1');
-  const [success, setSuccess] = useState<{ text: string; foodId?: number; againKey?: string; meal: Meal }>();
+  /** `stays`: nothing was added, so the sentence must not be missed. */
+  const [success, setSuccess] = useState<{ text: string; foodId?: number; againKey?: string; meal: Meal; stays: boolean }>();
 
   useEffect(() => {
     const handle = setTimeout(() => setSearch(input.trim()), 350);
     return () => clearTimeout(handle);
   }, [input]);
   useEffect(() => {
-    if (!success) return;
+    if (!success || success.stays) return;
     const timeout = setTimeout(() => setSuccess(undefined), 2500);
     return () => clearTimeout(timeout);
   }, [success]);
@@ -119,8 +120,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     if (entry.kind === 'meal') {
       const at = parseLocalDate(dateKey);
       const item = entry.item.nutritionSummary ? entry.item : await foodApi.getMeal(entry.item.id);
+      const nutrients = scaledMealNutrients(item, entry.amount);
       return logNew({
-        ...place, what: ['meal', item.id, entry.amount], nutrients: scaledMealNutrients(item, entry.amount),
+        // With its name and numbers, which are sent too: a meal that was changed since is another entry.
+        ...place, what: ['meal', item.id, entry.amount, item.name, nutrients], nutrients,
         matches: (log) => log.mealId === item.id && sameAmount(log.numberOfServings),
         save: (requestId) => foodApi.logMeal(dateKey, entry.meal, item, entry.amount, requestId, at),
       });
@@ -145,10 +148,13 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     },
     onSuccess: (saved, entry) => {
       if (saved === 'cancelled') return;
-      const describe = saved === 'there' ? t.alreadyThere : t.added;
+      const there = saved === 'there';
+      const describe = there ? t.alreadyThere : t.added;
       setSuccess({
-        text: describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay)), meal: entry.meal,
-        againKey: entry.kind === 'again' ? entry.item.key : undefined, foodId: entry.kind === 'food' ? entry.item.id : undefined,
+        text: describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay)), meal: entry.meal, stays: there,
+        // The check marks are for what was added.
+        againKey: !there && entry.kind === 'again' ? entry.item.key : undefined,
+        foodId: !there && entry.kind === 'food' ? entry.item.id : undefined,
       });
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.kind === 'food' && entry.custom) setFoodDetail(undefined);
@@ -160,6 +166,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   function log(entry: LogEntry) {
     if (saving.current) return;
     saving.current = true;
+    setSuccess(undefined);
     save.mutate(entry);
   }
 
@@ -173,12 +180,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     setFoodDetail(food);
   }
   function addFood(food: FoodDetails) {
-    setSuccess(undefined);
     Keyboard.dismiss();
     log({ kind: 'food', item: food, amount: 1, size: defaultServing(food), custom: false, meal });
   }
   function eatAgain(item: RecentEntry) {
-    setSuccess(undefined);
     Keyboard.dismiss();
     log({ kind: 'again', item, meal });
   }
