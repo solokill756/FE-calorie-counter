@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,20 +8,22 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTit
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { confirmSave, refreshAfterSave } from '../features/diary/confirm-save';
-import { todayCopy } from '../features/diary/today-copy';
+import { failureText, keyDay, showNumber, todayCopy } from '../features/diary/today-copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
+import { waterCopy } from '../features/water/water-copy';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
-
-const historyDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' });
 
 export default function Water() {
   const { api, profile } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
   const service = createWaterApi(api);
+  const t = waterCopy[language];
+  const words = todayCopy[language];
+  const ml = (value: number) => showNumber(language, value);
   const { date: asked } = useLocalSearchParams<{ date?: string }>();
   const today = useTodayKey();
   const date = asked && parseLocalDate(asked) ? asked : today;
@@ -57,10 +59,7 @@ export default function Water() {
       ]));
     },
   });
-  const dayName = (key: string) => {
-    const day = parseLocalDate(key);
-    return day && key !== today ? historyDate.format(day) : undefined;
-  };
+  const dayName = (key: string) => (parseLocalDate(key) && key !== today ? keyDay(language, key) : undefined);
   const formDay = dayName(entryDay);
   const entries = [...(history.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
 
@@ -80,56 +79,54 @@ export default function Water() {
 
   return (
     <View style={styles.page}>
+      <Stack.Screen options={{ title: t.title }} />
       <Screen>
-        <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
+        <Message error={mealWater.error && words.loadFailed} retry={() => void mealWater.refetch()} />
         <Card>
-          <SectionTitle icon="water-drop">{dayName(date) ?? 'Today'}</SectionTitle>
-          {mealWater.data && <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>
-            {hasCondition(profile) ? 'ml' : `/ ${mealWater.data.targetMl} ml`}</Text></Text>}
+          <SectionTitle icon="water-drop">{dayName(date) ?? words.tabs.today}</SectionTitle>
+          {mealWater.data && <Text style={styles.total}>{ml(mealWater.data.amountMl)} <Text style={styles.totalLabel}>
+            {hasCondition(profile) ? 'ml' : `/ ${ml(mealWater.data.targetMl)} ml`}</Text></Text>}
         </Card>
-        <SectionTitle>Last 14 days</SectionTitle>
+        <SectionTitle>{t.history}</SectionTitle>
         {history.isPending && <Loading />}
-        <Message error={history.error} retry={() => void history.refetch()} />
-        {history.isSuccess && !entries.length && <Card><Body>No water entries in this range.</Body></Card>}
-        {entries.map((item) => {
-          const day = parseLocalDate(item.date);
-          return <Card key={item.date}>
-            <View style={styles.row}>
-              <MaterialIcons name="water-drop" size={26} color={colors.tertiary} />
-              <Text style={styles.day}>{day ? historyDate.format(day) : item.date}</Text>
-              <Text style={styles.amount}>{item.amountMl} ml</Text>
-            </View>
-          </Card>;
-        })}
+        <Message error={history.error && words.loadFailed} retry={() => void history.refetch()} />
+        {history.isSuccess && !entries.length && <Card><Body>{t.noHistory}</Body></Card>}
+        {entries.map((item) => <Card key={item.date}>
+          <View style={styles.row}>
+            <MaterialIcons name="water-drop" size={26} color={colors.tertiary} />
+            <Text style={styles.day}>{keyDay(language, item.date)}</Text>
+            <Text style={styles.amount}>{ml(item.amountMl)} ml</Text>
+          </View>
+        </Card>)}
       </Screen>
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
         <Pressable accessibilityRole="button" onPress={openEntry} disabled={save.isPending}
           style={({ pressed }) => [styles.log, (pressed || save.isPending) && styles.pressed]}>
           <MaterialIcons name="water-drop" color={colors.surface} size={21} />
-          <Text style={styles.logText}>Log water</Text>
+          <Text style={styles.logText}>{t.log}</Text>
         </Pressable>
       </SafeAreaView>
       <Modal visible={showEntry} transparent animationType="slide"
         onRequestClose={() => { if (!save.isPending) setShowEntry(false); }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modal}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close water entry" style={StyleSheet.absoluteFill}
+          <Pressable accessibilityRole="button" accessibilityLabel={words.close} style={StyleSheet.absoluteFill}
             disabled={save.isPending} onPress={() => setShowEntry(false)} />
           <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <View style={styles.grabber} />
-              <SectionTitle>{'Add water' + (formDay ? ' · ' + formDay : '')}</SectionTitle>
-              {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${volume} ml`} variant="outline"
+              <SectionTitle>{t.add + (formDay ? ' · ' + formDay : '')}</SectionTitle>
+              {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${ml(volume)} ml`} variant="outline"
                 disabled={save.isPending} onPress={() => submit('add', volume)} />)}
-              {!custom && <Action title="Custom amount" variant="text" onPress={() => setCustom(true)} />}
+              {!custom && <Action title={t.custom} variant="text" onPress={() => setCustom(true)} />}
               {custom && <>
-                <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
-                <Body>{todayCopy[language].waterRange}</Body>
-                <Action title="Add amount" disabled={!valid || value < 50 || value > 3000 || save.isPending}
+                <Field label={t.field} value={amount} onChangeText={setAmount} keyboardType="number-pad" />
+                <Body>{words.waterRange}</Body>
+                <Action title={t.addAmount} disabled={!valid || value < 50 || value > 3000 || save.isPending}
                   onPress={() => submit('add', value)} />
-                <Action title="Set the day's total" variant="outline" disabled={!valid || save.isPending}
+                <Action title={t.setTotal} variant="outline" disabled={!valid || save.isPending}
                   onPress={() => submit('set', value)} />
               </>}
-              <Message error={save.error} />
+              <Message error={save.error && failureText(language, save.error)} />
             </ScrollView>
           </SafeAreaView>
         </KeyboardAvoidingView>

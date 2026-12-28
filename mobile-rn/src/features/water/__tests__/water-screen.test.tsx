@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Water from '../../../app/water';
+import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests } from '../../labels/language';
+import { waterCopy } from '../water-copy';
 
 const mockRequest = jest.fn();
 let mockParams: { date?: string };
@@ -10,7 +12,11 @@ let mockProfile: object | null;
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams }));
+let mockTitle: string | undefined;
+jest.mock('expo-router', () => ({
+  Stack: { Screen: ({ options }: { options: { title?: string } }) => { mockTitle = options.title; return null; } },
+  useLocalSearchParams: () => mockParams,
+}));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
 
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
@@ -22,7 +28,9 @@ function show(params: { date?: string } = {}) {
   })}><Water /></QueryClientProvider>);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  resetLanguageForTests();
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
   mockRequest.mockReset();
   mockProfile = null;
@@ -34,10 +42,10 @@ afterEach(() => { jest.useRealTimers(); });
 
 test('shows and changes the day it was opened for', async () => {
   show({ date: '2026-12-26' });
-  expect(await screen.findByText('Dec 26, 2026')).toBeOnTheScreen();
+  expect(await screen.findByText('Sat, Dec 26')).toBeOnTheScreen();
   expect(mockRequest).toHaveBeenCalledWith('api/water-log/day/2026-12-26');
   fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
-  expect(screen.getByText('Add water · Dec 26, 2026')).toBeOnTheScreen();
+  expect(screen.getByText('Add water · Sat, Dec 26')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
   fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
   fireEvent.press(screen.getByRole('button', { name: "Set the day's total" }));
@@ -60,8 +68,8 @@ test('saves to the day on which the form was opened, also past midnight', async 
 test('names the day while its amount cannot be loaded', async () => {
   mockRequest.mockRejectedValue(new Error('No connection'));
   show({ date: '2026-12-26' });
-  expect((await screen.findAllByText('No connection')).length).toBeGreaterThan(0);
-  expect(screen.getByText('Dec 26, 2026')).toBeOnTheScreen();
+  expect((await screen.findAllByText('Could not load the latest figures.')).length).toBeGreaterThan(0);
+  expect(screen.getByText('Sat, Dec 26')).toBeOnTheScreen();
 });
 
 test('adds once when an amount is tapped twice, and reads the day again after an error', async () => {
@@ -105,9 +113,9 @@ test.each([
 });
 
 test.each([
-  ['+250 ml', 600, 'Network request failed'],
+  ['+250 ml', 600, 'Could not save. Please try again.'],
   ['+250 ml', 1000, 'Not sure whether it was saved. Please check.'],
-  ["Set the day's total", 600, 'Network request failed'],
+  ["Set the day's total", 600, 'Could not save. Please try again.'],
   ["Set the day's total", 1000, 'Not sure whether it was saved. Please check.'],
 ])('after %s, a lost reply and a total of %s ml says what is known', async (name, amountMl, text) => {
   show();
@@ -144,12 +152,12 @@ test('gives the form back when neither the save nor the day gets an answer', asy
 
 test('shows no target to someone with a condition', async () => {
   show();
-  expect(await screen.findByText('600 / 2000 ml')).toBeOnTheScreen();
+  expect(await screen.findByText('600 / 2,000 ml')).toBeOnTheScreen();
   screen.unmount();
   mockProfile = { id: 1, conditionTypes: ['heart_disease'] };
   show();
   expect(await screen.findByText('600 ml')).toBeOnTheScreen();
-  expect(screen.queryByText(/2000/)).toBeNull();
+  expect(screen.queryByText(/2,000/)).toBeNull();
 });
 
 test.each([
@@ -159,20 +167,21 @@ test.each([
 ])('adds only what the server takes, and says so in %s', async (language, text) => {
   await AsyncStorage.setItem('label-language', language);
   resetLanguageForTests();
+  const t = waterCopy[language as 'vi' | 'ja' | 'en'];
   show();
-  fireEvent.press(await screen.findByRole('button', { name: 'Log water' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  fireEvent.press(await screen.findByRole('button', { name: t.log }));
+  fireEvent.press(screen.getByRole('button', { name: t.custom }));
   expect(await screen.findByText(text)).toBeOnTheScreen();
-  const add = () => screen.getByRole('button', { name: 'Add amount' });
+  const add = () => screen.getByRole('button', { name: t.addAmount });
   for (const amount of ['0', '49', '3001', '50.5']) {
-    fireEvent.changeText(screen.getByLabelText('Water (ml)'), amount);
+    fireEvent.changeText(screen.getByLabelText(t.field), amount);
     expect(add()).toBeDisabled();
   }
   // The total of the day has other limits.
-  fireEvent.changeText(screen.getByLabelText('Water (ml)'), '0');
-  expect(screen.getByRole('button', { name: "Set the day's total" })).toBeEnabled();
+  fireEvent.changeText(screen.getByLabelText(t.field), '0');
+  expect(screen.getByRole('button', { name: t.setTotal })).toBeEnabled();
   for (const amount of ['3000', '50']) {
-    fireEvent.changeText(screen.getByLabelText('Water (ml)'), amount);
+    fireEvent.changeText(screen.getByLabelText(t.field), amount);
     expect(add()).toBeEnabled();
   }
   fireEvent.press(add());
@@ -181,4 +190,41 @@ test.each([
   ]));
   await AsyncStorage.clear();
   resetLanguageForTests();
+});
+
+test.each([
+  ['vi', 'Lịch sử nước', 'Hôm nay', '14 ngày qua', 'T7 26/12', '1.500 ml', 'Ghi nước', 'Thêm nước', 'Lượng khác',
+    'Nước (ml)', 'Cộng thêm', 'Đặt làm tổng của ngày', 'Đóng'],
+  ['ja', '水分の履歴', '今日', '過去14日間', '12/26(土)', '1,500 ml', '水分を記録', '水を追加', '量を入力',
+    '水の量 (ml)', 'この量を追加', 'この日の合計にする', '閉じる'],
+])('is fully in %s', async (language, title, today, history, past, amount, log, add, custom, field, addAmount, set, close) => {
+  await AsyncStorage.setItem('label-language', language);
+  mockRequest.mockImplementation(async (path: string) =>
+    path === 'api/water-log/history' ? [{ date: '2026-12-26', amountMl: 1500 }] : { amountMl: 600, targetMl: 2000 });
+  show();
+  expect(await screen.findByText(today)).toBeOnTheScreen();
+  expect(mockTitle).toBe(title);
+  expect(screen.getByText(history)).toBeOnTheScreen();
+  expect(await screen.findByText(past)).toBeOnTheScreen();
+  expect(screen.getByText(amount)).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: log }));
+  expect(screen.getByText(add)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: close })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: custom }));
+  expect(screen.getByLabelText(field)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: addAmount })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: set })).toBeOnTheScreen();
+});
+
+test('says in the chosen language that saving failed, not what the server answered', async () => {
+  await AsyncStorage.setItem('label-language', 'ja');
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new ApiError(400, 'amountMl must not be less than 50');
+    return path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 };
+  });
+  show();
+  fireEvent.press(await screen.findByRole('button', { name: '水分を記録' }));
+  fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+  expect(await screen.findByText('保存できませんでした。もう一度お試しください。')).toBeOnTheScreen();
+  expect(screen.queryByText(/amountMl/)).toBeNull();
 });

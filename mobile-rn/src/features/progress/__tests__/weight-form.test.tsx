@@ -1,19 +1,30 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import WeightEditor from '../../../app/weight/form';
 import { AppState } from 'react-native';
 import { localDateKey } from '../../../lib/local-date';
 import { weekCopy } from '../week-copy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { todayCopy } from '../../diary/today-copy';
+import { resetLanguageForTests, useLabelLanguage } from '../../labels/language';
+import { ApiError } from '../../../lib/api-client';
+import { CameraAccessError, pickImage, uploadImage } from '../../../lib/media-upload';
 
 const mockRequest = jest.fn();
 let mockParams: { id?: string; date?: string } = {};
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
-jest.mock('../../../lib/media-upload', () => ({ pickImage: jest.fn(), uploadImage: jest.fn() }));
+jest.mock('../../../lib/media-upload', () => ({
+  ...jest.requireActual('../../../lib/media-upload'), pickImage: jest.fn(), uploadImage: jest.fn(),
+}));
+let mockTitle: string | undefined;
 jest.mock('expo-router', () => ({
   router: { back: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
+  Stack: { Screen: ({ options }: { options: { title?: string; headerRight?: () => React.ReactNode } }) => {
+    mockTitle = options.title;
+    return options.headerRight?.() ?? null;
+  } },
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('../../account/session', () => ({
@@ -28,7 +39,7 @@ function show(id?: string, date?: string) {
   mockParams = { id, date };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: {
-      queries: { gcTime: Infinity }, mutations: { gcTime: Infinity },
+      queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
     } })}>
       <WeightEditor />
     </QueryClientProvider>,
@@ -37,7 +48,19 @@ function show(id?: string, date?: string) {
 
 const old = { id: 7, weightKg: 61.5, recordedAt: '2026-11-02T03:04:05.000Z', photoUrl: 'https://x.test/a.jpg' };
 
-beforeEach(() => {
+/** Loaded before the screen opens, as in the app. */
+async function speak(language: string) {
+  await AsyncStorage.setItem('label-language', language);
+  resetLanguageForTests();
+  const { result, unmount } = renderHook(() => useLabelLanguage());
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  unmount();
+}
+
+beforeEach(async () => {
+  await speak('en');
+  jest.mocked(uploadImage).mockReset().mockResolvedValue('https://x.test/new.jpg');
+  jest.mocked(pickImage).mockReset();
   sameDay = [];
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
@@ -98,7 +121,7 @@ test('keeps the date and photo of an edited entry', async () => {
 test('says so before replacing the weight already logged that day', async () => {
   sameDay = [{ id: 3, weightKg: 62, recordedAt: new Date().toISOString() }];
   show();
-  expect(await screen.findByText(`You already logged 62 kg on ${today}. Saving replaces it.`)).toBeOnTheScreen();
+  expect(await screen.findByText(`You already logged 62 kg on ${todayCopy.en.day(new Date())}. Saving replaces it.`)).toBeOnTheScreen();
   expect(mockRequest).toHaveBeenCalledWith('api/Weight', { query: { startDate: today, endDate: today, page: 1, pageSize: 1 } });
 });
 
@@ -106,7 +129,7 @@ test('mentions that the photo of that day stays', async () => {
   sameDay = [{ id: 3, weightKg: 62, recordedAt: new Date().toISOString(), photoUrl: old.photoUrl }];
   show();
   expect(await screen.findByText(
-    `You already logged 62 kg on ${today}. Saving replaces it. Its photo is kept unless you add a new one.`,
+    `You already logged 62 kg on ${todayCopy.en.day(new Date())}. Saving replaces it. Its photo is kept unless you add a new one.`,
   )).toBeOnTheScreen();
 });
 
@@ -174,7 +197,7 @@ test('says when that day could not be checked, and still saves', async () => {
   show();
   fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
   expect(await screen.findByText(
-    `Could not check whether ${today} already has a weight. If it does, saving replaces it.`,
+    `Could not check whether ${todayCopy.en.day(new Date())} already has a weight. If it does, saving replaces it.`,
   )).toBeOnTheScreen();
   const [path] = await save();
   expect(path).toBe('api/Weight');
@@ -187,7 +210,7 @@ test('says that both are kept when an edited entry moves to a day that has a wei
   expect(screen.queryByText(/You already logged/)).not.toBeOnTheScreen();
   fireEvent.changeText(screen.getByLabelText('Date (YYYY-MM-DD)'), '2026-11-05');
   expect(await screen.findByText(
-    'You already logged 62 kg on 2026-11-05. Moving this entry there keeps both.',
+    'You already logged 62 kg on Thu, Nov 5. Moving this entry there keeps both.',
   )).toBeOnTheScreen();
 });
 
@@ -213,6 +236,8 @@ test('does not name today', () => {
 
 test.each(['6,5', '650', '19,9', '400,1', '0', 'abc', '6e1'])('refuses "%s" and names what it takes', async (text) => {
   show();
+  // The day is looked up first, so that its answer does not arrive in the middle of the typing.
+  await waitFor(() => expect(screen.queryByText('Checking that day…')).toBeNull());
   fireEvent.changeText(screen.getByLabelText('Weight (kg)'), text);
   expect(await screen.findByText(weekCopy.en.weightRange)).toBeOnTheScreen();
   await act(async () => undefined);
@@ -234,4 +259,98 @@ test('takes 20 to 400 kg, and says nothing while the first digit is typed', asyn
     await waitFor(() => expect(saveButton()).toBeEnabled());
     expect(screen.queryByText(weekCopy.en.weightRange)).toBeNull();
   }
+});
+
+test.each([
+  ['vi', 'Ghi cân nặng', 'Cân nặng (kg)', 'Lưu cân nặng', 'Xem thêm', 'Ngày (năm-tháng-ngày)', 'Ảnh vóc dáng',
+    'Không bắt buộc', 'Máy ảnh', 'Thư viện ảnh', 'Ngày không hợp lệ. Nhập năm-tháng-ngày, ví dụ 2026-12-28.'],
+  ['ja', '体重を記録', '体重 (kg)', '体重を保存', 'もっと見る', '日付 (年-月-日)', '体型の記録写真',
+    '任意', 'カメラ', 'アルバム', '正しい日付を「2026-12-28」の形で入力してください。'],
+])('is fully in %s', async (language, title, field, saveLabel, more, dateField, photo, optional, camera, library, badDate) => {
+  await speak(language);
+  show();
+  expect(await screen.findByLabelText(field)).toBeOnTheScreen();
+  await waitFor(() => expect(mockTitle).toBe(title));
+  expect(screen.getByRole('button', { name: saveLabel })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: more }));
+  expect(screen.getByText(photo)).toBeOnTheScreen();
+  expect(screen.getByText(optional)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: camera })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: library })).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText(dateField), '2026-13-01');
+  expect(screen.getByText(badDate)).toBeOnTheScreen();
+});
+
+test('shows a stored weight with the decimal comma of Vietnamese, and names the other one the same way', async () => {
+  await speak('vi');
+  sameDay = [{ id: 3, weightKg: 62.5, recordedAt: '2026-11-05T03:00:00.000Z', photoUrl: 'https://x.test/b.jpg' }];
+  show(undefined, '2026-11-05');
+  expect(await screen.findByText(
+    'Bạn đã ghi 62,5 kg cho T5 5/11. Nếu lưu, số mới sẽ thay số cũ. Ảnh cũ được giữ nếu bạn không thêm ảnh mới.',
+  )).toBeOnTheScreen();
+  screen.unmount();
+  show('7');
+  expect(await screen.findByDisplayValue('61,5')).toBeOnTheScreen();
+});
+
+test.each([
+  ['camera', new CameraAccessError(), 'アプリにカメラの使用が許可されていません。スマートフォンの設定で許可してください。'],
+  ['library', new Error('User rejected permissions'), '写真を開けませんでした。もう一度お試しください。'],
+])('says in Japanese why no photo came from the %s', async (source, error, sentence) => {
+  await speak('ja');
+  jest.mocked(pickImage).mockRejectedValueOnce(error);
+  show();
+  fireEvent.press(await screen.findByRole('button', { name: 'もっと見る' }));
+  fireEvent.press(screen.getByRole('button', { name: source === 'camera' ? 'カメラ' : 'アルバム' }));
+  expect(await screen.findByText(sentence)).toBeOnTheScreen();
+});
+
+test.each([
+  ['the photo did not upload', () => jest.mocked(uploadImage).mockRejectedValueOnce(new Error('storage/unauthorized')),
+    'Chưa tải được ảnh lên nên cân nặng cũng chưa được lưu. Hãy thử lại.'],
+  ['the server refused', () => mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
+    if (options?.method) throw new ApiError(400, 'weightKg must be a number');
+    return { items: [], total: 0 };
+  }), 'Chưa lưu được. Hãy thử lại.'],
+  ['the reply was lost', () => mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
+    if (options?.method) throw new TypeError('Network request failed');
+    return { items: [], total: 0 };
+  }), 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.'],
+])('says in Vietnamese that %s', async (_, arrange, sentence) => {
+  await speak('vi');
+  arrange();
+  jest.mocked(pickImage).mockResolvedValueOnce({ uri: 'file://p.jpg' } as never);
+  show();
+  fireEvent.changeText(await screen.findByLabelText('Cân nặng (kg)'), '60');
+  fireEvent.press(screen.getByRole('button', { name: 'Xem thêm' }));
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Thư viện ảnh' })); });
+  const button = screen.getByRole('button', { name: 'Lưu cân nặng' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.press(button);
+  expect(await screen.findByText(sentence)).toBeOnTheScreen();
+});
+
+test('does not show the server\'s English when the entry cannot be loaded', async () => {
+  await speak('ja');
+  mockRequest.mockRejectedValue(new ApiError(404, 'Weight log not found'));
+  show('7');
+  expect(await screen.findByText('最新のデータを読み込めませんでした。')).toBeOnTheScreen();
+  expect(screen.queryByText('Weight log not found')).toBeNull();
+  expect(mockTitle).toBe('体重を編集');
+});
+
+test('shows why saving failed after a photo could not be opened', async () => {
+  mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
+    if (options?.method) throw new ApiError(400, 'weightKg must be a number');
+    return { items: [], total: 0 };
+  });
+  jest.mocked(pickImage).mockRejectedValueOnce(new CameraAccessError());
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  fireEvent.press(screen.getByRole('button', { name: 'More' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Camera' }));
+  expect(await screen.findByText('The app may not use the camera. Allow it in the phone settings.')).toBeOnTheScreen();
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  fireEvent.press(saveButton());
+  expect(await screen.findByText('Could not save. Please try again.')).toBeOnTheScreen();
 });
