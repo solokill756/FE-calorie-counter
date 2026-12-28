@@ -16,7 +16,7 @@ import { useRemoveEntry } from '../../features/diary/use-remove-entry';
 import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
 import { saltG } from '../../features/nutrition/salt';
-import { createWaterApi } from '../../features/water/api';
+import { createWaterApi, waterArrived } from '../../features/water/api';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -76,7 +76,7 @@ export default function Today() {
     mutationFn: ({ day, before }: { day: string; before?: number }) => confirmSave({
       client, api, day,
       save: () => createWaterApi(api).add(GLASS_ML, day),
-      arrived: ({ waterLog }) => before !== undefined && known(waterLog?.amountMl) === before + GLASS_ML,
+      arrived: (diary) => waterArrived(diary, before, before === undefined ? undefined : before + GLASS_ML),
     }),
     onSettled: (_data, _error, { day }) => Promise.all([
       client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, day),

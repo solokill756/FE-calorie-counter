@@ -600,3 +600,17 @@ test.each<[LabelLanguage, string]>([
   await screen.findByText(new RegExp('^' + t.tabs.today + ' · '));
   expect(screen.queryByText(text)).toBeNull();
 });
+
+test.each([
+  [600, 'Chưa lưu được. Hãy thử lại.'],
+  [900, 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.'],
+  [1000, 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.'],
+])('after a lost reply and a total of %s ml says what is known about the glass', async (amountMl, text) => {
+  await open();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl, targetMl: 2000 } };
+    throw lostReply();
+  };
+  fireEvent.press(button('Thêm 200 ml nước'));
+  expect(await screen.findByText(text)).toBeOnTheScreen();
+});

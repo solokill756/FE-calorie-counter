@@ -8,7 +8,7 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTit
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { confirmSave } from '../features/diary/confirm-save';
-import { createWaterApi, type WaterLog } from '../features/water/api';
+import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
 
@@ -34,11 +34,12 @@ export default function Water() {
   const saving = useRef(false);
   const save = useMutation({
     mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) => {
-      const before = action === 'add' ? client.getQueryData<WaterLog>(['water', entryDay])?.amountMl : 0;
+      const before = client.getQueryData<WaterLog>(['water', entryDay])?.amountMl;
+      const added = before === undefined ? undefined : before + volume;
       return confirmSave({
         client, api, day: entryDay,
         save: () => service[action](volume, entryDay),
-        arrived: ({ waterLog }) => before !== undefined && waterLog?.amountMl === before + volume,
+        arrived: (diary) => waterArrived(diary, before, action === 'set' ? volume : added),
       });
     },
     onSuccess: () => {
