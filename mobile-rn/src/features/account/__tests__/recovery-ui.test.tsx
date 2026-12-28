@@ -323,7 +323,9 @@ describe('deleting the account', () => {
   }
 
   it('signs out and forgets the cached data after both confirmations', async () => {
+    await AsyncStorage.setItem('meal-reminder', JSON.stringify({ enabled: true, hour: 8, minute: 0 }));
     const client = await confirmTwice();
+    await waitFor(async () => expect(await AsyncStorage.getItem('meal-reminder')).toBeNull());
     await waitFor(() => expect(SecureStore.deleteItemAsync).toHaveBeenCalled());
     expect(server.calls).toContainEqual(['DELETE', 'users/me', undefined]);
     expect(mockStored.size).toBe(0);
@@ -332,10 +334,12 @@ describe('deleting the account', () => {
 
   it('keeps everything and shows the error when the server cannot delete', async () => {
     server.deleteStatus = 500;
+    await AsyncStorage.setItem('meal-reminder', '{"enabled":true,"hour":8,"minute":0}');
     const client = await confirmTwice();
     expect(await screen.findByText('The account could not be deleted.')).toBeOnTheScreen();
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
     expect(mockStored.size).toBe(1);
     expect(client.getQueryData(['private'])).toBe('diary');
+    expect(await AsyncStorage.getItem('meal-reminder')).not.toBeNull();
   });
 });

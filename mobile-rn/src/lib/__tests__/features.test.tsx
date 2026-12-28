@@ -120,7 +120,8 @@ test('the diary has no exercise card', async () => {
 });
 
 test('the recipe job provider stays idle', async () => {
-  const read = jest.spyOn(AsyncStorage, 'getItem');
+  // Earlier tests read the language here.
+  const read = jest.spyOn(AsyncStorage, 'getItem').mockClear();
   function Consumer() {
     const job = useRecipeJob();
     return <Pressable onPress={() => job.generate({ foodIds: [1], meal: 'lunch', date: '2026-11-21' })}>
