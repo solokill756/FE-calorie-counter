@@ -8,6 +8,7 @@ import { colors, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { mealForTime } from '../../features/diary/meal-for-time';
+import { OtherDay, useOtherDay } from '../../features/diary/other-day';
 import { createFoodApi } from '../../features/food/api';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -28,6 +29,7 @@ export default function QuickFood() {
   const parse = (value: string) => Number(value.trim().replace(',', '.'));
   const valid = parse(calories) > 0 && [calories, protein, carbs, fat, salt].map(parse).every((value) => Number.isFinite(value) && value >= 0);
   const day = parseLocalDate(date);
+  const otherDay = useOtherDay(date);
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
@@ -72,11 +74,11 @@ export default function QuickFood() {
       }} />
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Select meal, ${mealLabels[selectedMeal]}`}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Select meal, ${mealLabels[selectedMeal]}`} accessibilityValue={{ text: otherDay }}
           style={[styles.row, styles.mealRow]} disabled={save.isPending}
           onPress={() => { Keyboard.dismiss(); setShowMeals(true); }}>
           <Text style={styles.label}>Meal</Text>
-          <Text style={styles.selectedMeal}>{mealLabels[selectedMeal]}</Text>
+          <View><Text style={styles.selectedMeal}>{mealLabels[selectedMeal]}</Text><OtherDay date={date} /></View>
         </Pressable>
         <View style={styles.fields}>
           <QuickField label="Name" value={name} onChangeText={setName} text />

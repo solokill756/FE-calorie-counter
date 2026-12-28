@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import SearchFood from '../../../app/food/search';
 import { logFoodAndRefresh } from '../../diary/api';
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { back: jest.fn() },

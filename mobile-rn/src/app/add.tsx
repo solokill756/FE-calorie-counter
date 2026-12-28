@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, type MaterialIconName } from '../components/ui';
 import { mealForTime } from '../features/diary/meal-for-time';
+import { OtherDay } from '../features/diary/other-day';
 import { features } from '../lib/features';
 import { localDateKey, parseLocalDate } from '../lib/local-date';
 
@@ -26,6 +27,7 @@ export default function Add() {
   const [date] = useState(() => (asked && parseLocalDate(asked) ? asked : localDateKey(new Date())));
   return (
     <Screen>
+      <OtherDay date={date} />
       <View style={styles.row}>
         <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
           router.replace({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } })} />
@@ -39,7 +41,7 @@ export default function Add() {
           onPress={() => router.replace('/recipes/photo')} />
       </View>}
       <AddOption title="Weight" icon="monitor-weight" color={colors.secondary} compact
-        onPress={() => router.replace('/weight/form')} />
+        onPress={() => router.replace({ pathname: '/weight/form', params: { date } })} />
       {features.exercise && <AddOption title="Exercise" icon="fitness-center" color="#C4471F" compact
         onPress={() => router.replace('/exercise')} />}
     </Screen>

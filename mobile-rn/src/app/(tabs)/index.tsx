@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, IconAction, Loading, Message } from '../../components/ui';
@@ -9,11 +9,13 @@ import { AdviceCard } from '../../features/advice/advice-card';
 import {
   createDiaryApi, entriesForMeal, entryName, known, knownTotals, meals, refreshDiaryViews, type Dashboard, type Diary,
 } from '../../features/diary/api';
-import { showDay, useShownDay } from '../../features/diary/shown-day';
-import { showNumber, todayCopy } from '../../features/diary/today-copy';
-import { WaterRow } from '../../features/diary/water-row';
+import { showDay, useHeldDay, useShownDay } from '../../features/diary/shown-day';
+import { showNumber, spoken, todayCopy } from '../../features/diary/today-copy';
+import { useRemoveEntry } from '../../features/diary/use-remove-entry';
+import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
 import { saltG } from '../../features/nutrition/salt';
+import { createWaterApi } from '../../features/water/api';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -28,22 +30,29 @@ function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard
     const goal = known(limits?.macros?.[key].target);
     return `${t[key]} ${show(eaten[key])}${goal ? '/' + show(goal) : ''} g`;
   }).join(' · ');
-  const salt = eaten.sodiumMg === undefined ? '—' : show(saltG(eaten.sodiumMg), 1) + ' g';
-  const saltNote = saltMax === undefined ? '' : ' · ' + (saltOver ? t.saltOver : t.saltLimit)(show(saltG(saltMax), 1));
+  const saltText = (sodiumMg: number) => show(saltG(sodiumMg), 1);
+  let saltNote = '';
+  if (saltMax !== undefined) {
+    const limit = saltText(saltMax);
+    const over = saltOver && saltText(eaten.sodiumMg!) === limit ? t.saltJustOver : t.saltOver;
+    saltNote = ' · ' + (saltOver ? over : t.saltLimit)(limit);
+  }
+  const salt = `${t.salt} ${eaten.sodiumMg === undefined ? '—' : saltText(eaten.sodiumMg) + ' g'}${saltNote}`;
+  const energy = `${show(eaten.calories)}${target ? ' / ' + show(target) : ''} kcal`;
+  const rest = left === undefined ? '' : left < 0 ? t.over(show(-left)) : t.left(show(left));
 
   return (
     <Pressable accessibilityRole="button" accessibilityHint={t.details}
+      accessibilityLabel={spoken(language, [energy, rest, macros, salt].filter(Boolean).join(', '))}
       onPress={() => router.push({ pathname: '/nutrition', params: { date: diary.date } })}
       style={({ pressed }) => pressed && styles.pressed}>
       <Card>
         <View style={styles.energy}>
-          <Text style={styles.calories}>{show(eaten.calories)}{target ? ' / ' + show(target) : ''} kcal</Text>
-          {left !== undefined && <Text style={[styles.left, left < 0 && styles.over]}>
-            {left < 0 ? t.over(show(-left)) : t.left(show(left))}
-          </Text>}
+          <Text style={styles.calories}>{energy}</Text>
+          {left !== undefined && <Text style={[styles.left, left < 0 && styles.over]}>{rest}</Text>}
         </View>
         <Body>{macros}</Body>
-        <Text style={[styles.salt, saltOver && styles.over]}>{`${t.salt} ${salt}${saltNote}`}</Text>
+        <Text style={[styles.salt, saltOver && styles.over]}>{salt}</Text>
       </Card>
     </Pressable>
   );
@@ -61,21 +70,43 @@ export default function Today() {
   const [refreshing, setRefreshing] = useState(false);
   // Kept by day, so a note that is being written stays with its day at midnight.
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
-  const remove = useMutation({
-    mutationFn: ({ id }: { id: number; day: string }) => service.removeEntry(id),
-    onSuccess: (_, { day }) => refreshDiaryViews(client, day),
+  const remove = useRemoveEntry();
+  const addWater = useMutation({
+    mutationFn: ({ day }: { day: string; before?: number }) => createWaterApi(api).add(GLASS_ML, day),
+    onSettled: (_data, _error, { day }) => Promise.all([
+      client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, day),
+    ]),
   });
   const saveNote = useMutation({
     mutationFn: ({ day, text }: { day: string; text: string }) => service.updateNote(parseLocalDate(day)!, text.trim() || null),
     onSuccess: (_, { day, text }) => {
       client.setQueryData<Diary>(['diary', day], (data) => data && { ...data, note: text.trim() || null });
       setDrafts((all) => (all[day] === text ? { ...all, [day]: undefined } : all));
-      return client.invalidateQueries({ queryKey: ['diary', day] });
     },
+    onSettled: (_data, _error, { day }) => client.invalidateQueries({ queryKey: ['diary', day] }),
   });
+  // isPending reaches the screen a moment late; these stop a second tap at once.
+  const asking = useRef(false);
+  const addingWater = useRef(false);
   const data = diary.data;
   const savedNote = data?.note ?? '';
   const note = drafts[date] ?? savedNote;
+  useHeldDay(date, isToday, note.trim() !== savedNote);
+
+  // Every day is read again after an error. When only the reply was lost, it shows that the change was made after all.
+  const dayData = (day: string) => (day === date ? data : client.getQueryData<Diary>(['diary', day]));
+  const isListed = ({ id, day }: { id: number; day: string }) => {
+    const saved = dayData(day);
+    return !saved || meals.some((meal) => entriesForMeal(saved, meal).some((entry) => entry.id === id));
+  };
+  const removeFailed = remove.isError && isListed(remove.variables) ? remove.variables.day : undefined;
+  const waterAdded = ({ day, before }: { day: string; before?: number }) =>
+    before !== undefined && (known(dayData(day)?.waterLog?.amountMl) ?? 0) >= before + GLASS_ML;
+  const waterFailed = addWater.isError && !waterAdded(addWater.variables) ? addWater.variables.day : undefined;
+  const noteFailed = saveNote.isError && (dayData(saveNote.variables.day)?.note ?? '') !== saveNote.variables.text.trim()
+    ? saveNote.variables.day : undefined;
+  const failedElsewhere = ([[removeFailed, t.removeFailed], [waterFailed, t.saveFailed], [noteFailed, t.saveFailed]] as const)
+    .flatMap(([day, text]) => (day && day !== date ? [`${t.day(parseLocalDate(day)!)}: ${text}`] : []));
 
   function load() {
     return Promise.all([diary.refetch(), dashboard.refetch()]);
@@ -89,10 +120,20 @@ export default function Today() {
   }
 
   function confirmRemoval(id: number, name: string) {
+    if (asking.current) return;
+    asking.current = true;
+    const done = () => { asking.current = false; };
     Alert.alert(t.removeQuestion, name, [
-      { text: t.cancel, style: 'cancel' },
-      { text: t.remove, style: 'destructive', onPress: () => remove.mutate({ id, day: date }) },
-    ]);
+      { text: t.cancel, style: 'cancel', onPress: done },
+      { text: t.remove, style: 'destructive', onPress: () => remove.mutate({ id, day: date }, { onSettled: done }) },
+    ], { onDismiss: done });
+  }
+
+  function addGlass() {
+    if (addingWater.current) return;
+    addingWater.current = true;
+    addWater.mutate({ day: date, before: known(data?.waterLog?.amountMl) },
+      { onSettled: () => { addingWater.current = false; } });
   }
 
   return (
@@ -108,7 +149,8 @@ export default function Today() {
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.action} colors={[colors.action]}
           onRefresh={() => void refresh()} />}>
-        {diary.isPending && <Loading />}
+        {diary.isPending && <Loading label={t.loading} />}
+        {failedElsewhere.map((text, index) => <Message key={index} error={text} />)}
         {(diary.isError || dashboard.isError) && <Card>
           <Message error={t.loadFailed} />
           <Action title={t.retry} variant="outline" onPress={() => void load()} />
@@ -116,7 +158,7 @@ export default function Today() {
         {data && <Figures diary={{ ...data, date }} limits={dashboard.data} language={language} />}
         {isToday && <AdviceCard />}
         {data && <>
-          <Message error={remove.isError && remove.variables.day === date && t.saveFailed} />
+          <Message error={removeFailed === date && t.removeFailed} />
           {meals.map((meal) => <Card key={meal}>
             <View style={styles.meal}>
               <Text accessibilityRole="header" style={styles.mealTitle}>{t.meals[meal]}</Text>
@@ -128,20 +170,22 @@ export default function Today() {
             </View>
             {entriesForMeal(data, meal).map((entry) => {
               const name = entryName(entry, t.unnamed);
+              const energy = showNumber(language, known(entry.calories)) + ' kcal';
               return <View key={entry.id} style={styles.entry}>
-                <Text style={styles.entryText}>{name} · {showNumber(language, known(entry.calories))} kcal</Text>
+                <Text accessibilityLabel={`${name}, ${spoken(language, energy)}`} style={styles.entryText}>{name} · {energy}</Text>
                 <IconAction label={t.removeEntry(name)} icon="delete-outline" color={colors.muted}
                   disabled={remove.isPending} onPress={() => confirmRemoval(entry.id, name)} />
               </View>;
             })}
           </Card>)}
-          <WaterRow date={date} water={data.waterLog} />
+          <WaterRow date={date} water={data.waterLog} language={language} saving={addWater.isPending}
+            failed={waterFailed === date} onAdd={addGlass} />
           <Card>
             <Field label={t.notes} value={note} multiline maxLength={2000}
               onChangeText={(text) => setDrafts((all) => ({ ...all, [date]: text }))} />
             <Action title={t.saveNote} variant="outline" disabled={saveNote.isPending || note.trim() === savedNote}
               onPress={() => saveNote.mutate({ day: date, text: note })} />
-            <Message error={saveNote.isError && saveNote.variables.day === date && t.saveFailed} />
+            <Message error={noteFailed === date && t.saveFailed} />
           </Card>
         </>}
       </ScrollView>

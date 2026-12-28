@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { ApiClient } from '../../lib/api-client';
+import { ApiError, type ApiClient } from '../../lib/api-client';
 import type { FoodDetails } from '../food/api';
 import type { FoodNutrientFilters } from '../food/nutrient-filters';
 import { localDateKey, nextDate } from '../../lib/local-date';
@@ -96,7 +96,10 @@ export function createDiaryApi(api: ApiClient) {
     updateNote: (date: Date, note: string | null) => api.request<void>('api/Diary/note', {
       method: 'PUT', body: { date: localDateKey(date), note },
     }),
-    removeEntry: (id: number) => api.request<void>(`api/LogFood/${id}`, { method: 'DELETE' }),
+    /** An entry that is already gone counts as deleted: the reply to an earlier try may have been lost. */
+    removeEntry: (id: number) => api.request<void>(`api/LogFood/${id}`, { method: 'DELETE' }).catch((error: unknown) => {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }),
   };
 }
 

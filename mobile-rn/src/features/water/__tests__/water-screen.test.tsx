@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Water from '../../../app/water';
 
 const mockRequest = jest.fn();
@@ -31,6 +31,7 @@ test('shows and changes the day it was opened for', async () => {
   expect(await screen.findByText('Dec 26, 2026')).toBeOnTheScreen();
   expect(mockRequest).toHaveBeenCalledWith('api/water-log/day/2026-12-26');
   fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+  expect(screen.getByText('Add water · Dec 26, 2026')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
   fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
   fireEvent.press(screen.getByRole('button', { name: "Set the day's total" }));
@@ -48,4 +49,33 @@ test('saves to the day on which the form was opened, also past midnight', async 
   await waitFor(() => expect(writes()).toEqual([
     ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27' } }],
   ]));
+});
+
+test('names the day while its amount cannot be loaded', async () => {
+  mockRequest.mockRejectedValue(new Error('No connection'));
+  show({ date: '2026-12-26' });
+  expect((await screen.findAllByText('No connection')).length).toBeGreaterThan(0);
+  expect(screen.getByText('Dec 26, 2026')).toBeOnTheScreen();
+});
+
+test('adds once when an amount is tapped twice, and reads the day again after an error', async () => {
+  show();
+  await screen.findByText('Today');
+  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+  const reads = () => mockRequest.mock.calls.filter(([path, options]) => path.includes('/day/') && !options).length;
+  const before = reads();
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new Error('No connection');
+    return path === 'api/water-log/history' ? [] : { amountMl: 850, targetMl: 2000 };
+  });
+  const add = screen.getByRole('button', { name: '+250 ml' });
+  await act(async () => {
+    fireEvent.press(add);
+    fireEvent.press(add);
+  });
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  expect(writes()).toHaveLength(1);
+  await waitFor(() => expect(screen.getByRole('button', { name: '+250 ml' })).toBeEnabled());
+  fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+  await waitFor(() => expect(writes()).toHaveLength(2));
 });

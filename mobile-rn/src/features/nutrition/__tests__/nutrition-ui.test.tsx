@@ -5,6 +5,8 @@ import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+const fullDay = { totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 };
+let mockDay: object = fullDay;
 let mockParams: { date?: string } = {};
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
 jest.mock('../../account/session', () => ({
@@ -15,7 +17,7 @@ jest.mock('../../account/session', () => ({
 }));
 jest.mock('../api', () => ({
   createNutritionApi: () => ({
-    day: async () => ({ totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 }),
+    day: async () => mockDay,
   }),
 }));
 
@@ -76,4 +78,18 @@ test('opens on the day it was asked for', async () => {
   show();
   expect(await screen.findByText('Sat, Dec 26')).toBeOnTheScreen();
   mockParams = {};
+});
+
+test('shows a dash for what is unknown on a single day', async () => {
+  mockDay = { totalCalories: 800, totalProtein: 0, totalCarbs: 0, totalFat: 0, totalSodiumMg: 0,
+    mealGroups: [{ mealType: 'lunch', logs: [{ id: 1 }] }] };
+  show();
+  expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
+  // Protein, fat, carbs and salt: amount and what is left.
+  expect(screen.queryByText('0.0 g')).toBeNull();
+  expect(screen.queryByText('100 g')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
+  expect(screen.getAllByText('— g')).toHaveLength(3);
+  mockDay = fullDay;
 });

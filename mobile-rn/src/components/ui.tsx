@@ -118,10 +118,10 @@ export function Message({ error, retry }: { error: unknown; retry?: () => void }
   );
 }
 
-export function Loading() {
+export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
     <View style={styles.loading}>
-      <ActivityIndicator accessibilityLabel="Loading" color={colors.action} />
+      <ActivityIndicator accessibilityLabel={label} color={colors.action} />
     </View>
   );
 }

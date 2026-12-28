@@ -9,6 +9,7 @@ import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } fro
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { mealForTime } from '../../features/diary/meal-for-time';
+import { useOtherDay } from '../../features/diary/other-day';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
@@ -56,6 +57,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const foodApi = createFoodApi(api);
   const dateKey = localDateKey(date);
   const today = localDateKey(new Date());
+  const otherDay = useOtherDay(dateKey);
   const [meal, setMeal] = useState(initialMeal);
   const [tab, setTab] = useState<LogFoodTab>('All');
   const [choosingMeal, setChoosingMeal] = useState(false);
@@ -120,7 +122,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     onSuccess: (saved, entry) => {
       if (!saved) return;
       const name = entry.kind === 'food' ? entry.item.description : entry.item.name;
-      setSuccess({ text: 'Added ' + name + ' to ' + mealLabels[entry.meal] + '.',
+      setSuccess({ text: 'Added ' + name + ' to ' + mealLabels[entry.meal] + (otherDay ? ` (${otherDay})` : '') + '.',
         meal: entry.meal, foodId: entry.kind === 'food' ? entry.item.id : undefined });
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.custom) setFoodDetail(undefined);
@@ -169,9 +171,9 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
 
   return <View style={styles.screen}>
     <Stack.Screen options={{
-      headerTitle: () => <Pressable accessibilityRole="button" accessibilityLabel={'Select meal: ' + mealLabels[meal]}
+      headerTitle: () => <Pressable accessibilityRole="button" accessibilityLabel={'Select meal: ' + mealLabels[meal]} accessibilityValue={{ text: otherDay }}
         disabled={save.isPending} onPress={() => { Keyboard.dismiss(); setChoosingMeal(true); }} style={styles.mealTitle}>
-        <Text style={styles.mealTitleText}>{mealLabels[meal]}</Text>
+        <View><Text style={styles.mealTitleText}>{mealLabels[meal]}</Text>{otherDay && <Text style={styles.day}>{otherDay}</Text>}</View>
         <MaterialIcons name="keyboard-arrow-down" size={21} color={foodBlue} />
       </Pressable>,
       headerStyle: { backgroundColor: colors.surface }, headerTitleAlign: 'center',
@@ -376,6 +378,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
   screen: { flex: 1, backgroundColor: colors.surface },
   mealTitle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  day: { color: colors.muted, fontSize: 12, textAlign: 'center' },
   mealTitleText: { color: foodBlue, fontSize: 18, fontWeight: '600' },
   tabs: { flexDirection: 'row', marginHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   tab: { flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,

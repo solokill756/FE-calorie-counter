@@ -15,6 +15,10 @@ type TodayCopy = {
   salt: string;
   saltLimit: (grams: string) => string;
   saltOver: (grams: string) => string;
+  /** When both numbers look the same after rounding. */
+  saltJustOver: (grams: string) => string;
+  unknown: string;
+  loading: string;
   details: string;
   meals: Record<Meal, string>;
   add: string;
@@ -32,6 +36,7 @@ type TodayCopy = {
   loadFailed: string;
   retry: string;
   saveFailed: string;
+  removeFailed: string;
 };
 
 const weekdays = {
@@ -55,6 +60,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     salt: 'Muối',
     saltLimit: (grams) => `mức nên dưới ${grams} g`,
     saltOver: (grams) => `vượt mức ${grams} g`,
+    saltJustOver: (grams) => `nhỉnh hơn mức ${grams} g`,
+    unknown: 'chưa biết',
+    loading: 'Đang tải',
     details: 'Mở chi tiết dinh dưỡng',
     meals: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối', snack: 'Bữa phụ' },
     add: '+ Thêm',
@@ -72,6 +80,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loadFailed: 'Chưa tải được số liệu mới nhất.',
     retry: 'Thử lại',
     saveFailed: 'Chưa lưu được. Hãy thử lại.',
+    removeFailed: 'Chưa xoá được. Hãy thử lại.',
   },
   ja: {
     locale: 'ja-JP',
@@ -87,6 +96,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     salt: '食塩相当量',
     saltLimit: (grams) => `目安 ${grams} g 未満`,
     saltOver: (grams) => `目安の ${grams} g を超過`,
+    saltJustOver: (grams) => `目安の ${grams} g をわずかに超過`,
+    unknown: '不明',
+    loading: '読み込み中',
     details: '栄養の詳細を開く',
     meals: { breakfast: '朝食', lunch: '昼食', dinner: '夕食', snack: '間食' },
     add: '+ 追加',
@@ -104,6 +116,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loadFailed: '最新のデータを読み込めませんでした。',
     retry: 'もう一度試す',
     saveFailed: '保存できませんでした。もう一度お試しください。',
+    removeFailed: '削除できませんでした。もう一度お試しください。',
   },
   en: {
     locale: 'en-US',
@@ -119,6 +132,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     salt: 'Salt',
     saltLimit: (grams) => `best under ${grams} g`,
     saltOver: (grams) => `over the ${grams} g limit`,
+    saltJustOver: (grams) => `just over the ${grams} g limit`,
+    unknown: 'unknown',
+    loading: 'Loading',
     details: 'Opens nutrition details',
     meals: { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' },
     add: '+ Add',
@@ -136,6 +152,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loadFailed: 'Could not load the latest figures.',
     retry: 'Try again',
     saveFailed: 'Could not save. Please try again.',
+    removeFailed: 'Could not remove it. Please try again.',
   },
 };
 
@@ -145,4 +162,9 @@ export function showNumber(language: LabelLanguage, value: number | undefined, d
   return new Intl.NumberFormat(todayCopy[language].locale, {
     minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(value);
+}
+
+/** The same text for a screen reader, which would skip the dash of an unknown value. */
+export function spoken(language: LabelLanguage, text: string) {
+  return text.replaceAll('—', todayCopy[language].unknown);
 }

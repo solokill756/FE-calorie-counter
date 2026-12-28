@@ -8,7 +8,7 @@ import { colors } from '../../components/ui';
 
 const descriptions = [
   'Ready for some wins? Start tracking, it’s easy!',
-  'Discover the impact of your food and fitness',
+  'Discover the impact of your food',
   'And make mindful eating a habit for life',
 ];
 const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];

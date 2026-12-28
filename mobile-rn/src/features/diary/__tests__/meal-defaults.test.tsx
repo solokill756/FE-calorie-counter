@@ -8,6 +8,8 @@ import SearchFood from '../../../app/food/search';
 
 // A fixed answer that no screen would pick by itself.
 jest.mock('../meal-for-time', () => ({ mealForTime: () => 'dinner' }));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
@@ -74,4 +76,22 @@ test('quick add takes the meal from the time only when none was given', () => {
   screen.unmount();
   show(<QuickAdd />, { date: '2026-11-21', meal: 'snack' });
   expect(screen.getByRole('button', { name: 'Select meal, Snacks' })).toBeOnTheScreen();
+});
+
+test.each([
+  ['the add sheet', Add], ['food search', SearchFood], ['quick add', QuickAdd],
+])('%s names the day only when it is not today', (_, Form) => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 27, 12) });
+  show(<Form />, { date: '2026-12-26' });
+  expect(screen.getByText('Sat, Dec 26')).toBeOnTheScreen();
+  screen.unmount();
+  show(<Form />, { date: '2026-12-27' });
+  expect(screen.queryByText('Sun, Dec 27')).toBeNull();
+  jest.useRealTimers();
+});
+
+test('the add sheet hands its day to the weight form', () => {
+  show(<Add />, { date: '2026-12-20' });
+  fireEvent.press(screen.getByRole('button', { name: 'Weight' }));
+  expect(router.replace).toHaveBeenLastCalledWith({ pathname: '/weight/form', params: { date: '2026-12-20' } });
 });

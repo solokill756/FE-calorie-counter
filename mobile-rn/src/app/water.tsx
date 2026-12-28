@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle } from '../components/ui';
@@ -19,8 +19,7 @@ export default function Water() {
   const service = createWaterApi(api);
   const { date: asked } = useLocalSearchParams<{ date?: string }>();
   const today = useTodayKey();
-  const shown = asked && parseLocalDate(asked);
-  const date = shown ? asked : today;
+  const date = asked && parseLocalDate(asked) ? asked : today;
   const mealWater = useQuery({ queryKey: ['water', date], queryFn: () => service.day(date) });
   const history = useQuery({ queryKey: ['water', 'history', today], queryFn: () => service.history(nextDate(today, -13), today) });
   // The day on screen when the form was opened, also when midnight passes before it is saved.
@@ -30,16 +29,33 @@ export default function Water() {
   const [custom, setCustom] = useState(false);
   const value = Number(amount);
   const valid = amount.trim().length > 0 && Number.isInteger(value) && value >= 0;
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const save = useMutation({
     mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) =>
       action === 'add' ? service.add(volume, entryDay) : service.set(volume, entryDay),
-    onSuccess: async () => {
+    onSuccess: () => {
       setAmount('');
       setShowEntry(false);
+    },
+    // After an error too: the reply may have been lost after the water was saved.
+    onSettled: async () => {
+      saving.current = false;
       await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, entryDay)]);
     },
   });
+  const dayName = (key: string) => {
+    const day = parseLocalDate(key);
+    return day && key !== today ? historyDate.format(day) : undefined;
+  };
+  const formDay = dayName(entryDay);
   const entries = [...(history.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
+
+  function submit(action: 'add' | 'set', volume: number) {
+    if (saving.current) return;
+    saving.current = true;
+    save.mutate({ action, volume });
+  }
 
   function openEntry() {
     save.reset();
@@ -53,10 +69,10 @@ export default function Water() {
     <View style={styles.page}>
       <Screen>
         <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
-        {mealWater.data && <Card>
-          <SectionTitle icon="water-drop">{shown && date !== today ? historyDate.format(shown) : 'Today'}</SectionTitle>
-          <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>/ {mealWater.data.targetMl} ml</Text></Text>
-        </Card>}
+        <Card>
+          <SectionTitle icon="water-drop">{dayName(date) ?? 'Today'}</SectionTitle>
+          {mealWater.data && <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>/ {mealWater.data.targetMl} ml</Text></Text>}
+        </Card>
         <SectionTitle>Last 14 days</SectionTitle>
         {history.isPending && <Loading />}
         <Message error={history.error} retry={() => void history.refetch()} />
@@ -87,16 +103,16 @@ export default function Water() {
           <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <View style={styles.grabber} />
-              <SectionTitle>Add water</SectionTitle>
+              <SectionTitle>{'Add water' + (formDay ? ' · ' + formDay : '')}</SectionTitle>
               {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${volume} ml`} variant="outline"
-                disabled={save.isPending} onPress={() => save.mutate({ action: 'add', volume })} />)}
+                disabled={save.isPending} onPress={() => submit('add', volume)} />)}
               {!custom && <Action title="Custom amount" variant="text" onPress={() => setCustom(true)} />}
               {custom && <>
                 <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
                 <Action title="Add amount" disabled={!valid || value === 0 || save.isPending}
-                  onPress={() => save.mutate({ action: 'add', volume: value })} />
+                  onPress={() => submit('add', value)} />
                 <Action title="Set the day's total" variant="outline" disabled={!valid || save.isPending}
-                  onPress={() => save.mutate({ action: 'set', volume: value })} />
+                  onPress={() => submit('set', value)} />
               </>}
               <Message error={save.error} />
             </ScrollView>

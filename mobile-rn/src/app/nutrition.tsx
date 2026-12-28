@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
+import { knownTotals, type Diary } from '../features/diary/api';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
 import { mainNutrients, nutrientFields } from '../features/nutrition/fields';
@@ -109,6 +110,12 @@ export default function Nutrition() {
   const total = (key: TotalKey) => Math.round(reports.reduce((sum, day) =>
     sum + (Number(day[key]) || 0), 0) * 100) / 100;
   const calorieTotal = total('totalCalories');
+  // On a single day, what the server cannot tell from 0 is unknown, as on "Today".
+  const eaten = !week && reports[0] ? knownTotals(reports[0] as unknown as Diary) : undefined;
+  const unknown = new Set<TotalKey>(eaten ? ([
+    ['totalCalories', eaten.calories], ['totalProtein', eaten.protein], ['totalCarbs', eaten.carbs],
+    ['totalFat', eaten.fat], ['totalSodiumMg', eaten.sodiumMg],
+  ] as const).flatMap(([key, value]) => (value === undefined ? [key] : [])) : []);
   const macroValues = macroRows.map((row) => {
     const consumed = total(row.key);
     return { ...row, consumed, calories: Math.max(0, consumed * row.energyPerGram) };
@@ -157,7 +164,7 @@ export default function Nutrition() {
       {data.isSuccess && !reports.length && <Card><Body>No nutrition data for this period.</Body></Card>}
       {reports.length > 0 && section === 'Calories' && <Card>
         <SectionTitle icon="local-fire-department">Calories</SectionTitle>
-        <Text style={styles.calories}>{calorieTotal} kcal</Text>
+        <Text style={styles.calories}>{unknown.has('totalCalories') ? '—' : calorieTotal} kcal</Text>
         {dailyGoal != null && <>
           <NutritionMeter consumed={calorieTotal} target={dailyGoal * periodDays} color={colors.action} />
           <Text style={styles.muted}>{week ? 'Weekly goal' : 'Daily goal'} · {dailyGoal * periodDays} kcal</Text>
@@ -190,12 +197,12 @@ export default function Nutrition() {
           return <View key={key} style={styles.tableRow}>
             <Text style={styles.tableName}>{salt ? 'Salt' : label}</Text>
             <Text style={[styles.tableCell, goal?.kind === 'max' && amount > goal.value && styles.overLimit]}>
-              {show(amount)}
+              {unknown.has(key) ? '—' : show(amount)}
             </Text>
             <Text style={styles.tableCell}>{goal
               ? (goal.kind === 'max' ? '≤' : goal.kind === 'min' ? '≥' : '') + show(goal.value)
               : '—'}</Text>
-            <Text style={styles.tableCell}>{goal ? show(Math.max(0, goal.value - amount)) : '—'}</Text>
+            <Text style={styles.tableCell}>{goal && !unknown.has(key) ? show(Math.max(0, goal.value - amount)) : '—'}</Text>
           </View>;
         })}
         <Action title={showAll ? 'Show main only' : 'Show all'} variant="text" expanded={showAll}
@@ -209,7 +216,7 @@ export default function Nutrition() {
           return <View key={key} style={styles.macro}>
             <View style={styles.nutrient}>
               <Text style={styles.muted}>{label}</Text>
-              <Text style={styles.value}>{consumed} g</Text>
+              <Text style={styles.value}>{unknown.has(key) ? '—' : consumed} g</Text>
             </View>
             {goal != null && <>
               <NutritionMeter consumed={consumed} target={goal * periodDays} color={color} />
