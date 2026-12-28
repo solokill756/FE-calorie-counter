@@ -1,5 +1,8 @@
 import type { UserProfile } from '../../account/api';
-import { projectedWarnings } from '../warnings';
+import { projectedWarnings as warningsIn } from '../warnings';
+
+type Rest = Parameters<typeof warningsIn> extends [unknown, ...infer Others] ? Others : never;
+const projectedWarnings = (...rest: Rest) => warningsIn('en', ...rest);
 
 test('checks the account-specific nutrient cap before logging', () => {
   expect(projectedWarnings(
@@ -40,7 +43,7 @@ describe('without limits of the account', () => {
 
   test('takes 2,300 kcal, as the server does, without a calorie target', () => {
     expect(projectedWarnings({}, { calories: 2300 })).toEqual([]);
-    expect(projectedWarnings({}, { calories: 2301 })).toEqual(['Calories · 2,301 of 2,300 kcal']);
+    expect(projectedWarnings({}, { calories: 2301 })).toEqual(['Energy · 2,301 of 2,300 kcal']);
   });
 
   test('allows 7 % of the energy as saturated fat', () => {
@@ -66,4 +69,14 @@ test('shows salt in grams and never two equal amounts', () => {
   expect(projectedWarnings({ totalSodiumMg: 2000 }, { sodiumMg: 323 }, profile)).toEqual(['Salt · 5.9 of 5.1 g']);
   expect(projectedWarnings({ totalSodiumMg: 2000 }, { sodiumMg: 1 }, profile)).toEqual(['Salt · just over 5.1 g']);
   expect(projectedWarnings({ totalFat: 60 }, { totalFatG: 0.01 }, profile)).toEqual(['Fat · just over 60 g']);
+});
+
+test.each([
+  ['vi', ['Muối · 5,9 g, mức là 5,1 g', 'Chất béo bão hoà · nhỉnh hơn mức 16 g']],
+  ['ja', ['食塩 · 5.9 g（目安 5.1 g）', '飽和脂肪酸 · 目安の 16 g をわずかに超過']],
+] as const)('speaks %s', (language, texts) => {
+  const profile: UserProfile = { id: 7, displayName: 'Lan', isProfileComplete: true, nutritionalThresholds: [
+    { nutrient: 'sodium', maxAmount: 2000, unit: 'mg' }, { nutrient: 'saturatedFat', maxAmount: 16, unit: 'g' },
+  ] };
+  expect(warningsIn(language, { totalSodiumMg: 2000 }, { sodiumMg: 323, saturatedFatG: 16.01 }, profile)).toEqual(texts);
 });

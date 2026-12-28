@@ -15,7 +15,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
-jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: { id: 1 } }) }));
+let mockProfile: object;
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
 jest.mock('../../advice/advice-card', () => {
   const { Text } = jest.requireActual('react-native');
   return { AdviceCard: () => <Text>advice card</Text> };
@@ -68,6 +69,7 @@ beforeEach(async () => {
   diaries = { '2026-12-27': eaten };
   dashboard = limits;
   offline = false;
+  mockProfile = { id: 1 };
   answerSave = async () => undefined;
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
@@ -139,6 +141,22 @@ test('shows only what was eaten when there is no limit', async () => {
   expect(screen.getByText('Đạm 48 g · Béo 30 g · Bột đường 160 g')).toBeOnTheScreen();
   expect(screen.getByText('Muối 5,2 g')).toBeOnTheScreen();
   expect(screen.queryByText(/còn|vượt|NaN|undefined/)).toBeNull();
+});
+
+test.each([
+  ['kidney_disease', 'Đạm 48 g'], ['thyroid', 'Đạm 48 g'], ['diabetes', 'Đạm 48/100 g'],
+])('with %s shows no water target, and the protein goal only when it is an own one', async (condition, protein) => {
+  mockProfile = { id: 1, conditionTypes: [condition] };
+  await open();
+  expect(await screen.findByText(`${protein} · Béo 30/60 g · Bột đường 160/220 g`)).toBeOnTheScreen();
+  expect(screen.getByText('600 ml')).toBeOnTheScreen();
+  expect(screen.queryByText(/2\.000 ml/)).toBeNull();
+});
+
+test('keeps the water target when no condition is declared', async () => {
+  mockProfile = { id: 1, conditionTypes: ['', ' '] };
+  await open();
+  expect(screen.getByText('600 / 2.000 ml')).toBeOnTheScreen();
 });
 
 test('does not call an unknown amount 0', async () => {

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Body, Card, Field, SectionTitle } from '../../components/ui';
 import { choices, formatNumber, parseNumber, same, validAge, validHeight, validKg } from '../account/form-values';
-import { activityLevels, adultAge, genderOptions } from '../account/onboarding';
+import { activityLevels, adultAge, genderOptions, underweight } from '../account/onboarding';
 import { onboardingCopy } from '../account/onboarding-copy';
 import { optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
 import { useLabelLanguage } from '../labels/language';
 import type { HealthProfilePatch } from './api';
-import { Choice, Choices, Hint, InfoRow, SaveRow } from './parts';
+import { Choice, Choices, Hint, InfoRow, Note, SaveRow } from './parts';
 import { profileCopy } from './profile-copy';
 import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
@@ -54,13 +54,17 @@ export function BodySection({ profile, report }: SectionProps) {
     goalWeightChanged && Boolean(goalWeight.trim()) && !validKg(goalWeight) && 'goalWeightKg',
   ].filter(Boolean);
   const minor = validAge(age) && parseNumber(age) < adultAge;
-  const lowGoalAsMinor = minor && Boolean(weight) && parseNumber(goalWeight) < Number(weight);
+  const lowGoalWeight = Boolean(weight) && parseNumber(goalWeight) < Number(weight);
+  const lowGoalAsMinor = minor && lowGoalWeight;
+  const lowGoalAsThin = !minor && lowGoalWeight && validHeight(height) && underweight(Number(weight), parseNumber(height));
+  // One that is stored already does not hold up other changes.
+  const newGoalAsThin = lowGoalAsThin && goalWeightChanged;
   const losingAsMinor = minor && profile.goalType === 'weight_loss';
   const ownCaloriesAsMinor = minor && profile.nutritionTargets?.customCalories === true;
   // Only the sentences wait for a number to be finished ("3" on the way to "35"), what is allowed does not.
   const unfinished = (typing === 'age' && age.trim().length < 2) || (typing === 'goalWeightKg' && goalWeight.trim().length < 2);
-  const problem = (!unfinished && ((lowGoalAsMinor && setup.minorGoalWeight) || (losingAsMinor && copy.goal.minor)
-    || (ownCaloriesAsMinor && copy.goal.minorOwnCalories)))
+  const problem = (!unfinished && ((lowGoalAsMinor && setup.minorGoalWeight) || (newGoalAsThin && setup.changeGoalWeight)
+    || (losingAsMinor && copy.goal.minor) || (ownCaloriesAsMinor && copy.goal.minorOwnCalories)))
     || (invalid.some((name) => name !== typing) && setup.invalidNumber);
 
   function edit(change: Edits) {
@@ -89,6 +93,7 @@ export function BodySection({ profile, report }: SectionProps) {
       </Choices>
       <Field label={setup.height} value={height} keyboardType="decimal-pad" {...numberField('heightCm')} />
       <Field label={copy.body.goalWeight} value={goalWeight} keyboardType="decimal-pad" {...numberField('goalWeightKg')} />
+      {lowGoalAsThin && !unfinished && <Note>{setup.underweight}</Note>}
       <Body>{copy.body.activity}</Body>
       <Hint>{setup.steps.activity.description}</Hint>
       <Choices label={copy.body.activity}>
@@ -99,7 +104,8 @@ export function BodySection({ profile, report }: SectionProps) {
       </Choices>
       <SaveRow title={copy.body.save} problem={problem} error={save.errorText} saving={save.saving}
         saved={save.saved}
-        disabled={!changed || invalid.length > 0 || lowGoalAsMinor || losingAsMinor || ownCaloriesAsMinor || save.busy}
+        disabled={!changed || invalid.length > 0 || lowGoalAsMinor || newGoalAsThin || losingAsMinor || ownCaloriesAsMinor
+          || save.busy}
         onPress={() => save.save(patch)} />
     </Card>
   );

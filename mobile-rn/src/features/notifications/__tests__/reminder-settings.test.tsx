@@ -2,8 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { useSession } from '../../account/session';
+import { resetLanguageForTests, useLabelLanguage } from '../../labels/language';
 import { syncMealReminders } from '../native';
 import { clearReminder, useReminder } from '../reminder-settings';
 import { NotificationRuntime } from '../runtime';
@@ -275,4 +276,66 @@ test('clearing stores the defaults when the value cannot be removed', async () =
   jest.mocked(AsyncStorage.removeItem).mockRejectedValueOnce(new Error('full'));
   await act(async () => { await clearReminder(); });
   expect(JSON.parse((await stored())!)).toEqual(defaults);
+});
+
+describe('language', () => {
+  type Planned = { identifier: string; content: { title: string; body: string; data: object } };
+  /** A phone that keeps what is scheduled. */
+  function phone(planned: Planned[] = []) {
+    jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockImplementation(async () => [...planned] as never);
+    jest.mocked(Notifications.scheduleNotificationAsync).mockImplementation(async (item) => {
+      planned.push(item as never);
+      return '';
+    });
+    jest.mocked(Notifications.cancelScheduledNotificationAsync).mockImplementation(async (identifier) => {
+      planned.splice(0, planned.length, ...planned.filter((item) => item.identifier !== identifier));
+    });
+    return planned;
+  }
+  const texts = (planned: Planned[]) => [...new Set(planned.map(({ content }) => `${content.title} / ${content.body}`))];
+  const idle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+  // Only Android has channels.
+  beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'android'); });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await act(async () => { await clearReminder(); });
+    await AsyncStorage.removeItem('label-language');
+    resetLanguageForTests();
+  });
+
+  test.each([
+    ['vi', 'Ghi món đã ăn / Thêm những gì bạn đã ăn hôm nay.', 'Nhắc ghi món'],
+    ['ja', '食事の記録 / 今日食べたものを追加しましょう。', '記録のお知らせ'],
+    ['en', 'Log your meals / Add what you ate today.', 'Meal reminder'],
+  ])('the reminder speaks %s', async (language, text, channelName) => {
+    await AsyncStorage.setItem('label-language', language);
+    resetLanguageForTests();
+    const planned = phone();
+    const { result } = renderHook(() => useReminder());
+    await act(async () => { await result.current.save(evening); });
+    render(<NotificationRuntime />);
+    await waitFor(() => expect(planned).toHaveLength(6));
+    expect(texts(planned)).toEqual([text]);
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenLastCalledWith('meal_log_reminders',
+      expect.objectContaining({ name: channelName }));
+  });
+
+  test('it is scheduled again when the language changes, and only then', async () => {
+    await AsyncStorage.setItem('label-language', 'vi');
+    resetLanguageForTests();
+    const planned = phone();
+    const { result } = renderHook(() => ({ ...useReminder(), ...useLabelLanguage() }));
+    await act(async () => { await result.current.save(evening); });
+    render(<NotificationRuntime />);
+    await waitFor(() => expect(planned).toHaveLength(6));
+    await act(async () => { result.current.setLanguage('ja'); });
+    await waitFor(() => expect(texts(planned)).toEqual(['食事の記録 / 今日食べたものを追加しましょう。']));
+    await idle();
+    expect(planned).toHaveLength(6);
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(12);
+    await syncMealReminders(true, evening);
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(12);
+  });
 });

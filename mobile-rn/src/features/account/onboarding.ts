@@ -25,6 +25,9 @@ export const allergyOptions: readonly string[] = allergyNames;
 
 export const adultAge = 18;
 
+/** A BMI under 18.5. */
+export const underweight = (kg: number, cm: number) => kg / (cm / 100) ** 2 < 18.5;
+
 export const activityLevels = ['sedentary', 'light', 'moderate', 'active', 'very_active'] as const;
 
 export const conditions = ['hypertension', 'diabetes', 'heart_disease', 'kidney_disease', 'thyroid', 'high_cholesterol'] as const;

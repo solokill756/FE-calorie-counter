@@ -112,7 +112,11 @@ function FoodForm({ value }: { value?: FoodDetails }) {
       client.setQueryData<{ items: FoodDetails[] }>(['foods', 'mine'],
         (list) => list && { ...list, items: [...list.items.filter(({ id }) => id !== item.id), item] });
     },
-    onError: () => { saving.current = false; },
+    onError: () => {
+      saving.current = false;
+      // The reply may have been lost after the food was stored: the list shows it, so it is not made twice.
+      void refreshFoods(client);
+    },
   });
   function submit() {
     if (saving.current) return;

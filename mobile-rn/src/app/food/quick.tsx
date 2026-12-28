@@ -6,17 +6,21 @@ import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { createDiaryApi, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
+import { entryKey, hundredths, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
+import { UnknownOutcomeError } from '../../features/diary/confirm-save';
+import { logNew } from '../../features/diary/log-new';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { OtherDay, useOtherDay } from '../../features/diary/other-day';
+import { todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi } from '../../features/food/api';
-import { confirmNutritionLog } from '../../features/food/warning-dialog';
+import { useLabelLanguage } from '../../features/labels/language';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
 import { parseLocalDate } from '../../lib/local-date';
 
 export default function QuickFood() {
   const { api, profile } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   const { date = '', meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
   const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? mealForTime(new Date()));
   const [showMeals, setShowMeals] = useState(false);
@@ -38,20 +42,25 @@ export default function QuickFood() {
         calories: parse(calories), proteinG: parse(protein), totalCarbohydratesG: parse(carbs), totalFatG: parse(fat),
         ...(salt.trim() ? { sodiumMg: sodiumMgFromSalt(parse(salt)) } : {}),
       };
-      if (!(await confirmNutritionLog(() => createDiaryApi(api).getDiary(date), values, profile))) return false;
-      await createFoodApi(api).quickAdd(date, selectedMeal,
-        name.trim() ? { ...values, foodName: name.trim() } : values);
-      return true;
+      const foodName = name.trim() || undefined;
+      const key = entryKey({ id: 0, foodName, calories: hundredths(values.calories), numberOfServings: 1 });
+      return logNew({
+        api, profile, language, day: date, meal: selectedMeal, nutrients: values, matches: (entry) => entryKey(entry) === key,
+        save: () => createFoodApi(api).quickAdd(date, selectedMeal, foodName ? { ...values, foodName } : values),
+      });
     },
     onSuccess: async (saved) => {
-      if (!saved) {
+      if (saved === 'cancelled') {
         saving.current = false;
         return;
       }
       await refreshDiaryViews(client, date);
       router.back();
     },
-    onError: () => { saving.current = false; },
+    onError: () => {
+      saving.current = false;
+      void refreshDiaryViews(client, date);
+    },
   });
   const canSave = Boolean(valid && day && !save.isPending);
   return (
@@ -89,7 +98,7 @@ export default function QuickFood() {
           <QuickField label="Salt (g)" value={salt} onChangeText={setSalt} />
         </View>
         {Boolean(save.error || !day) && <View style={styles.feedback}>
-          <Message error={save.error ?? (!day && 'Choose a day in your diary first.')} />
+          <Message error={save.error instanceof UnknownOutcomeError ? todayCopy[language].saveUnknown : save.error ?? (!day && 'Choose a day in your diary first.')} />
         </View>}
       </ScrollView>
       <Modal visible={showMeals} transparent animationType="slide" onRequestClose={() => setShowMeals(false)}>

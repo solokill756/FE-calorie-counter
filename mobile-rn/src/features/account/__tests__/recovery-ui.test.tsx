@@ -66,6 +66,7 @@ beforeEach(async () => {
       return respond(201, { accessToken: 'b', refreshToken: 'b2', user: { id: 8, displayName: 'Minh', isProfileComplete: true } });
     }
     if (path === 'api/other' || path === 'auth/refresh') return respond(401, { message: 'Unauthorized' });
+    if (path === 'auth/logout-all') return new Promise(() => undefined);
     if (path === 'users/me') await server.deleteHeld;
     if (path === 'users/me') return respond(server.deleteStatus, server.deleteStatus < 400 ? { success: true }
       : { message: 'The account could not be deleted.' });
@@ -341,5 +342,33 @@ describe('deleting the account', () => {
     expect(mockStored.size).toBe(1);
     expect(client.getQueryData(['private'])).toBe('diary');
     expect(await AsyncStorage.getItem('meal-reminder')).not.toBeNull();
+  });
+});
+
+describe('signing out', () => {
+  afterEach(() => { jest.useRealTimers(); });
+
+  it.each([
+    ['vi', 'Đăng xuất', 'Đang đăng xuất…', 'Xoá tài khoản'],
+    ['ja', 'ログアウト', 'ログアウトしています…', 'アカウントを削除'],
+    ['en', 'Sign out', 'Signing out…', 'Delete account'],
+  ])('says that it is working in %s and waits 5 seconds for the server at most', async (language, signOut, working, remove) => {
+    await AsyncStorage.setItem('label-language', language);
+    mockStored.set('calorie-counter.session', JSON.stringify({ accessToken: 'a', refreshToken: 'r' }));
+    await open(<More />);
+    await screen.findByText('Lan');
+    jest.useFakeTimers();
+    fireEvent.press(await screen.findByRole('button', { name: signOut }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(4900); });
+    expect(screen.getByText(working)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: signOut })).toBeDisabled();
+    expect(screen.getByRole('button', { name: remove })).toBeDisabled();
+    expect(mockStored.size).toBe(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(200); });
+    expect(mockStored.size).toBe(0);
+    expect(server.calls.filter(([, path]) => path === 'auth/logout-all')).toHaveLength(1);
+    // The phone is signed out, so there is nothing to complain about.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(working)).toBeNull();
   });
 });

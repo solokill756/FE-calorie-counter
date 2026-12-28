@@ -6,6 +6,7 @@ type TodayCopy = {
   locale: string;
   tabs: { today: string; add: string; more: string };
   day: (date: Date) => string;
+  dayWithYear: (date: Date) => string;
   previousDay: string;
   nextDay: string;
   left: (kcal: string) => string;
@@ -65,6 +66,14 @@ type TodayCopy = {
   alreadyThere: (name: string, place: string) => string;
   addFailed: (name: string, place: string) => string;
   addUnknown: (name: string, place: string) => string;
+  /** What the server takes as one addition of water. */
+  waterRange: string;
+  /** The question before a day goes over its limits. */
+  overLimits: string;
+  overLimit: (amount: string, limit: string, unit: string) => string;
+  /** When both numbers look the same after rounding. */
+  justOverLimit: (limit: string, unit: string) => string;
+  addAnyway: string;
 };
 
 const weekdays = {
@@ -78,6 +87,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     locale: 'vi-VN',
     tabs: { today: 'Hôm nay', add: 'Thêm', more: 'Thêm nữa' },
     day: (date) => `${weekdays.vi[date.getDay()]} ${date.getDate()}/${date.getMonth() + 1}`,
+    dayWithYear: (date) => `${todayCopy.vi.day(date)}/${date.getFullYear()}`,
     previousDay: 'Ngày trước',
     nextDay: 'Ngày sau',
     left: (kcal) => `còn ${kcal} kcal`,
@@ -132,11 +142,17 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     alreadyThere: (name, place) => `${name} đã có trong ${place} từ lần bấm trước.`,
     addFailed: (name, place) => `Chưa thêm được ${name} vào ${place}. Hãy thử lại.`,
     addUnknown: (name, place) => `Mất kết nối, chưa rõ đã thêm ${name} vào ${place} hay chưa. Thử lại cũng chỉ thêm một lần.`,
+    waterRange: 'Mỗi lần thêm được từ 50 đến 3.000 ml.',
+    overLimits: 'Vượt mức trong ngày',
+    overLimit: (amount, limit, unit) => `${amount} ${unit}, mức là ${limit} ${unit}`,
+    justOverLimit: (limit, unit) => `nhỉnh hơn mức ${limit} ${unit}`,
+    addAnyway: 'Vẫn ghi',
   },
   ja: {
     locale: 'ja-JP',
     tabs: { today: '今日', add: '追加', more: 'その他' },
     day: (date) => `${date.getMonth() + 1}/${date.getDate()}(${weekdays.ja[date.getDay()]})`,
+    dayWithYear: (date) => `${date.getFullYear()}/${todayCopy.ja.day(date)}`,
     previousDay: '前の日',
     nextDay: '次の日',
     left: (kcal) => `残り ${kcal} kcal`,
@@ -192,11 +208,17 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addFailed: (name, place) => `${place}に${name}を追加できませんでした。もう一度お試しください。`,
     addUnknown: (name, place) =>
       `通信が切れたため、${place}に${name}を追加できたか確認できません。もう一度試しても、二重には追加されません。`,
+    waterRange: '1回に追加できるのは50〜3,000 mlです。',
+    overLimits: '1日の目安を超えます',
+    overLimit: (amount, limit, unit) => `${amount} ${unit}（目安 ${limit} ${unit}）`,
+    justOverLimit: (limit, unit) => `目安の ${limit} ${unit} をわずかに超過`,
+    addAnyway: 'それでも記録する',
   },
   en: {
     locale: 'en-US',
     tabs: { today: 'Today', add: 'Add', more: 'More' },
     day: (date) => englishDay.format(date),
+    dayWithYear: (date) => `${englishDay.format(date)}, ${date.getFullYear()}`,
     previousDay: 'Previous day',
     nextDay: 'Next day',
     left: (kcal) => `${kcal} kcal left`,
@@ -252,6 +274,11 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addFailed: (name, place) => `Could not add ${name} to ${place}. Please try again.`,
     addUnknown: (name, place) =>
       `The connection was lost, so ${name} may already be in ${place}. Trying again will not add it twice.`,
+    waterRange: 'You can add 50 to 3,000 ml at a time.',
+    overLimits: 'Daily limits exceeded',
+    overLimit: (amount, limit, unit) => `${amount} of ${limit} ${unit}`,
+    justOverLimit: (limit, unit) => `just over ${limit} ${unit}`,
+    addAnyway: 'Log anyway',
   },
 };
 
@@ -261,6 +288,11 @@ export function showNumber(language: LabelLanguage, value: number | undefined, d
   return new Intl.NumberFormat(todayCopy[language].locale, {
     minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(value);
+}
+
+/** With one decimal at most. */
+export function shortNumber(language: LabelLanguage, value: number) {
+  return new Intl.NumberFormat(todayCopy[language].locale, { maximumFractionDigits: 1 }).format(value);
 }
 
 /** The same text for a screen reader, which would skip the dash of an unknown value. */

@@ -8,6 +8,7 @@ type AccountCopy = {
     signOut: string;
     deleteAccount: string;
     deleting: string;
+    signingOut: string;
     deleteTitle: string;
     deleteBody: string;
     cancel: string;
@@ -52,6 +53,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       signOut: 'Đăng xuất',
       deleteAccount: 'Xoá tài khoản',
       deleting: 'Đang xoá tài khoản…',
+      signingOut: 'Đang đăng xuất…',
       deleteTitle: 'Xoá tài khoản của bạn?',
       deleteBody: 'Nhật ký, cân nặng, hồ sơ sức khoẻ và ảnh của bạn sẽ bị xoá. Không thể khôi phục.\n\n'
         + 'Nếu việc xoá ảnh gặp lỗi, một số ảnh có thể còn lại trên máy chủ. '
@@ -96,6 +98,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       signOut: 'ログアウト',
       deleteAccount: 'アカウントを削除',
       deleting: 'アカウントを削除しています…',
+      signingOut: 'ログアウトしています…',
       deleteTitle: 'アカウントを削除しますか？',
       deleteBody: '食事などの記録、体重、健康情報、写真が削除されます。元に戻せません。\n\n'
         + '写真の削除に失敗した場合、一部の写真がサーバーに残ることがあります。'
@@ -140,6 +143,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       signOut: 'Sign out',
       deleteAccount: 'Delete account',
       deleting: 'Deleting your account…',
+      signingOut: 'Signing out…',
       deleteTitle: 'Delete your account?',
       deleteBody: 'Your diary, weight entries, health profile and photos will be deleted. This cannot be undone.\n\n'
         + 'If removing a photo fails, some photos may remain on the server. '

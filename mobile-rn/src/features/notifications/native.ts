@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { currentLanguage } from '../labels/language';
+import { profileCopy } from '../profile/profile-copy';
 import type { ReminderSettings } from './reminder-settings';
 import { reconcileMealReminders } from './reminders';
 
@@ -18,7 +20,7 @@ async function permission(request: boolean) {
   if (Platform.OS === 'web') return false;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channel, {
-      name: 'Meal reminders', importance: Notifications.AndroidImportance.DEFAULT,
+      name: profileCopy[currentLanguage()].reminder.title, importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
   const status = await Notifications.getPermissionsAsync();
@@ -39,16 +41,19 @@ export function syncMealReminders(signedIn: boolean, settings: ReminderSettings)
     if (Platform.OS === 'web') return;
     const scheduled = (await Notifications.getAllScheduledNotificationsAsync())
       .filter((item) => item.content.data?.kind === 'meal');
+    const language = currentLanguage();
     // Cancel before asking about permission, so stale schedules always go.
     const next = reconcileMealReminders(new Date(), scheduled.map((item) => ({
-      identifier: item.identifier, time: Number(item.content.data?.time),
+      identifier: item.identifier,
+      // One in another language matches no time, so it is replaced.
+      time: item.content.data?.language === language ? Number(item.content.data.time) : NaN,
     })), signedIn ? settings : { ...settings, enabled: false });
     await Promise.all(next.remove.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)));
     if (!next.add.length || !(await permission(false))) return;
     for (const time of next.add) {
       await Notifications.scheduleNotificationAsync({
         identifier: `meal-${time}`,
-        content: { title: 'Log your meals', body: 'Add what you ate today.', data: { kind: 'meal', time } },
+        content: { ...profileCopy[language].reminder.notification, data: { kind: 'meal', time, language } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: time, channelId: channel },
       });
     }

@@ -62,6 +62,7 @@ type ProfileCopy = {
   };
   reminder: {
     title: string;
+    notification: { title: string; body: string };
     toggle: string;
     hour: string;
     minute: string;
@@ -144,6 +145,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     },
     reminder: {
       title: 'Nhắc ghi món',
+      notification: { title: 'Ghi món đã ăn', body: 'Thêm những gì bạn đã ăn hôm nay.' },
       toggle: 'Nhắc tôi mỗi ngày',
       hour: 'Giờ (0–23)',
       minute: 'Phút (0–59)',
@@ -224,6 +226,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     },
     reminder: {
       title: '記録のお知らせ',
+      notification: { title: '食事の記録', body: '今日食べたものを追加しましょう。' },
       toggle: '毎日お知らせする',
       hour: '時（0〜23）',
       minute: '分（0〜59）',
@@ -304,6 +307,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     },
     reminder: {
       title: 'Meal reminder',
+      notification: { title: 'Log your meals', body: 'Add what you ate today.' },
       toggle: 'Remind me every day',
       hour: 'Hour (0–23)',
       minute: 'Minute (0–59)',

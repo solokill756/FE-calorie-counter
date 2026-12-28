@@ -13,12 +13,18 @@ it('averages only the days with food', () => {
 });
 
 it('rounds both averages down, because they are shown as "at least"', () => {
-  expect(weekSummary([food('2026-12-25', 1666, 8101), food('2026-12-26', 1667, 8102.2), food('2026-12-27', 1667, 8101.6)], today))
+  expect(weekSummary([food('2026-12-25', 1666, 8101), food('2026-12-26', 1667, 8102), food('2026-12-27', 1667, 8102)], today))
     .toMatchObject({ averageCalories: 1666, averageSaltG: 20.5 });
 });
 
-it('still reads 2 g of salt as 2 g after the diary rounded its sodium', () => {
-  expect(weekSummary([food('2026-12-27', 500, 787.4)], today).averageSaltG).toBe(2);
+it('still reads 2 g of salt as 2 g after the server rounded its sodium to whole milligrams', () => {
+  expect(weekSummary([food('2026-12-27', 500, 787)], today).averageSaltG).toBe(2);
+});
+
+it('knows nothing about an average that rounds down to 0', () => {
+  expect(weekSummary([food('2026-12-26', 0, 10), food('2026-12-27', 1, 12)], today))
+    .toMatchObject({ loggedDays: 2, averageCalories: null, averageSaltG: null });
+  expect(weekSummary([food('2026-12-27', 1, 40)], today)).toMatchObject({ averageCalories: 1, averageSaltG: 0.1 });
 });
 
 it('covers the seven days before today', () => {

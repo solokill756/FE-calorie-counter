@@ -16,6 +16,7 @@ type WeekCopy = {
   logMeal: string;
   todayOnly: string;
   weightNeedsTwo: string;
+  weightRange: string;
   energyChart: string;
   saltChart: string;
   weightChart: string;
@@ -45,6 +46,7 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     logMeal: 'Ghi một bữa ăn',
     todayOnly: 'Hôm nay chưa tính vào đây. Từ ngày mai sẽ có số trung bình.',
     weightNeedsTwo: 'Cần ít nhất hai lần cân trong 7 ngày này.',
+    weightRange: 'Nhập cân nặng từ 20 đến 400 kg.',
     energyChart: 'Năng lượng (kcal)',
     saltChart: 'Muối (g)',
     weightChart: 'Cân nặng (kg)',
@@ -72,6 +74,7 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     logMeal: '食事を記録',
     todayOnly: '今日の分はここには含まれません。明日から平均が表示されます。',
     weightNeedsTwo: 'この7日間に体重の記録が2回以上必要です。',
+    weightRange: '体重は20〜400kgで入力してください。',
     energyChart: 'エネルギー (kcal)',
     saltChart: '食塩相当量 (g)',
     weightChart: '体重 (kg)',
@@ -99,6 +102,7 @@ export const weekCopy: Record<LabelLanguage, WeekCopy> = {
     logMeal: 'Log a meal',
     todayOnly: 'Today is not counted here. Averages start tomorrow.',
     weightNeedsTwo: 'Needs at least two weigh-ins in these 7 days.',
+    weightRange: 'Enter a weight from 20 to 400 kg.',
     energyChart: 'Energy (kcal)',
     saltChart: 'Salt (g)',
     weightChart: 'Weight (kg)',

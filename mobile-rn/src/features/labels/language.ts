@@ -65,6 +65,9 @@ export function resetLanguageForTests() {
   loading = undefined;
 }
 
+/** For code outside a screen. */
+export const currentLanguage = () => current().language;
+
 export function useLabelLanguage() {
   const { language, introDone, ready } = useSyncExternalStore(subscribe, current, current);
   useEffect(() => { void load(); }, []);

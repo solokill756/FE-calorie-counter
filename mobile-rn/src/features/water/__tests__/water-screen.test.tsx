@@ -1,12 +1,17 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Water from '../../../app/water';
+import { resetLanguageForTests } from '../../labels/language';
 
 const mockRequest = jest.fn();
 let mockParams: { date?: string };
+let mockProfile: object | null;
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams }));
-jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest } }) }));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
 
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
 
@@ -20,6 +25,7 @@ function show(params: { date?: string } = {}) {
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
   mockRequest.mockReset();
+  mockProfile = null;
   mockRequest.mockImplementation(async (path: string) =>
     path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 });
 });
@@ -134,4 +140,45 @@ test('gives the form back when neither the save nor the day gets an answer', asy
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('shows no target to someone with a condition', async () => {
+  show();
+  expect(await screen.findByText('600 / 2000 ml')).toBeOnTheScreen();
+  screen.unmount();
+  mockProfile = { id: 1, conditionTypes: ['heart_disease'] };
+  show();
+  expect(await screen.findByText('600 ml')).toBeOnTheScreen();
+  expect(screen.queryByText(/2000/)).toBeNull();
+});
+
+test.each([
+  ['vi', 'Mỗi lần thêm được từ 50 đến 3.000 ml.'],
+  ['ja', '1回に追加できるのは50〜3,000 mlです。'],
+  ['en', 'You can add 50 to 3,000 ml at a time.'],
+])('adds only what the server takes, and says so in %s', async (language, text) => {
+  await AsyncStorage.setItem('label-language', language);
+  resetLanguageForTests();
+  show();
+  fireEvent.press(await screen.findByRole('button', { name: 'Log water' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  expect(await screen.findByText(text)).toBeOnTheScreen();
+  const add = () => screen.getByRole('button', { name: 'Add amount' });
+  for (const amount of ['0', '49', '3001', '50.5']) {
+    fireEvent.changeText(screen.getByLabelText('Water (ml)'), amount);
+    expect(add()).toBeDisabled();
+  }
+  // The total of the day has other limits.
+  fireEvent.changeText(screen.getByLabelText('Water (ml)'), '0');
+  expect(screen.getByRole('button', { name: "Set the day's total" })).toBeEnabled();
+  for (const amount of ['3000', '50']) {
+    fireEvent.changeText(screen.getByLabelText('Water (ml)'), amount);
+    expect(add()).toBeEnabled();
+  }
+  fireEvent.press(add());
+  await waitFor(() => expect(writes()).toEqual([
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 50, date: '2026-12-27' } }],
+  ]));
+  await AsyncStorage.clear();
+  resetLanguageForTests();
 });

@@ -1,13 +1,15 @@
 import { randomUUID } from 'expo-crypto';
 import type { ApiClient } from '../../lib/api-client';
 import type { UserProfile } from '../account/api';
-import { confirmNutritionLog } from '../food/warning-dialog';
-import { projectedWarnings } from '../food/warnings';
-import { createDiaryApi, entriesForMeal, entryKey, type Diary, type Meal, type RecentEntry } from './api';
-import { confirmSave, isRefusal } from './confirm-save';
+import { agreeOnce } from '../food/warning-dialog';
+import type { LabelLanguage } from '../labels/language';
+import { createDiaryApi, entriesForMeal, entryKey, type Meal, type RecentEntry } from './api';
+import { confirmSave, entryCounter, isRefusal } from './confirm-save';
 import { requestKey, runningRequests, sentRequests, type Outcome, type SentRequest } from './request-ids';
 
-type Again = { api: ApiClient; profile?: UserProfile | null; day: string; meal: Meal; item: RecentEntry };
+type Again = {
+  api: ApiClient; profile?: UserProfile | null; language: LabelLanguage; day: string; meal: Meal; item: RecentEntry;
+};
 
 /** Logs a food again with the amount of the last time. While that is running, another call for it gets the same outcome. */
 export function logAgain(again: Again): Promise<Outcome> {
@@ -22,14 +24,9 @@ export function logAgain(again: Again): Promise<Outcome> {
   return started;
 }
 
-async function run(key: string, { api, profile, day, meal, item }: Again): Promise<Outcome> {
+async function run(key: string, { api, profile, language, day, meal, item }: Again): Promise<Outcome> {
   const service = createDiaryApi(api);
-  const count = (diary: Diary) => entriesForMeal(diary, meal).filter((entry) => entryKey(entry) === item.key).length;
-  const arrived = (diary: Diary, before?: number) => {
-    const found = count(diary);
-    // Without a number from before, only an empty meal tells.
-    return before === undefined ? (found ? undefined : false) : found > before;
-  };
+  const { count, arrived } = entryCounter(meal, (entry) => entryKey(entry) === item.key);
 
   const diary = await service.getDiary(day).catch(() => undefined);
   const earlier = sentRequests.get(key);
@@ -38,10 +35,7 @@ async function run(key: string, { api, profile, day, meal, item }: Again): Promi
     return 'there';
   }
   const request: SentRequest = earlier ?? { id: randomUUID(), before: diary && count(diary) };
-  if (diary && !request.agreed) {
-    if (!(await confirmNutritionLog(async () => diary, item.nutrients, profile))) return 'cancelled';
-    request.agreed = projectedWarnings(diary, item.nutrients, profile).length > 0;
-  }
+  if (!(await agreeOnce(request, language, diary, item.nutrients, profile))) return 'cancelled';
   sentRequests.set(key, request);
   let ids: number[] | undefined;
   try {

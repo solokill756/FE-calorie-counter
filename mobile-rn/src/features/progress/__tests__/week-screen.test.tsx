@@ -32,6 +32,8 @@ function open(days: object[]) {
   );
 }
 
+afterEach(() => { jest.useRealTimers(); });
+
 beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
@@ -69,6 +71,7 @@ it('writes Vietnamese numbers with Vietnamese separators', async () => {
 it.each([
   ['vi', 'T7 28/11', 'CN 27/12', '1.801 kcal'], ['ja', '11/28(土)', '12/27(日)', '1,801 kcal'], ['en', 'Sat, Nov 28', 'Sun, Dec 27', '1,801 kcal'],
 ])('names the days under the charts and for a screen reader in %s', async (language, first, last, energy) => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
   await AsyncStorage.setItem('label-language', language);
   const logged = { caloriesIn: 1800.6, sodiumMg: 2000, loggedItems: 1, weightKg: 70 };
   open([day(0, { date: '2026-11-28' }), day(0, { date: '2026-12-27', ...logged })]);
@@ -76,6 +79,17 @@ it.each([
   expect(screen.getAllByText(last)).toHaveLength(3);
   expect(screen.getByLabelText(`${last}: ${energy}`)).toBeOnTheScreen();
   expect(screen.queryByText(/2026-/)).toBeNull();
+});
+
+it.each([
+  ['vi', 'T7 26/12/2026', 'CN 3/1'], ['ja', '2026/12/26(土)', '1/3(日)'], ['en', 'Sat, Dec 26, 2026', 'Sun, Jan 3'],
+])('gives the year of a day in another year in %s', async (language, first, last) => {
+  jest.useFakeTimers({ now: new Date(2027, 0, 3, 12) });
+  await AsyncStorage.setItem('label-language', language);
+  open([day(0, { date: '2026-12-26', weightKg: 70 }), day(0, { date: '2027-01-03', weightKg: 69 })]);
+  expect((await screen.findAllByText(first)).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(last).length).toBeGreaterThan(0);
+  expect(screen.getByLabelText(new RegExp(`${first.replace(/[()]/g, '.')}: 70`))).toBeOnTheScreen();
 });
 
 it('lists weights that can still be edited', async () => {

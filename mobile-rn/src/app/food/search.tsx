@@ -8,20 +8,21 @@ import Svg, { Circle } from 'react-native-svg';
 import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import {
-  createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal, type RecentEntry,
+  createDiaryApi, hundredths, known, mealLabels, meals, refreshDiaryViews, type LoggedFood, type Meal, type RecentEntry,
 } from '../../features/diary/api';
 import { UnknownOutcomeError } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
 import { logAgain } from '../../features/diary/log-again';
+import { logNew } from '../../features/diary/log-new';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { useOtherDay } from '../../features/diary/other-day';
+import type { Outcome } from '../../features/diary/request-ids';
 import { mealPlace, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
-import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientFields } from '../../features/nutrition/fields';
 import { saltG } from '../../features/nutrition/salt';
@@ -102,33 +103,36 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       return page.items.length === 20 ? pages.length + 1 : undefined;
     },
   });
+  async function send(entry: LogEntry): Promise<Outcome> {
+    const place = { api, profile, language, day: dateKey, meal: entry.meal };
+    if (entry.kind === 'again') return logAgain({ ...place, item: entry.item });
+    const sameAmount = (servings: LoggedFood['numberOfServings']) => known(servings) === hundredths(entry.amount);
+    if (entry.kind === 'meal') {
+      const item = entry.item.nutritionSummary ? entry.item : await foodApi.getMeal(entry.item.id);
+      return logNew({
+        ...place, nutrients: scaledMealNutrients(item, entry.amount),
+        matches: (log) => log.mealId === item.id && sameAmount(log.numberOfServings),
+        save: () => foodApi.logMeal(dateKey, entry.meal, item, entry.amount),
+      });
+    }
+    const { item, amount, size } = entry;
+    const multiplier = amount * size / defaultServing(item);
+    return logNew({
+      ...place, nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, (Number(item[key]) || 0) * multiplier])),
+      matches: (log) => log.foodId === item.id && sameAmount(log.numberOfServings) && known(log.servingSize) === hundredths(size),
+      save: () => diary.logFood({ foodId: item.id, meal: entry.meal, date: logTime(date), quantity: amount, servingSize: size }),
+    });
+  }
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
     mutationFn: async (entry: LogEntry) => {
-      if (entry.kind === 'meal') {
-        const item = entry.item.nutritionSummary ? entry.item : await foodApi.getMeal(entry.item.id);
-        const projected = scaledMealNutrients(item, entry.amount);
-        if (!(await confirmNutritionLog(() => diary.getDiary(dateKey), projected, profile))) return false;
-        await foodApi.logMeal(dateKey, entry.meal, item, entry.amount);
-        await refreshDiaryViews(client, dateKey);
-      } else if (entry.kind === 'again') {
-        const outcome = await logAgain({ api, profile, day: dateKey, meal: entry.meal, item: entry.item });
-        if (outcome === 'cancelled') return false;
-        await refreshDiaryViews(client, dateKey);
-        return outcome;
-      } else {
-        const multiplier = entry.amount * entry.size / defaultServing(entry.item);
-        const projected = Object.fromEntries(nutrientFields.map(([key]) => [key, (Number(entry.item[key]) || 0) * multiplier]));
-        if (!(await confirmNutritionLog(() => diary.getDiary(dateKey), projected, profile))) return false;
-        await logFoodAndRefresh(diary, client, {
-          foodId: entry.item.id, meal: entry.meal, date: logTime(date), quantity: entry.amount, servingSize: entry.size,
-        });
-      }
-      return true;
+      const outcome = await send(entry);
+      if (outcome !== 'cancelled') await refreshDiaryViews(client, dateKey);
+      return outcome;
     },
     onSuccess: (saved, entry) => {
-      if (!saved) return;
+      if (saved === 'cancelled') return;
       if (entry.kind === 'again') {
         const describe = saved === 'there' ? t.alreadyThere : t.added;
         setSuccess({ text: describe(entry.item.name || t.unnamed, mealPlace(language, entry.meal, otherDay)),
@@ -142,7 +146,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       else if (entry.custom) setFoodDetail(undefined);
     },
     // The reply may have been lost after the food was added, or its entry was deleted elsewhere. Not awaited: there may be no network.
-    onError: (_error, entry) => { if (entry.kind === 'again') void refreshDiaryViews(client, dateKey); },
+    onError: () => void refreshDiaryViews(client, dateKey),
     onSettled: () => { saving.current = false; },
   });
   function log(entry: LogEntry) {
@@ -185,10 +189,11 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const searching = Boolean(input.trim()) || Boolean(filters);
   const awaitingSearch = input.trim() !== search;
   const addedId = success?.meal === meal ? success.foodId : undefined;
-  let error: unknown = save.error;
+  const unsure = save.error instanceof UnknownOutcomeError;
+  let error: unknown = unsure ? t.saveUnknown : save.error;
   if (save.isError && save.variables.kind === 'again') {
     const { item, meal: place } = save.variables;
-    const describe = save.error instanceof UnknownOutcomeError ? t.addUnknown : t.addFailed;
+    const describe = unsure ? t.addUnknown : t.addFailed;
     error = describe(item.name || t.unnamed, mealPlace(language, place, otherDay));
   }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];
@@ -258,11 +263,11 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     <LogFoodSheet title={mealDetail?.name ?? 'Portions'} open={Boolean(mealDetail)}
       close={() => { if (!save.isPending) setMealDetail(undefined); }}>
       <Field label="Number of portions" value={portions} onChangeText={setPortions} keyboardType="decimal-pad" />
-      <Message error={save.error} />
+      <Message error={error} />
       <Action title={save.isPending ? 'Saving…' : 'Add to diary'} disabled={!positiveAmount(portions) || save.isPending}
         onPress={() => { if (mealDetail) log({ kind: 'meal', item: mealDetail, amount: positiveAmount(portions), meal }); }} />
     </LogFoodSheet>
-    {foodDetail && <PortionEditor food={foodDetail} meal={meal} onMealChange={setMeal} error={save.error} busy={save.isPending}
+    {foodDetail && <PortionEditor food={foodDetail} meal={meal} onMealChange={setMeal} error={error} busy={save.isPending}
       close={() => { if (!save.isPending) setFoodDetail(undefined); }}
       save={(amount, size) => log({ kind: 'food', item: foodDetail, amount, size, meal, custom: true })} />}
   </View>;

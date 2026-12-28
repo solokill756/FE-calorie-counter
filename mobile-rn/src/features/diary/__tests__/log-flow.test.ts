@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { localDateKey } from '../../../lib/local-date';
-import { createDiaryApi, logFoodAndRefresh } from '../api';
+import { createDiaryApi, refreshDiaryViews } from '../api';
 
 test('preserves selected local day instead of slicing the UTC timestamp', () => {
   expect(localDateKey(new Date(2026, 10, 21, 0, 5))).toBe('2026-11-21');
@@ -16,13 +16,14 @@ test('records the selected food portion and invalidates the affected views after
   const request = jest.fn().mockResolvedValue(undefined);
   const api = createDiaryApi({ request });
 
-  await logFoodAndRefresh(api, queryClient, {
+  await api.logFood({
     foodId: 27,
     meal: 'lunch',
     quantity: 1.5,
     servingSize: 30,
     date: new Date(2026, 10, 21, 12, 0),
   });
+  await refreshDiaryViews(queryClient, '2026-11-21');
 
   expect(request).toHaveBeenCalledWith('api/LogFood', {
     method: 'POST',
@@ -51,15 +52,8 @@ test('confirms a saved food while the advice on screen still refreshes', async (
   queryClient.setQueryData(queryKey, 'Previous advice');
   const advice = new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity });
   const unsubscribe = advice.subscribe(() => {});
-  const api = createDiaryApi({ request: jest.fn().mockResolvedValue(undefined) });
 
-  const save = logFoodAndRefresh(api, queryClient, {
-    foodId: 27,
-    meal: 'lunch',
-    quantity: 1,
-    servingSize: 100,
-    date: new Date(2026, 10, 21, 12, 0),
-  });
+  const save = refreshDiaryViews(queryClient, '2026-11-21');
 
   try {
     // Let the save's queued promise continuations finish while the advice remains pending.
