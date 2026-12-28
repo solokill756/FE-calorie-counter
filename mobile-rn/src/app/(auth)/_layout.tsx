@@ -19,6 +19,8 @@ export default function AuthLayout() {
       headerTintColor: colors.ink,
       headerShadowVisible: false,
       headerTitleAlign: 'center',
+      // Written large on the page itself. The title still names the screen, for the way back and the browser.
+      headerTitle: () => <></>,
       headerTitleStyle: font({ fontSize: 19, fontWeight: '600' }),
       headerBackTitle: uiCopy[language].back,
       // Without this an iPhone may write its own "Back", in the language it takes the app to be in.
