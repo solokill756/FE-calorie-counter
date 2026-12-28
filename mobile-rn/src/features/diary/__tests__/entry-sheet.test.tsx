@@ -6,7 +6,7 @@ import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
 import Today from '../../../app/(tabs)/index';
 import { ApiError, createApiClient } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
-import { sentRequests } from '../request-ids';
+import { forgetRequests } from '../request-ids';
 import { todayCopy } from '../today-copy';
 
 const mockRequest = jest.fn();
@@ -53,7 +53,7 @@ beforeEach(async () => {
   jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   await AsyncStorage.clear();
   resetLanguageForTests();
-  sentRequests.clear();
+  forgetRequests();
   days = { [TODAY]: { breakfast: [rice] } };
   readsFail = false;
   answerSave = async () => undefined;

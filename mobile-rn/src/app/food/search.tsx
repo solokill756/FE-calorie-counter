@@ -113,8 +113,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         await foodApi.logMeal(dateKey, entry.meal, item, entry.amount);
         await refreshDiaryViews(client, dateKey);
       } else if (entry.kind === 'again') {
-        if (!(await logAgain({ api, profile, day: dateKey, meal: entry.meal, item: entry.item }))) return false;
+        const outcome = await logAgain({ api, profile, day: dateKey, meal: entry.meal, item: entry.item });
+        if (outcome === 'cancelled') return false;
         await refreshDiaryViews(client, dateKey);
+        return outcome;
       } else {
         const multiplier = entry.amount * entry.size / defaultServing(entry.item);
         const projected = Object.fromEntries(nutrientFields.map(([key]) => [key, (Number(entry.item[key]) || 0) * multiplier]));
@@ -128,7 +130,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     onSuccess: (saved, entry) => {
       if (!saved) return;
       if (entry.kind === 'again') {
-        setSuccess({ text: t.added(entry.item.name || t.unnamed, mealPlace(language, entry.meal, otherDay)),
+        const describe = saved === 'there' ? t.alreadyThere : t.added;
+        setSuccess({ text: describe(entry.item.name || t.unnamed, mealPlace(language, entry.meal, otherDay)),
           meal: entry.meal, againKey: entry.item.key });
         return;
       }
