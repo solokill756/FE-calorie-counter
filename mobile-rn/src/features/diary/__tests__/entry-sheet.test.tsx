@@ -29,6 +29,8 @@ const YESTERDAY = '2026-12-26';
 let days: Record<string, Record<string, Log[]>>;
 let answerSave: (path: string, body: Record<string, unknown>) => Promise<unknown>;
 let readsFail: boolean;
+/** Of every day. */
+let totals: object;
 let client: QueryClient;
 
 const lostReply = () => new TypeError('Network request failed');
@@ -56,6 +58,7 @@ beforeEach(async () => {
   forgetRequests();
   days = { [TODAY]: { breakfast: [rice] } };
   readsFail = false;
+  totals = {};
   answerSave = async () => undefined;
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: { method?: string; body: Record<string, unknown> }) => {
@@ -65,7 +68,7 @@ beforeEach(async () => {
     const date = path.replace('api/Diary/', '');
     const groups = days[date] ?? {};
     return {
-      date, targetCalories: 2000, totalCalories: 0, waterLog: { amountMl: 0, targetMl: 2000 },
+      date, targetCalories: 2000, totalCalories: 0, waterLog: { amountMl: 0, targetMl: 2000 }, ...totals,
       mealGroups: ['breakfast', 'lunch', 'dinner', 'snacks'].map((mealType) => ({ mealType, logs: groups[mealType] ?? [] })),
     };
   });
@@ -137,6 +140,42 @@ describe('editing an entry', () => {
     await waitFor(() => expect(client.getQueryData(['diary', TODAY])).toMatchObject({
       mealGroups: [{ logs: [] }, { logs: [rice] }, { logs: [] }, { logs: [] }],
     }));
+  });
+
+  test('asks before a raised amount goes over a limit, for what is added only', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    totals = { totalCalories: 1900 };
+    await openRice();
+    // 1,900 + 300, and 2,300 is the limit: with the whole new amount it would be over.
+    fireEvent.changeText(servings(), '2,5');
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(alert).not.toHaveBeenCalled();
+    screen.unmount();
+    await openRice();
+    fireEvent.changeText(servings(), '3,5');
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Vượt mức trong ngày', 'Năng lượng · 2.400 kcal, mức là 2.300 kcal']);
+    await act(async () => { alert.mock.calls[0][2]![0].onPress!(); });
+    expect(writes()).toHaveLength(1);
+    expect(servings().props.value).toBe('3,5');
+    await waitFor(() => expect(button('Lưu')).toBeEnabled());
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
+    await act(async () => { alert.mock.calls[1][2]![1].onPress!(); });
+    await waitFor(() => expect(writes()).toHaveLength(2));
+  });
+
+  test('asks nothing for a smaller amount or another meal on a day that is over already', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    totals = { totalCalories: 2500 };
+    await openRice();
+    fireEvent.changeText(servings(), '0,5');
+    fireEvent.press(screen.getByRole('radio', { name: 'Bữa tối' }));
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(alert).not.toHaveBeenCalled();
   });
 
   test('stays open with what was typed when saving failed', async () => {
@@ -350,6 +389,29 @@ describe('copying a meal from the day before', () => {
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
     await waitFor(() => expect(writes()).toHaveLength(3));
     expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('asks once about the limits for the whole meal, and not again for a retry', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    // Each of the two would stay under the limit of 2,300 kcal.
+    totals = { totalCalories: 2000 };
+    answerSave = async () => { throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect(alert.mock.calls[0][1]).toBe('Năng lượng · 2.400 kcal, mức là 2.300 kcal');
+    await act(async () => { alert.mock.calls[0][2]![0].onPress!(); });
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    expect(writes()).toHaveLength(0);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.press(button(copyLunch));
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
+    await act(async () => { alert.mock.calls[1][2]![1].onPress!(); });
+    await screen.findByText('Chưa chép được. Hãy thử lại.');
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    fireEvent.press(button(copyLunch));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(alert).toHaveBeenCalledTimes(2);
   });
 
   test('forgets the id once the diary shows food in the meal', async () => {

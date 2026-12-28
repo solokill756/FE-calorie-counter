@@ -1,17 +1,20 @@
 import type { UserProfile } from '../account/api';
+import { showNumber, shortNumber, todayCopy } from '../diary/today-copy';
+import type { LabelLanguage } from '../labels/language';
 import { saltG, sodiumMgFromSalt } from '../nutrition/salt';
+import { profileCopy } from '../profile/profile-copy';
 
 const options = [
-  ['calories', 'totalCalories', 'calories', 'Calories', 'kcal'],
-  ['carbs', 'totalCarbs', 'totalCarbohydratesG', 'Carbs', 'g'],
-  ['fat', 'totalFat', 'totalFatG', 'Fat', 'g'],
-  ['sugars', 'totalSugarsG', 'sugarsG', 'Sugars', 'g'],
-  ['sodium', 'totalSodiumMg', 'sodiumMg', 'Salt', 'mg'],
-  ['saturatedfat', 'totalSaturatedFatG', 'saturatedFatG', 'Saturated fat', 'g'],
-  ['cholesterol', 'totalCholesterolMg', 'cholesterolMg', 'Cholesterol', 'mg'],
-  ['protein', 'totalProtein', 'proteinG', 'Protein', 'g'],
-  ['fiber', 'totalDietaryFibersG', 'dietaryFibersG', 'Fiber', 'g'],
-  ['potassium', 'totalPotassiumMg', 'potassiumMg', 'Potassium', 'mg'],
+  ['calories', 'totalCalories', 'calories', 'kcal'],
+  ['carbs', 'totalCarbs', 'totalCarbohydratesG', 'g'],
+  ['fat', 'totalFat', 'totalFatG', 'g'],
+  ['sugars', 'totalSugarsG', 'sugarsG', 'g'],
+  ['sodium', 'totalSodiumMg', 'sodiumMg', 'mg'],
+  ['saturatedfat', 'totalSaturatedFatG', 'saturatedFatG', 'g'],
+  ['cholesterol', 'totalCholesterolMg', 'cholesterolMg', 'mg'],
+  ['protein', 'totalProtein', 'proteinG', 'g'],
+  ['fiber', 'totalDietaryFibersG', 'dietaryFibersG', 'g'],
+  ['potassium', 'totalPotassiumMg', 'potassiumMg', 'mg'],
 ] as const;
 
 type Totals = Partial<Record<(typeof options)[number][1], number>>;
@@ -23,7 +26,10 @@ function saltLimitG(profile?: UserProfile | null) {
   return profile?.conditionTypes?.some((condition) => condition.trim()) ? Math.min(general, 6) : general;
 }
 
-export function projectedWarnings(totals: Totals, added: Additions, profile?: UserProfile | null) {
+export function projectedWarnings(language: LabelLanguage, totals: Totals, added: Additions, profile?: UserProfile | null) {
+  const { energy, carbs, fat, protein, salt, nutrients } = profileCopy[language].goal;
+  const names = { calories: energy, carbs, fat, protein, sodium: salt, ...nutrients };
+  const t = todayCopy[language];
   const calories = profile?.nutritionTargets?.targetCalories || 2300;
   const defaults: Record<string, number | undefined> = {
     calories,
@@ -33,8 +39,7 @@ export function projectedWarnings(totals: Totals, added: Additions, profile?: Us
     sodium: sodiumMgFromSalt(saltLimitG(profile)),
     saturatedfat: calories * 0.07 / 9,
   };
-  const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
-  return options.flatMap(([key, totalKey, addKey, label, unit]) => {
+  return options.flatMap(([key, totalKey, addKey, unit]) => {
     const custom = profile?.nutritionalThresholds?.find((item) =>
       item.nutrient.toLowerCase().replace(/[^a-z0-9]/g, '') === key && Number(item.maxAmount) > 0);
     const max = custom ? Number(custom.maxAmount) : defaults[key];
@@ -42,10 +47,10 @@ export function projectedWarnings(totals: Totals, added: Additions, profile?: Us
     if (!max || projected <= max) return [];
     // Sodium is compared in mg and shown as grams of salt.
     const isSalt = key === 'sodium';
-    const show = (value: number) => (isSalt ? saltG(value).toFixed(1) : format.format(value));
+    const show = (value: number) => (isSalt ? showNumber(language, saltG(value), 1) : shortNumber(language, value));
     const [amount, limit] = [show(projected), show(max)];
+    const shownUnit = isSalt ? 'g' : custom?.unit || unit;
     // Rounding may hide a small excess.
-    const compared = amount === limit ? `just over ${limit}` : `${amount} of ${limit}`;
-    return [`${label} · ${compared} ${isSalt ? 'g' : custom?.unit || unit}`];
+    return [`${names[key]} · ${amount === limit ? t.justOverLimit(limit, shownUnit) : t.overLimit(amount, limit, shownUnit)}`];
   });
 }

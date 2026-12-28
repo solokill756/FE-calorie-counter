@@ -1,8 +1,8 @@
 import { ApiError, type ApiClient } from '../../lib/api-client';
 import { within } from '../../lib/time-limit';
-import { createDiaryApi, type Diary } from './api';
+import { createDiaryApi, entriesForMeal, type Diary, type LoggedFood, type Meal } from './api';
 
-const READ_TIMEOUT_MS = 10_000;
+export const READ_TIMEOUT_MS = 10_000;
 // Usually sent by a gateway: the server behind it may have made the change.
 const GATEWAY_ERRORS = [502, 503, 504];
 
@@ -38,6 +38,17 @@ export async function confirmSave({ api, day, save, arrived }: {
     if (outcome === undefined) throw new UnknownOutcomeError();
     if (!outcome) throw error;
   }
+}
+
+/** For `arrived` of an entry that was added: whether the meal has more entries that match than `before`. */
+export function entryCounter(meal: Meal, matches: (entry: LoggedFood) => boolean) {
+  const count = (diary: Diary) => entriesForMeal(diary, meal).filter(matches).length;
+  const arrived = (diary: Diary, before?: number) => {
+    const found = count(diary);
+    // Without a number from before, only an empty meal tells.
+    return before === undefined ? (found ? undefined : false) : found > before;
+  };
+  return { count, arrived };
 }
 
 /** For `onSettled`: waits for the refresh, but not after an unknown outcome, when the server may not answer that either. */

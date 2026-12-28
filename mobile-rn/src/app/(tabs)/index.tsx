@@ -197,7 +197,7 @@ export default function Today() {
             {!entriesForMeal(data, meal).length && <CopyMealRow meal={meal} from={{ date: dayBefore, diary: before.data }}
               isToday={isToday} language={language} copying={copy.isPending}
               failure={copy.variables?.meal === meal ? failureOf('copy') : undefined}
-              onCopy={(ids) => copy.start({ day: date, meal, ids })} />}
+              onCopy={(entries) => copy.start({ day: date, meal, entries })} />}
           </Card>)}
           <WaterRow date={date} water={data.waterLog} language={language} saving={addWater.isPending}
             failure={failureOf('water')} onAdd={addGlass} />

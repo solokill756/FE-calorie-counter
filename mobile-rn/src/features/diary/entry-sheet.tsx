@@ -5,9 +5,11 @@ import { Action, Body, colors, Field, Message } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import { LogFoodSheet } from '../food/log-food-controls';
+import { confirmNutritionLog } from '../food/warning-dialog';
 import { useLabelLanguage } from '../labels/language';
 import {
-  createDiaryApi, entriesForMeal, entryAmount, entryName, hundredths, known, knownSaltG, meals, refreshDiaryViews, rescaled,
+  amountFactor, createDiaryApi, entriesForMeal, entryAmount, entryName, hundredths, known, knownSaltG, meals, nutrientsOf,
+  refreshDiaryViews, rescaled,
   type Diary, type EntryChanges, type LoggedFood, type Meal,
 } from './api';
 import { confirmSave, refreshAfterSave } from './confirm-save';
@@ -39,7 +41,7 @@ export function currentEntry(diary: Diary | undefined, tapped: EditedEntry): Edi
 export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, onClose }: EditedEntry & {
   removing: boolean; onRemove(name: string): void; onClose(): void;
 }) {
-  const { api } = useSession();
+  const { api, profile } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
   const t = todayCopy[language];
@@ -78,17 +80,24 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
-    mutationFn: (wanted: EntryChanges) => confirmSave({
-      api, day,
-      save: () => createDiaryApi(api).updateEntry(entry.id, wanted),
-      arrived: (diary) => {
-        const saved = (wanted.meal ? [wanted.meal] : meals).flatMap((place) => entriesForMeal(diary, place))
-          .find(({ id }) => id === entry.id);
-        return Boolean(saved) && (['numberOfServings', 'servingSize'] as const).every((field) =>
-          wanted[field] === undefined || known(saved![field]) === hundredths(wanted[field]));
-      },
-    }),
-    onSuccess: onClose,
+    mutationFn: async (wanted: EntryChanges) => {
+      const added = wanted.numberOfServings === undefined ? 0
+        : amountFactor(entry, wanted.numberOfServings, wanted.servingSize ?? savedSize) - 1;
+      const shown = client.getQueryData<Diary>(['diary', day]);
+      if (added > 0 && !(await confirmNutritionLog(language, shown, nutrientsOf([entry], added), profile))) return false;
+      await confirmSave({
+        api, day,
+        save: () => createDiaryApi(api).updateEntry(entry.id, wanted),
+        arrived: (diary) => {
+          const saved = (wanted.meal ? [wanted.meal] : meals).flatMap((place) => entriesForMeal(diary, place))
+            .find(({ id }) => id === entry.id);
+          return Boolean(saved) && (['numberOfServings', 'servingSize'] as const).every((field) =>
+            wanted[field] === undefined || known(saved![field]) === hundredths(wanted[field]));
+        },
+      });
+      return true;
+    },
+    onSuccess: (saved) => { if (saved) onClose(); },
     onSettled: async (_data, error) => {
       saving.current = false;
       await refreshAfterSave(error, refreshDiaryViews(client, day));

@@ -179,15 +179,20 @@ export function entryKey(log: LoggedFood) {
   return [foodOf(log), log.numberOfServings, log.servingSize, log.calories].join(' · ');
 }
 
+/** What entries hold together; `share` for only a part of it. */
+export function nutrientsOf(logs: LoggedFood[], share = 1): Additions {
+  return Object.fromEntries(nutrientFields.map(([key]) =>
+    [key, share * logs.reduce((sum, log) => sum + (Number((log as Record<string, unknown>)[key]) || 0), 0)]));
+}
+
 function recentEntry(log: LoggedFood): RecentEntry {
-  const values = log as Record<string, unknown>;
   return {
     id: log.id,
     name: entryName(log, ''),
     calories: known(log.calories),
     saltG: knownSaltG(log.sodiumMg),
     amount: { servings: known(log.numberOfServings) ?? 1, size: known(log.servingSize), unit: log.unit ?? undefined },
-    nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, Number(values[key]) || 0])),
+    nutrients: nutrientsOf([log]),
     key: entryKey(log),
   };
 }
@@ -202,9 +207,14 @@ export function entryAmount(entry: LoggedFood) {
   return (known(entry.numberOfServings) ?? 0) * (entry.servingSize == null ? 1 : known(entry.servingSize) ?? 0);
 }
 
+/** How many times the amount of the entry another amount is, as the server rounds it. */
+export function amountFactor(entry: LoggedFood, servings: number, size?: number) {
+  return hundredths(servings) * (size === undefined ? 1 : hundredths(size)) / entryAmount(entry);
+}
+
 /** Energy and sodium for another amount, with the steps and rounding of the server (`rescale` in log-food.service.ts). */
 export function rescaled(entry: LoggedFood, servings: number, size?: number) {
-  const factor = hundredths(servings) * (size === undefined ? 1 : hundredths(size)) / entryAmount(entry);
+  const factor = amountFactor(entry, servings, size);
   const scale = (value: LoggedFood['calories']) => {
     const number = known(value);
     return number === undefined ? undefined : hundredths(number * factor);
@@ -240,9 +250,4 @@ export async function refreshDiaryViews(queryClient: QueryClient, dateKey: strin
     queryClient.invalidateQueries({ queryKey: ['progress', 'trends'] }),
     queryClient.invalidateQueries({ queryKey: ['recent-foods'] }),
   ]);
-}
-
-export async function logFoodAndRefresh(api: ReturnType<typeof createDiaryApi>, queryClient: QueryClient, input: FoodLogInput) {
-  await api.logFood(input);
-  await refreshDiaryViews(queryClient, localDateKey(input.date));
 }

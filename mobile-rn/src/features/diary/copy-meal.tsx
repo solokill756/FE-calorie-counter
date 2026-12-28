@@ -5,8 +5,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Message } from '../../components/ui';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 import { useSession } from '../account/session';
-import type { LabelLanguage } from '../labels/language';
-import { createDiaryApi, entriesForMeal, meals, refreshDiaryViews, type Diary, type Meal } from './api';
+import { agreeOnce } from '../food/warning-dialog';
+import { type LabelLanguage, useLabelLanguage } from '../labels/language';
+import {
+  createDiaryApi, entriesForMeal, meals, nutrientsOf, refreshDiaryViews, type Diary, type LoggedFood, type Meal,
+} from './api';
 import { confirmSave, refreshAfterSave } from './confirm-save';
 import { requestKey, sentRequests } from './request-ids';
 import { todayCopy } from './today-copy';
@@ -16,7 +19,7 @@ const COPY_LIMIT = 50;
 /** Not its entries: when one was deleted before a retry, that is still the same copy. */
 const WHOLE_MEAL = 'whole meal';
 
-type Copy = { day: string; meal: Meal; ids: number[] };
+type Copy = { day: string; meal: Meal; entries: LoggedFood[] };
 
 /**
  * Copies entries into an empty meal of `date`, whose entries are in `diary`.
@@ -25,6 +28,7 @@ type Copy = { day: string; meal: Meal; ids: number[] };
 export function useCopyMeal(date: string, diary?: Diary) {
   const { api, profile } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const copying = useRef(false);
   // With food in the meal, an earlier copy arrived or is not wanted any more: the next one is a new request.
@@ -35,9 +39,12 @@ export function useCopyMeal(date: string, diary?: Diary) {
     }
   }, [date, diary, profile?.id]);
   const copy = useMutation({
-    mutationFn: async ({ day, meal, ids }: Copy) => {
+    mutationFn: async ({ day, meal, entries }: Copy) => {
+      const ids = entries.map(({ id }) => id);
       const key = requestKey(profile?.id, day, meal, WHOLE_MEAL);
       const request = sentRequests.get(key) ?? { id: randomUUID() };
+      const shown = client.getQueryData<Diary>(['diary', day]);
+      if (!(await agreeOnce(request, language, shown, nutrientsOf(entries), profile))) return;
       sentRequests.set(key, request);
       await confirmSave({
         api, day,
@@ -70,16 +77,16 @@ export function useCopyMeal(date: string, diary?: Diary) {
 
 export function CopyMealRow({ meal, from, isToday, language, copying, failure, onCopy }: {
   meal: Meal; from: { date: string; diary?: Diary }; isToday: boolean; language: LabelLanguage;
-  copying: boolean; failure?: string; onCopy(ids: number[]): void;
+  copying: boolean; failure?: string; onCopy(entries: LoggedFood[]): void;
 }) {
   const t = todayCopy[language];
-  const ids = from.diary ? entriesForMeal(from.diary, meal).map((entry) => entry.id) : [];
-  if (from.diary && !ids.length && failure) return <Message error={t.copyNothing} />;
-  if (!ids.length || ids.length > COPY_LIMIT) return failure ? <Message error={failure} /> : null;
+  const entries = from.diary ? entriesForMeal(from.diary, meal) : [];
+  if (from.diary && !entries.length && failure) return <Message error={t.copyNothing} />;
+  if (!entries.length || entries.length > COPY_LIMIT) return failure ? <Message error={failure} /> : null;
   const title = isToday ? t.copyYesterday : t.copyFrom(t.day(parseLocalDate(from.date)!));
   return <View>
     <Pressable accessibilityRole="button" accessibilityLabel={`${t.meals[meal]}: ${title}`} disabled={copying}
-      onPress={() => onCopy(ids)} style={({ pressed }) => [styles.row, (pressed || copying) && styles.dimmed]}>
+      onPress={() => onCopy(entries)} style={({ pressed }) => [styles.row, (pressed || copying) && styles.dimmed]}>
       <Text style={styles.text}>{title}</Text>
     </Pressable>
     <Message error={failure} />

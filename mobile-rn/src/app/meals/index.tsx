@@ -6,9 +6,11 @@ import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi } from '../../features/diary/api';
-import { createFoodApi, type SavedMeal } from '../../features/food/api';
+import { READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
+import { createFoodApi, refreshFoods, type SavedMeal } from '../../features/food/api';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { pickImage, uploadImage } from '../../lib/media-upload';
+import { within } from '../../lib/time-limit';
 
 /** Creates a saved meal, or edits the one in `edit`. The list itself is the Mine tab of food search. */
 export default function SavedMealEditor() {
@@ -75,11 +77,15 @@ function MealForm({ value }: { value?: SavedMeal }) {
       setImage(undefined);
       await keep(item);
     },
+    // The reply may have been lost after the meal was stored: the list shows it, so it is not made twice.
+    onError: () => void refreshFoods(client),
     onSettled: () => { saving.current = false; },
   });
   const modifyItem = useMutation({
     mutationFn: (operation: () => Promise<SavedMeal>) => operation(),
     onSuccess: keep,
+    // Awaited, so that a stored ingredient is on screen before it can be added again.
+    onError: () => saved && within(READ_TIMEOUT_MS, () => service.getMeal(saved.id)).then(keep, () => undefined),
   });
   const quantity = Number(amount.replace(',', '.'));
   const photo = image?.uri ?? saved?.imageUrl;

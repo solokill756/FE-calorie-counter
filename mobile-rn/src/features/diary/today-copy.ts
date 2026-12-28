@@ -65,6 +65,12 @@ type TodayCopy = {
   alreadyThere: (name: string, place: string) => string;
   addFailed: (name: string, place: string) => string;
   addUnknown: (name: string, place: string) => string;
+  /** The question before a day goes over its limits. */
+  overLimits: string;
+  overLimit: (amount: string, limit: string, unit: string) => string;
+  /** When both numbers look the same after rounding. */
+  justOverLimit: (limit: string, unit: string) => string;
+  addAnyway: string;
 };
 
 const weekdays = {
@@ -132,6 +138,10 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     alreadyThere: (name, place) => `${name} đã có trong ${place} từ lần bấm trước.`,
     addFailed: (name, place) => `Chưa thêm được ${name} vào ${place}. Hãy thử lại.`,
     addUnknown: (name, place) => `Mất kết nối, chưa rõ đã thêm ${name} vào ${place} hay chưa. Thử lại cũng chỉ thêm một lần.`,
+    overLimits: 'Vượt mức trong ngày',
+    overLimit: (amount, limit, unit) => `${amount} ${unit}, mức là ${limit} ${unit}`,
+    justOverLimit: (limit, unit) => `nhỉnh hơn mức ${limit} ${unit}`,
+    addAnyway: 'Vẫn ghi',
   },
   ja: {
     locale: 'ja-JP',
@@ -192,6 +202,10 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addFailed: (name, place) => `${place}に${name}を追加できませんでした。もう一度お試しください。`,
     addUnknown: (name, place) =>
       `通信が切れたため、${place}に${name}を追加できたか確認できません。もう一度試しても、二重には追加されません。`,
+    overLimits: '1日の目安を超えます',
+    overLimit: (amount, limit, unit) => `${amount} ${unit}（目安 ${limit} ${unit}）`,
+    justOverLimit: (limit, unit) => `目安の ${limit} ${unit} をわずかに超過`,
+    addAnyway: 'それでも記録する',
   },
   en: {
     locale: 'en-US',
@@ -252,6 +266,10 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addFailed: (name, place) => `Could not add ${name} to ${place}. Please try again.`,
     addUnknown: (name, place) =>
       `The connection was lost, so ${name} may already be in ${place}. Trying again will not add it twice.`,
+    overLimits: 'Daily limits exceeded',
+    overLimit: (amount, limit, unit) => `${amount} of ${limit} ${unit}`,
+    justOverLimit: (limit, unit) => `just over ${limit} ${unit}`,
+    addAnyway: 'Log anyway',
   },
 };
 
@@ -261,6 +279,11 @@ export function showNumber(language: LabelLanguage, value: number | undefined, d
   return new Intl.NumberFormat(todayCopy[language].locale, {
     minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(value);
+}
+
+/** With one decimal at most. */
+export function shortNumber(language: LabelLanguage, value: number) {
+  return new Intl.NumberFormat(todayCopy[language].locale, { maximumFractionDigits: 1 }).format(value);
 }
 
 /** The same text for a screen reader, which would skip the dash of an unknown value. */

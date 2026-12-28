@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import SearchFood from '../../../app/food/search';
-import { logFoodAndRefresh } from '../../diary/api';
 
+const mockLogFood = jest.fn().mockResolvedValue(undefined);
 const mockSearchFoods = jest.fn(async (_query: string, page: number, filters?: object) => {
   if (filters) {
     return {
@@ -33,8 +33,9 @@ jest.mock('../../diary/api', () => ({
   createDiaryApi: () => ({
     searchFoods: (...args: Parameters<typeof mockSearchFoods>) => mockSearchFoods(...args),
     recentEntries: async () => [],
+    getDiary: async () => ({ totalCalories: 0 }),
+    logFood: (...args: unknown[]) => mockLogFood(...args),
   }),
-  logFoodAndRefresh: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../api', () => ({
   createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [{ id: 2, name: 'Breakfast plate', nutritionSummary: { calories: 7 * 0.1 } }] }) }),
@@ -50,7 +51,7 @@ test('can switch the meal and log one portion with the row plus, then browse sav
   fireEvent.press(screen.getByRole('button', { name: /select meal/i }));
   fireEvent.press(screen.getByRole('button', { name: 'Lunch' }));
   fireEvent.press(await screen.findByRole('button', { name: 'Add Banana' }));
-  await waitFor(() => expect(logFoodAndRefresh).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+  await waitFor(() => expect(mockLogFood).toHaveBeenCalledWith(
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
   expect(await screen.findByText('Added Banana to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
@@ -62,7 +63,7 @@ test('can switch the meal and log one portion with the row plus, then browse sav
   fireEvent.changeText(screen.getByLabelText('Number of servings'), '2');
   expect(screen.getByLabelText('200 kcal')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Add to diary' }));
-  await waitFor(() => expect(logFoodAndRefresh).toHaveBeenLastCalledWith(expect.anything(), expect.anything(),
+  await waitFor(() => expect(mockLogFood).toHaveBeenLastCalledWith(
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 2, servingSize: 120.34567 })));
   await waitFor(() => expect(screen.queryByRole('header', { name: 'Add Food' })).toBeNull());
 });

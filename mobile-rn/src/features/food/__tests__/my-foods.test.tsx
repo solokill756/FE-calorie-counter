@@ -549,3 +549,44 @@ test('the meal form does not wait for the meal list, and opens again with the sa
   expect(screen.getByLabelText('Meal name').props.value).toBe('Egg rice');
   expect(screen.getByText('2 bowl')).toBeOnTheScreen();
 });
+
+describe('after a lost reply', () => {
+  const lose = (stored: () => void) => { stored(); throw new TypeError('Network request failed'); };
+
+  test('a stored food is in the list', async () => {
+    show(<><SearchFood /><MyFood /></>, { edit: 'new' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    await screen.findByRole('button', { name: riceRow });
+    serve((path, options) => (options?.method && path === 'api/Food'
+      ? lose(() => { foods = [...foods, { ...rice, id: 50, description: 'Onigiri' }]; }) : undefined));
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    press('Save food');
+    expect(await screen.findByRole('button', { name: 'Onigiri, Akita, Food, 150 kcal' })).toBeOnTheScreen();
+    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+  });
+
+  test('a stored meal is in the list', async () => {
+    show(<><SearchFood /><SavedMeals /></>, { edit: 'new' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    await screen.findByRole('button', { name: mealRow });
+    serve((path, options) => (options?.method && path === 'api/Meal'
+      ? lose(() => { meals = [...meals, { ...meals[0], id: 3, name: 'Bento' }]; }) : undefined));
+    fireEvent.changeText(screen.getByLabelText('Meal name'), 'Bento');
+    press('Save meal');
+    expect(await screen.findByRole('button', { name: 'Bento, Meal, 230 kcal' })).toBeOnTheScreen();
+  });
+
+  test('a stored ingredient is in the meal before it can be added again', async () => {
+    show(<SavedMeals />, { edit: '1' });
+    serve((path, options) => {
+      if (options?.method) lose(() => { meals = [{ ...meals[0], items: [{ id: 8, foodId: 1, quantity: 1.5, unit: 'bowl', food: rice }] }]; });
+      return path === 'api/Food' ? { items: [rice], total: 1 } : undefined;
+    });
+    fireEvent.changeText(await screen.findByLabelText('Find an ingredient'), 'rice');
+    press('Search ingredients');
+    fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
+    expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+    expect(screen.getByText('1.5 bowl')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add Rice' })).toBeEnabled();
+  });
+});
