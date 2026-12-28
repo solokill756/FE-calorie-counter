@@ -7,6 +7,7 @@ import { mealForTime } from '../features/diary/meal-for-time';
 import { OtherDay } from '../features/diary/other-day';
 import { todayCopy } from '../features/diary/today-copy';
 import { foodCopy } from '../features/food/food-copy';
+import { labelCopy } from '../features/labels/copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { weekCopy } from '../features/progress/week-copy';
 import { features } from '../lib/features';
@@ -41,6 +42,8 @@ export default function Add() {
         <AddOption title={t.water} icon="water-drop" color={colors.water}
           onPress={() => router.replace({ pathname: '/water', params: { date } })} />
       </View>
+      {features.labelScan && <AddOption title={labelCopy[language].scanLabel} icon="qr-code-scanner" color={colors.action} compact
+        onPress={() => router.replace({ pathname: '/labels', params: { date, meal: mealForTime(new Date()) } })} />}
       {features.cooking && <View style={styles.row}>
         <AddOption title={t.suggest} icon="auto-awesome" color={colors.protein}
           onPress={() => router.replace({ pathname: '/recipes', params: { suggest: '1' } })} />

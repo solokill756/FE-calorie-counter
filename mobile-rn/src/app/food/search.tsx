@@ -28,6 +28,7 @@ import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { isServing } from '../../features/food/serving-unit';
 import { fromJapaneseTables } from '../../features/food/source';
+import { labelCopy } from '../../features/labels/copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { mainNutrients, nutrientFields } from '../../features/nutrition/fields';
 import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
@@ -182,6 +183,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     Keyboard.dismiss();
     router.push({ pathname: '/food/quick', params: { date: dateKey, meal } });
   }
+  function openLabels() {
+    Keyboard.dismiss();
+    router.push({ pathname: '/labels', params: { date: dateKey, meal } });
+  }
   function openFood(food: FoodDetails) {
     save.reset();
     Keyboard.dismiss();
@@ -246,6 +251,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
       {!mine ? <>
         <Columns>
+          {features.labelScan && <FoodTile title={labelCopy[language].scanLabel} icon="qr-code-scanner" color={colors.action}
+            onPress={openLabels} />}
           <FoodTile title={copy.quick.title} icon="bolt" color={colors.saltText} onPress={openQuick} />
           <FoodTile title={copy.search.mine} icon="bookmark-border" onPress={() => showMine(true)} />
         </Columns>

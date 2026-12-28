@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Dùng để chụp ảnh khi bạn ghi cân nặng.",
-    "NSPhotoLibraryUsageDescription": "Dùng để chọn ảnh cho hồ sơ, bữa ăn và cân nặng của bạn."
+    "NSCameraUsageDescription": "Dùng để chụp ảnh khi bạn ghi cân nặng, chụp nhãn thực phẩm và quét mã vạch.",
+    "NSPhotoLibraryUsageDescription": "Dùng để chọn ảnh cho hồ sơ, bữa ăn, cân nặng và nhãn thực phẩm của bạn."
   }
 }
