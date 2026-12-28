@@ -1,4 +1,5 @@
-import { act, renderRouter, screen } from 'expo-router/testing-library';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 import { usePreventRemove } from '@react-navigation/native';
 import type { ReactElement } from 'react';
@@ -8,6 +9,9 @@ import * as AuthLayout from '../../app/(auth)/_layout';
 import * as TabLayout from '../../app/(tabs)/_layout';
 import * as NotFound from '../../app/+not-found';
 import * as RootLayout from '../../app/_layout';
+import { showDay, useShownDay } from '../../features/diary/shown-day';
+import { resetLanguageForTests } from '../../features/labels/language';
+import { localDateKey } from '../local-date';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -47,7 +51,7 @@ beforeEach(() => { mockProfile = signedIn; });
 // Real layouts, stand-in screens.
 function open(url: string, standIns: Record<string, () => ReactElement | null> = {}) {
   const screens = [
-    '(auth)/welcome', '(tabs)/diary', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
+    '(auth)/welcome', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
     'profile/index', 'profile/health', 'profile/goal', 'exercise/index', 'exercise/history', 'weight/form',
     'recipes/index', 'recipes/[id]', 'recipes/photo', 'pantry', 'nutrition', 'water', 'food/quick', 'food/my',
     'meals/index', 'food/search',
@@ -70,7 +74,7 @@ function settle() {
 }
 
 test.each([
-  '/pantry', '/recipes', '/recipes/3', '/recipes/photo', '/exercise', '/exercise/history', '/notifications',
+  '/pantry', '/recipes', '/recipes/3', '/recipes/photo', '/exercise', '/exercise/history', '/notifications', '/diary',
 ])('an old link to %s lands on the home tab', (url) => {
   const app = open(url);
   expect(app.getPathname()).toBe('/');
@@ -133,6 +137,48 @@ test.each([
   expect(screen.getByText('home')).toBeOnTheScreen();
   expect(screen.queryByText(/^screen /)).toBeNull();
   expect(router.canGoBack()).toBe(false);
+});
+
+const otherDay = '2026-01-05';
+
+function ShownDay() {
+  return <Text>{'day ' + useShownDay().date}</Text>;
+}
+
+test('the add button takes the day on screen along, and today from another tab', () => {
+  const app = open('/', { '(tabs)/index': ShownDay });
+  act(() => showDay(otherDay));
+  fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  settle();
+  expect(app.getPathnameWithParams()).toBe('/add?date=' + otherDay);
+  act(() => router.back());
+  settle();
+  act(() => router.navigate('/progress'));
+  settle();
+  fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  settle();
+  expect(app.getPathnameWithParams()).toBe('/add');
+});
+
+test('tapping a reminder leaves another day for today', () => {
+  open('/', { '(tabs)/index': ShownDay });
+  act(() => showDay(otherDay));
+  expect(screen.getByText('day ' + otherDay)).toBeOnTheScreen();
+  tapMealReminder('tap-day');
+  // Read now: settling runs the midnight timer, which moves the clock.
+  expect(screen.getByText('day ' + localDateKey(new Date()))).toBeOnTheScreen();
+});
+
+test('the tab bar has Today, This week and More in the chosen language', async () => {
+  await AsyncStorage.setItem('label-language', 'vi');
+  resetLanguageForTests();
+  open('/');
+  await act(async () => undefined);
+  settle();
+  const bar = screen.getAllByRole('button').map((item) => item.props.accessibilityLabel as string);
+  expect(bar.map((label) => label.split(',')[0])).toEqual(['Hôm nay', 'Thêm', 'Tuần này', 'Thêm nữa']);
+  await AsyncStorage.clear();
+  resetLanguageForTests();
 });
 
 // As on a phone: React renders when it wants to, not before the tap handler returns.

@@ -45,18 +45,16 @@ function DashboardPreview() {
         <View style={styles.phoneHeader}>
           <View style={styles.phoneAvatar}><MaterialIcons name="person" size={15} color={colors.surface} /></View>
           <Text style={styles.phoneBrand}>Calorie Counter</Text>
-          <MaterialIcons name="notifications-none" size={17} color={colors.ink} />
         </View>
         <Text style={styles.phoneToday}>Today</Text>
         <View style={styles.calorieRing}>
-          <Text style={styles.calorieValue}>1,250</Text>
+          <Text style={styles.calorieValue}>850</Text>
           <Text style={styles.statLabel}>Remaining</Text>
         </View>
         <View style={styles.stats}>
           {[
             { label: 'Base goal', value: '1,500' },
             { label: 'Food', value: '650' },
-            { label: 'Exercise', value: '400' },
           ].map(({ label, value }) => <View key={label} style={styles.stat}>
             <Text style={styles.statLabel}>{label}</Text>
             <Text style={styles.statValue}>{value}</Text>
@@ -191,7 +189,7 @@ const styles = StyleSheet.create({
   calorieRing: { width: 78, height: 78, borderRadius: 39, borderWidth: 6, borderColor: welcomeBlue, borderLeftColor: colors.track,
     alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   calorieValue: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  stats: { flexDirection: 'row', justifyContent: 'space-between', gap: 5 },
+  stats: { flexDirection: 'row', justifyContent: 'space-around', gap: 5 },
   stat: { alignItems: 'center' },
   statLabel: { color: colors.muted, fontSize: 9 },
   statValue: { color: colors.ink, fontSize: 11, fontWeight: '700' },

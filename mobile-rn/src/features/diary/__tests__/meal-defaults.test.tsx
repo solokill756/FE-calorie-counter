@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactElement } from 'react';
-import Dashboard from '../../../app/(tabs)/index';
 import Add from '../../../app/add';
 import QuickAdd from '../../../app/food/quick';
 import SearchFood from '../../../app/food/search';
@@ -19,8 +18,6 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profil
 jest.mock('../api', () => ({
   ...jest.requireActual('../api'),
   createDiaryApi: () => ({
-    getDashboard: async () => ({ calories: { consumed: 0, target: 2000, remaining: 2000, burned: 0 } }),
-    getSuggestion: async () => null,
     searchFoods: async () => ({ items: [] }),
     recentFoods: async () => [],
   }),
@@ -41,12 +38,26 @@ test('the add sheet opens the meal for this time of day', () => {
   });
 });
 
-test('the dashboard food shortcut opens the meal for this time of day', () => {
-  show(<Dashboard />);
-  fireEvent.press(screen.getByRole('button', { name: 'Food' }));
-  expect(router.push).toHaveBeenCalledWith({
-    pathname: '/food/search', params: { date: expect.any(String), meal: 'dinner' },
+test('the add sheet keeps the day it was opened for, also past midnight', () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
+  show(<Add />, { date: '2026-12-20' });
+  fireEvent.press(screen.getByRole('button', { name: 'Log Food' }));
+  expect(router.replace).toHaveBeenLastCalledWith({
+    pathname: '/food/search', params: { date: '2026-12-20', meal: 'dinner' },
   });
+  fireEvent.press(screen.getByRole('button', { name: 'Log Water' }));
+  expect(router.replace).toHaveBeenLastCalledWith({ pathname: '/water', params: { date: '2026-12-20' } });
+  screen.unmount();
+
+  jest.mocked(useLocalSearchParams).mockReturnValue({});
+  render(<Add />);
+  jest.setSystemTime(new Date(2026, 11, 28, 0, 1));
+  screen.rerender(<Add />);
+  fireEvent.press(screen.getByRole('button', { name: 'Log Food' }));
+  expect(router.replace).toHaveBeenLastCalledWith({
+    pathname: '/food/search', params: { date: '2026-12-27', meal: 'dinner' },
+  });
+  jest.useRealTimers();
 });
 
 test('food search takes the meal from the time only when none was given', () => {

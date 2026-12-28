@@ -3,6 +3,7 @@ import { router, useNavigationContainerRef } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useSession } from '../account/session';
+import { showDay } from '../diary/shown-day';
 import { features } from '../../lib/features';
 import { syncMealReminders } from './native';
 import { useReminder } from './reminder-settings';
@@ -40,7 +41,10 @@ export function NotificationRuntime() {
         if (router.canDismiss()) navigation.dispatch({ type: 'POP_TO_TOP' });
         // A screen that is still there is asking about unsaved changes, so leave it and the screen below it as they are.
         const stacked = navigation.getRootState()?.routes[0].state?.routes.length ?? 1;
-        if (stacked <= 1) router.navigate('/');
+        if (stacked <= 1) {
+          showDay();
+          router.navigate('/');
+        }
       } else if (data.ownerId === owner && data.kind === 'recipe') {
         if (typeof data.recipeId === 'number' && Number.isSafeInteger(data.recipeId) && data.recipeId > 0) {
           router.navigate({ pathname: '/recipes/[id]', params: { id: String(data.recipeId) } });

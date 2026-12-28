@@ -62,7 +62,11 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
       return createProgressApi(api).save({ weightKg: kg, recordedAt, photoUrl }, entry?.id);
     },
     onSuccess: async () => {
-      await Promise.all([client.invalidateQueries(), restore()]);
+      // Advice comes in the background, so it does not hold up the form.
+      void client.invalidateQueries({ queryKey: ['advice'] });
+      await Promise.all([
+        client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'advice' }), restore(),
+      ]);
       router.back();
     },
     onError: () => { saving.current = false; },

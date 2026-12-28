@@ -12,7 +12,7 @@ export const mealLabels: Record<Meal, string> = {
 
 type FoodLog = {
   id: number;
-  calories?: number | string;
+  calories?: number | string | null;
   foodName?: string | null;
   food?: { description?: string; brandName?: string };
   loggedMeal?: { name?: string };
@@ -40,30 +40,15 @@ export type Diary = {
 };
 
 type Macro = { current: number; target: number };
-type DashboardAlert = {
-  id: string;
-  type?: string;
-  severity?: string;
-  title?: string;
-  message: string;
-  current?: number | null;
-  limit?: number | null;
-  unit?: string;
-};
 
+/** The limits of a day. Its warnings are English only, so the screens compare the numbers themselves. */
 export type Dashboard = {
   date: string;
-  user?: { displayName: string; avatarUrl?: string | null };
-  calories: { target: number; consumed: number; remaining: number; burned: number; status?: string };
+  calories: { target: number; consumed: number; remaining: number; burned: number };
   macros?: { protein: Macro; carbs: Macro; fat: Macro };
-  water?: { currentMl: number; targetMl: number };
   exercise?: { minutes: number; caloriesBurned: number; workoutCount: number };
-  weight?: { currentKg?: number | null; goalKg?: number | null };
-  alerts?: DashboardAlert[];
-  aiSuggestion?: { title: string; message: string };
-  checklist?: { foodLogged: boolean; waterLogged: boolean; exerciseLogged: boolean; weightLogged: boolean };
+  healthNutrients?: { sodium: { current: number; max: number | null } };
 };
-
 
 export type FoodPage = { items: FoodDetails[]; total?: number };
 
@@ -79,9 +64,6 @@ export function createDiaryApi(api: ApiClient) {
   return {
     getDiary: (dateKey: string) => api.request<Diary>(`api/Diary/${dateKey}`),
     getDashboard: (dateKey: string) => api.request<Dashboard>('api/dashboard/today', { query: { date: dateKey } }),
-    getSuggestion: (date: string) => api.request<{ title: string; message: string }>('api/dashboard/today/suggestion', {
-      query: { date },
-    }),
     async recentFoods(date: string, startDate = nextDate(date, -30)) {
       const { items } = await api.request<{ items: { food?: FoodDetails | null }[] }>('api/LogFood', {
         query: { startDate, endDate: date, page: 1, pageSize: 30 },
@@ -114,16 +96,13 @@ export function createDiaryApi(api: ApiClient) {
     updateNote: (date: Date, note: string | null) => api.request<void>('api/Diary/note', {
       method: 'PUT', body: { date: localDateKey(date), note },
     }),
-    complete: (date: Date) => api.request<void>('api/Diary/status', {
-      method: 'POST', body: { date: localDateKey(date), isCompleted: true },
-    }),
     removeEntry: (id: number) => api.request<void>(`api/LogFood/${id}`, { method: 'DELETE' }),
   };
 }
 
-export function entryName(log: FoodLog) {
+export function entryName(log: FoodLog, unnamed = 'Food') {
   return log.food?.description?.trim() || log.foodName?.trim() || log.food?.brandName ||
-    log.loggedMeal?.name || log.loggedRecipe?.title || 'Food';
+    log.loggedMeal?.name || log.loggedRecipe?.title || unnamed;
 }
 
 export function entriesForMeal(diary: Diary, meal: Meal) {
@@ -133,9 +112,31 @@ export function entriesForMeal(diary: Diary, meal: Meal) {
     .flatMap((group) => group.logs ?? []);
 }
 
+/** The value as a number, or undefined when there is none. */
+export function known(value: number | string | null | undefined) {
+  return value == null || !Number.isFinite(Number(value)) ? undefined : Number(value);
+}
+
+/**
+ * What was eaten. The server stores a missing amount as 0, so with food logged a day without any salt,
+ * or with energy but no protein, fat or carbs at all, is not known rather than 0.
+ */
+export function knownTotals(diary: Diary) {
+  const calories = known(diary.totalCalories);
+  const sodiumMg = known(diary.totalSodiumMg);
+  const macros = { protein: known(diary.totalProtein), fat: known(diary.totalFat), carbs: known(diary.totalCarbs) };
+  const ate = meals.some((meal) => entriesForMeal(diary, meal).length > 0);
+  const noMacros = ate && Boolean(calories) && !macros.protein && !macros.fat && !macros.carbs;
+  return {
+    calories,
+    sodiumMg: ate && !sodiumMg ? undefined : sodiumMg,
+    ...(noMacros ? { protein: undefined, fat: undefined, carbs: undefined } : macros),
+  };
+}
+
 export async function refreshDiaryViews(queryClient: QueryClient, dateKey: string) {
-  // Refresh AI suggestions in the background so they do not delay a saved log.
-  void queryClient.invalidateQueries({ queryKey: ['suggestion', dateKey] });
+  // Refresh the advice in the background so it does not delay a saved log.
+  void queryClient.invalidateQueries({ queryKey: ['advice'] });
 
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['diary', dateKey] }),

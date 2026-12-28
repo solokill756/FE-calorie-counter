@@ -2,10 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Pressable, Text } from 'react-native';
-import Dashboard from '../../app/(tabs)/index';
-import Diary from '../../app/(tabs)/diary';
+import { Pressable, Text, View } from 'react-native';
+import Today from '../../app/(tabs)/index';
 import More from '../../app/(tabs)/more';
+import Welcome from '../../app/(auth)/welcome';
 import Add from '../../app/add';
 import SearchFood from '../../app/food/search';
 import HealthProfile from '../../app/profile/health';
@@ -31,6 +31,7 @@ jest.mock('../../features/account/session', () => ({
   useSession: () => ({ api: { request: mockRequest }, profile: mockProfile, account: {}, setProfile: jest.fn() }),
 }));
 jest.mock('../../features/diary/api', () => ({ ...jest.requireActual('../../features/diary/api'), createDiaryApi: jest.fn() }));
+jest.mock('../../features/advice/advice-card', () => ({ AdviceCard: () => null }));
 jest.mock('../../features/food/api', () => ({
   ...jest.requireActual('../../features/food/api'),
   createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [] }) }),
@@ -49,22 +50,19 @@ function show(element: ReactElement) {
   })}>{element}</QueryClientProvider>);
 }
 
-function diaryReturns(burned: number) {
+beforeEach(() => {
   jest.mocked(createDiaryApi).mockReturnValue({
     getDashboard: async () => ({
-      date: '2026-11-21', calories: { consumed: 800, target: 2000, remaining: 1200, burned },
-      exercise: { minutes: 30, caloriesBurned: burned }, checklist: { exerciseLogged: true },
+      calories: { consumed: 800, target: 2000, remaining: 1320, burned: 120 },
+      exercise: { minutes: 30, caloriesBurned: 120, workoutCount: 1 },
     }),
-    getSuggestion: async () => null,
     getDiary: async () => ({
-      totalCalories: 800, exercises: [{ id: 1, name: 'Walk', duration: 30, caloriesBurned: 100 }],
+      totalCalories: 800, targetCalories: 2000, exercises: [{ id: 1, name: 'Walk', duration: 30, caloriesBurned: 120 }],
     }),
     searchFoods: async () => ({ items: [] }),
     recentFoods: async () => [],
   } as unknown as ReturnType<typeof createDiaryApi>);
-}
-
-beforeEach(() => diaryReturns(0));
+});
 
 test('sets cooking, exercise and nutrient filters aside', () => {
   expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false });
@@ -98,25 +96,23 @@ test('the health profile does not ask for meal calorie splits', () => {
   expectNothingHidden();
 });
 
-test('the dashboard has no bell, exercise or burned line', async () => {
-  show(<Dashboard />);
-  expect(await screen.findByText('Calories budget')).toBeOnTheScreen();
-  expect(screen.queryByText('Burned')).toBeNull();
+test('Today has no bell or exercise, also when the web logged some', async () => {
+  show(<Today />);
+  expect(await screen.findByText('800 / 2,000 kcal')).toBeOnTheScreen();
+  expect(screen.getByText('1,200 kcal left')).toBeOnTheScreen();
+  expect(screen.queryByText(/burned|walk/i)).toBeNull();
   expectNothingHidden();
 });
 
-test('the dashboard keeps the burned line when the web logged exercise', async () => {
-  diaryReturns(120);
-  show(<Dashboard />);
-  expect(await screen.findByText('Burned')).toBeOnTheScreen();
-  expect(screen.getByText('120 kcal')).toBeOnTheScreen();
-  expectNothingHidden();
-});
-
-test('the diary has no exercise card', async () => {
-  show(<Diary />);
-  expect(await screen.findByText('Water · 0 ml')).toBeOnTheScreen();
-  expectNothingHidden();
+test('the welcome pictures show nothing the app does not have', () => {
+  show(<Welcome />);
+  // The slides are drawn once their width is known.
+  const frame = screen.UNSAFE_getAllByType(View).find((view) => view.props.onLayout);
+  fireEvent(frame!, 'layout', { nativeEvent: { layout: { width: 320 } } });
+  // Pictures are kept from screen readers, so they have to be asked for.
+  const pictures = { includeHiddenElements: true };
+  expect(screen.getByText('Base goal', pictures)).toBeOnTheScreen();
+  expect(screen.queryByText(hidden, pictures)).toBeNull();
 });
 
 test('the recipe job provider stays idle', async () => {

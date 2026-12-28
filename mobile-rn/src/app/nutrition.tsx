@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { File, Paths } from 'expo-file-system';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -77,7 +77,8 @@ function MacroRing({ slices }: { slices: { label: string; color: string; calorie
 export default function Nutrition() {
   const { api, profile } = useSession();
   const service = createNutritionApi(api);
-  const [end, setEnd] = useState(() => localDateKey(new Date()));
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const [end, setEnd] = useState(() => (date && parseLocalDate(date) ? date : localDateKey(new Date())));
   const [week, setWeek] = useState(false);
   const [section, setSection] = useState<(typeof sections)[number]>('Calories');
   const [showAll, setShowAll] = useState(false);

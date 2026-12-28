@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +8,8 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTit
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { createWaterApi } from '../features/water/api';
-import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
+import { nextDate, parseLocalDate } from '../lib/local-date';
+import { useTodayKey } from '../lib/use-today';
 
 const historyDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -15,9 +17,14 @@ export default function Water() {
   const { api } = useSession();
   const client = useQueryClient();
   const service = createWaterApi(api);
-  const date = localDateKey(new Date());
-  const mealWater = useQuery({ queryKey: ['water', date], queryFn: service.today });
-  const history = useQuery({ queryKey: ['water', 'history', date], queryFn: () => service.history(nextDate(date, -13), date) });
+  const { date: asked } = useLocalSearchParams<{ date?: string }>();
+  const today = useTodayKey();
+  const shown = asked && parseLocalDate(asked);
+  const date = shown ? asked : today;
+  const mealWater = useQuery({ queryKey: ['water', date], queryFn: () => service.day(date) });
+  const history = useQuery({ queryKey: ['water', 'history', today], queryFn: () => service.history(nextDate(today, -13), today) });
+  // The day on screen when the form was opened, also when midnight passes before it is saved.
+  const [entryDay, setEntryDay] = useState(date);
   const [amount, setAmount] = useState('');
   const [showEntry, setShowEntry] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -25,11 +32,11 @@ export default function Water() {
   const valid = amount.trim().length > 0 && Number.isInteger(value) && value >= 0;
   const save = useMutation({
     mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) =>
-      action === 'add' ? service.add(volume, date) : service.set(volume),
+      action === 'add' ? service.add(volume, entryDay) : service.set(volume, entryDay),
     onSuccess: async () => {
       setAmount('');
       setShowEntry(false);
-      await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, date)]);
+      await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, entryDay)]);
     },
   });
   const entries = [...(history.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
@@ -38,6 +45,7 @@ export default function Water() {
     save.reset();
     setAmount('');
     setCustom(false);
+    setEntryDay(date);
     setShowEntry(true);
   }
 
@@ -46,7 +54,7 @@ export default function Water() {
       <Screen>
         <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
         {mealWater.data && <Card>
-          <SectionTitle icon="water-drop">Today</SectionTitle>
+          <SectionTitle icon="water-drop">{shown && date !== today ? historyDate.format(shown) : 'Today'}</SectionTitle>
           <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>/ {mealWater.data.targetMl} ml</Text></Text>
         </Card>}
         <SectionTitle>Last 14 days</SectionTitle>
@@ -87,7 +95,7 @@ export default function Water() {
                 <Field label="Water (ml)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
                 <Action title="Add amount" disabled={!valid || value === 0 || save.isPending}
                   onPress={() => save.mutate({ action: 'add', volume: value })} />
-                <Action title="Set today's total" variant="outline" disabled={!valid || save.isPending}
+                <Action title="Set the day's total" variant="outline" disabled={!valid || save.isPending}
                   onPress={() => save.mutate({ action: 'set', volume: value })} />
               </>}
               <Message error={save.error} />

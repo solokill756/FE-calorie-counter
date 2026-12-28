@@ -1,10 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, type MaterialIconName } from '../components/ui';
 import { mealForTime } from '../features/diary/meal-for-time';
 import { features } from '../lib/features';
-import { localDateKey } from '../lib/local-date';
+import { localDateKey, parseLocalDate } from '../lib/local-date';
 
 function AddOption({ title, icon, color, compact = false, onPress }: {
   title: string; icon: MaterialIconName; color: string; compact?: boolean; onPress(): void;
@@ -20,13 +21,16 @@ function AddOption({ title, icon, color, compact = false, onPress }: {
 }
 
 export default function Add() {
-  const date = localDateKey(new Date());
+  const { date: asked } = useLocalSearchParams<{ date?: string }>();
+  // Fixed when the sheet opens, so midnight does not move what is being added.
+  const [date] = useState(() => (asked && parseLocalDate(asked) ? asked : localDateKey(new Date())));
   return (
     <Screen>
       <View style={styles.row}>
         <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
           router.replace({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } })} />
-        <AddOption title="Log Water" icon="water-drop" color={colors.tertiary} onPress={() => router.replace('/water')} />
+        <AddOption title="Log Water" icon="water-drop" color={colors.tertiary}
+          onPress={() => router.replace({ pathname: '/water', params: { date } })} />
       </View>
       {features.cooking && <View style={styles.row}>
         <AddOption title="AI Suggest Recipe" icon="auto-awesome" color={colors.secondary}

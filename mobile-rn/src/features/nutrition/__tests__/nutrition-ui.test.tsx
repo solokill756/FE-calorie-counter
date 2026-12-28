@@ -5,7 +5,8 @@ import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
+let mockParams: { date?: string } = {};
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
 jest.mock('../../account/session', () => ({
   useSession: () => ({ api: {}, profile: {
     nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
@@ -68,4 +69,11 @@ test('switches from the calorie summary to nutrients and macros without leaving 
   expect(screen.queryByText('Sodium')).not.toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
   expect(screen.getByText('40 g')).toBeOnTheScreen();
+});
+
+test('opens on the day it was asked for', async () => {
+  mockParams = { date: '2026-12-26' };
+  show();
+  expect(await screen.findByText('Sat, Dec 26')).toBeOnTheScreen();
+  mockParams = {};
 });
