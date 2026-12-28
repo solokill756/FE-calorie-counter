@@ -25,7 +25,7 @@ async function show(element: React.ReactElement) {
 }
 
 const cases: [string, number | undefined, number | undefined, number][] = [
-  ['no value', undefined, 100, 0], ['no max', 50, undefined, 0], ['a max of 0', 50, 0, 0], ['nothing eaten', 0, 100, 0],
+  ['no value', undefined, 100, 0], ['no max', 50, undefined, 0], ['a max of 0', 50, 0, 0], ['nothing eaten', 0, 100, 0], ['less than nothing', -20, 100, 0],
   ['a number that is none', NaN, 100, 0], ['half', 50, 100, 0.5], ['exactly full', 100, 100, 1], ['200 %', 200, 100, 1],
 ];
 

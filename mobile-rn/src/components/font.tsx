@@ -37,7 +37,11 @@ const ascent = 1;
 const descent = 0.265;
 const highestMark = 1.16;
 
-/** A phone cuts off what stands out above the box of a text. This makes the box higher and moves nothing. */
+/**
+ * A phone cuts off what stands out above the box of a text. This makes the box higher and leaves the text where it is.
+ * Not so in a row with `alignItems: 'baseline'`: a phone does not count the padding there, and the text slips down.
+ * Use 'center' or 'flex-end' in such a row.
+ */
 function roomForMarks({ fontSize = 14, lineHeight, marginTop, marginVertical, margin, paddingTop, paddingVertical, padding }: TextStyle) {
   const above = lineHeight === undefined ? ascent * fontSize : ascent * fontSize + (lineHeight - (ascent + descent) * fontSize) / 2;
   const missing = Math.ceil((highestMark * fontSize - above) * PixelRatio.getFontScale());

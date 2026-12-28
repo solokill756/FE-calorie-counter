@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   held: { color: colors.muted, fontSize: 14, textAlign: 'center', paddingHorizontal: 16, paddingBottom: 8 },
   content: { padding: 16, paddingTop: 4, paddingBottom: 24, gap: 12 },
   pressed: { opacity: 0.65 },
-  energy: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 },
+  energy: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 6 },
   calories: { color: colors.ink, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
   left: { color: colors.action, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   salt: { color: colors.ink, fontSize: 16, lineHeight: 23 },

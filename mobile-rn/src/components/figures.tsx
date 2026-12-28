@@ -51,6 +51,7 @@ const tiles = {
   advice: { backgroundColor: colors.advice, note: colors.adviceNote },
 };
 
+/** Has to lie in a `TileRow`, which puts two beside each other. Its width is worked out for that. */
 export function FigureTile({ label, value, note, tone = 'plain' }: {
   label: string; value: string; note?: string; tone?: 'plain' | 'salt' | 'advice';
 }) {
