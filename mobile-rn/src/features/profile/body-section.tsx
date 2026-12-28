@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Body, Card, Field, SectionTitle } from '../../components/ui';
+import { Body, Field, Message } from '../../components/ui';
 import { choices, formatNumber, parseNumber, same, validAge, validHeight, validKg } from '../account/form-values';
 import { activityLevels, adultAge, genderOptions, underweight } from '../account/onboarding';
 import { onboardingCopy } from '../account/onboarding-copy';
 import { optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
 import { useLabelLanguage } from '../labels/language';
 import type { HealthProfilePatch } from './api';
-import { Choice, Choices, Hint, InfoRow, Note, SaveRow } from './parts';
+import { Choice, Choices, CloseForm, Hint, InfoRow, Note, SaveRow, Section } from './parts';
 import { profileCopy } from './profile-copy';
 import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
@@ -19,13 +19,14 @@ const stored = (value?: string | null) => (value ? [value] : []);
 const numberChanged = (text: string | undefined, saved?: number | null) =>
   text !== undefined && (text.trim() ? parseNumber(text) !== saved : Boolean(saved));
 
-export function BodySection({ profile, report }: SectionProps) {
+export function BodySection({ profile, report, startOpen = false }: SectionProps) {
   const { language } = useLabelLanguage();
   const copy = profileCopy[language];
   const setup = onboardingCopy[language];
   const options = profileOptionsCopy[language];
+  const [open, setOpen] = useState(startOpen);
   const [edits, setEdits] = useState<Edits>({});
-  const { typing, watch } = useTyping<'age' | 'heightCm' | 'goalWeightKg'>();
+  const { typing, watch, stopTyping } = useTyping<'age' | 'heightCm' | 'goalWeightKg'>();
   const save = useProfileSave<HealthProfilePatch>((service, patch) => service.updateHealthProfile(patch), () => setEdits({}));
 
   const age = edits.age ?? formatNumber(profile.age, language);
@@ -71,42 +72,60 @@ export function BodySection({ profile, report }: SectionProps) {
     save.reset();
     setEdits((previous) => ({ ...previous, ...change }));
   }
+  function close() {
+    save.reset();
+    setEdits({});
+    stopTyping();
+    setOpen(false);
+  }
   const numberField = (name: 'age' | 'heightCm' | 'goalWeightKg') => ({
     onChangeText: (value: string) => edit({ [name]: value }),
     ...watch(name),
     editable: !save.saving,
   });
 
+  const facts = [
+    profile.gender && optionLabel(options.sex, profile.gender),
+    profile.age && copy.rows.age(formatNumber(profile.age, language)),
+    profile.heightCm && `${formatNumber(profile.heightCm, language)} cm`,
+  ].filter(Boolean).join(' · ');
+
   return (
-    <Card>
-      <SectionTitle icon="straighten">{copy.body.title}</SectionTitle>
-      <InfoRow label={copy.body.currentWeight} value={weight ? `${formatNumber(weight, language)} kg` : '—'} />
-      <InfoRow label={copy.body.bmi} value={weight && profile.heightCm
-        ? formatNumber(Math.round(weight / (profile.heightCm / 100) ** 2 * 10) / 10, language) : '—'} />
-      <Field label={setup.age} value={age} keyboardType="number-pad" {...numberField('age')} />
-      <Body>{setup.sex}</Body>
-      <Choices label={setup.sex}>
-        {choices(genderOptions, stored(profile.gender)).map((value) => (
-          <Choice key={value} label={optionLabel(options.sex, value)} selected={same(gender, value)} disabled={save.saving}
-            onPress={() => edit({ gender: value })} />
-        ))}
-      </Choices>
-      <Field label={setup.height} value={height} keyboardType="decimal-pad" {...numberField('heightCm')} />
-      <Field label={copy.body.goalWeight} value={goalWeight} keyboardType="decimal-pad" {...numberField('goalWeightKg')} />
-      {lowGoalAsThin && !unfinished && <Note>{setup.underweight}</Note>}
-      <Body>{copy.body.activity}</Body>
-      <Hint>{setup.steps.activity.description}</Hint>
-      <Choices label={copy.body.activity}>
-        {choices(activityLevels, stored(profile.activityLevel)).map((value) => (
-          <Choice key={value} label={optionLabel(options.activity, value)} selected={same(activity, value)}
-            disabled={save.saving} onPress={() => edit({ activityLevel: value })} />
-        ))}
-      </Choices>
-      <SaveRow title={copy.body.save} problem={problem} error={save.errorText} saving={save.saving}
-        saved={save.saved}
-        disabled={!changed || invalid.length > 0 || lowGoalAsMinor || newGoalAsThin || losingAsMinor || ownCaloriesAsMinor
-          || save.busy}
-        onPress={() => save.save(patch)} />
-    </Card>
+    <Section title={copy.body.title} editLabel={copy.rows.editBody} open={open} onOpen={() => setOpen(true)}
+      lines={[facts || '—', profile.activityLevel ? optionLabel(options.activity, profile.activityLevel) : '—']}>
+      {open ? <>
+        <InfoRow label={copy.body.currentWeight} value={weight ? `${formatNumber(weight, language)} kg` : '—'} />
+        <InfoRow label={copy.body.bmi} value={weight && profile.heightCm
+          ? formatNumber(Math.round(weight / (profile.heightCm / 100) ** 2 * 10) / 10, language) : '—'} />
+        <Field label={setup.age} value={age} keyboardType="number-pad" {...numberField('age')} />
+        <Body>{setup.sex}</Body>
+        <Choices label={setup.sex}>
+          {choices(genderOptions, stored(profile.gender)).map((value) => (
+            <Choice key={value} label={optionLabel(options.sex, value)} selected={same(gender, value)} disabled={save.saving}
+              onPress={() => edit({ gender: value })} />
+          ))}
+        </Choices>
+        <Field label={setup.height} value={height} keyboardType="decimal-pad" {...numberField('heightCm')} />
+        <Field label={copy.body.goalWeight} value={goalWeight} keyboardType="decimal-pad" {...numberField('goalWeightKg')} />
+        {lowGoalAsThin && !unfinished && <Note>{setup.underweight}</Note>}
+        <Body>{copy.body.activity}</Body>
+        <Hint>{setup.steps.activity.description}</Hint>
+        <Choices label={copy.body.activity}>
+          {choices(activityLevels, stored(profile.activityLevel)).map((value) => (
+            <Choice key={value} label={optionLabel(options.activity, value)} selected={same(activity, value)}
+              disabled={save.saving} onPress={() => edit({ activityLevel: value })} />
+          ))}
+        </Choices>
+        <SaveRow title={copy.body.save} problem={problem} error={save.errorText} saving={save.saving}
+          saved={save.saved}
+          disabled={!changed || invalid.length > 0 || lowGoalAsMinor || newGoalAsThin || losingAsMinor || ownCaloriesAsMinor
+            || save.busy}
+          onPress={() => save.save(patch)} />
+        <CloseForm changed={changed} disabled={save.saving} onPress={close} />
+      </> : <>
+        {lowGoalAsThin && <Note>{setup.underweight}</Note>}
+        <Message error={problem} />
+      </>}
+    </Section>
   );
 }

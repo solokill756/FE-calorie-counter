@@ -1,14 +1,14 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { isRunningInExpoGo } from 'expo';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { appleToken, googleToken } from '../../features/account/social';
-import { Action, colors, Field, Message, Screen, Text } from '../../components/ui';
+import { Action, colors, Field, IconAction, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { authCopy, providerErrorText, signInErrorText } from '../../features/account/auth-copy';
 import { useSession } from '../../features/account/session';
 import { useLabelLanguage } from '../../features/labels/language';
+import { Heading } from '../../features/profile/parts';
 
 type Provider = 'apple' | 'google';
 const providerNames: Record<Provider, string> = { apple: 'Apple', google: 'Google' };
@@ -56,13 +56,12 @@ export default function SignIn() {
 
   return (
     <Screen>
+      <Heading title={t.title} />
       <Field label={shared.email} value={email} onChangeText={setEmail} autoCapitalize="none"
         keyboardType="email-address" autoComplete="email" autoCorrect={false} />
       <Field label={copy.password} value={password} onChangeText={setPassword} secureTextEntry={!passwordVisible}
-        trailing={<Pressable accessibilityRole="button" accessibilityLabel={passwordVisible ? shared.hidePassword : shared.showPassword}
-          style={styles.visibility} onPress={() => setPasswordVisible(!passwordVisible)}>
-          <MaterialIcons name={passwordVisible ? 'visibility' : 'visibility-off'} size={22} color={colors.muted} />
-        </Pressable>}
+        trailing={<IconAction label={passwordVisible ? shared.hidePassword : shared.showPassword} color={colors.muted}
+          icon={passwordVisible ? 'visibility' : 'visibility-off'} onPress={() => setPasswordVisible(!passwordVisible)} />}
         autoComplete="current-password" onSubmitEditing={() => {
           if (!busy && email.trim() && password) void submit();
         }} />
@@ -83,8 +82,7 @@ export default function SignIn() {
   );
 }
 const styles = StyleSheet.create({
-  visibility: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  separator: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, flex: 1 },
-  or: { color: colors.muted, fontSize: 14 },
+  separator: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  line: { height: 1, backgroundColor: colors.line, flex: 1 },
+  or: { color: colors.muted, fontSize: 14, lineHeight: 20 },
 });

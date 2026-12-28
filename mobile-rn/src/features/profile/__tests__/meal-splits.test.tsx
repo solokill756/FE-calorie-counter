@@ -23,7 +23,7 @@ const savedProfile: UserProfile = {
 function Section() {
   const [profile, setProfile] = useState(savedProfile);
   mockSetProfile = setProfile;
-  return <HealthSection profile={profile} report={jest.fn()} />;
+  return <HealthSection profile={profile} report={jest.fn()} startOpen />;
 }
 
 function open(updated = savedProfile) {

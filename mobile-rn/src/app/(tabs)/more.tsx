@@ -1,9 +1,9 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useRef, type ComponentProps } from 'react';
+import { useEffect, useRef } from 'react';
 import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
-import { Card, colors, Message, Screen, Text } from '../../components/ui';
+import { Card, colors, type MaterialIconName, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
 import { isRefusal } from '../../features/diary/confirm-save';
@@ -13,25 +13,24 @@ import { ApiError } from '../../lib/api-client';
 import { features } from '../../lib/features';
 
 const destinations = [
-  { label: 'Profile', icon: 'person-outline', href: '/profile' },
   { label: 'Goal', icon: 'flag', href: '/profile?section=goal' },
+  { label: 'Nutrition', icon: 'bar-chart', href: '/nutrition' },
+  { label: 'Water', icon: 'water-drop', href: '/water' },
   { label: 'Exercise', icon: 'fitness-center', href: '/exercise', hidden: !features.exercise },
   { label: 'Pantry', icon: 'inventory-2', href: '/pantry', hidden: !features.cooking },
   { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes', hidden: !features.cooking },
 ] as const;
 
-function MenuRow({ label, icon, onPress, destructive = false, disabled = false }: {
-  label: string; icon: ComponentProps<typeof MaterialIcons>['name']; onPress: () => void;
-  destructive?: boolean; disabled?: boolean;
+function MenuRow({ label, icon, onPress, opens = false, destructive = false, disabled = false }: {
+  label: string; icon: MaterialIconName; onPress: () => void;
+  /** Leads to another screen. */
+  opens?: boolean; destructive?: boolean; disabled?: boolean;
 }) {
-  const accent = destructive ? colors.error : colors.action;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.menuRow, (pressed || disabled) && styles.pressed]}>
-    <View style={styles.menuIcon}>
-      <MaterialIcons name={icon} size={21} color={accent} />
-    </View>
+    <MaterialIcons name={icon} size={22} color={destructive ? colors.error : colors.action} />
     <Text style={[styles.menuText, destructive && styles.destructiveText]}>{label}</Text>
-    <MaterialIcons name="chevron-right" size={21} color={colors.muted} />
+    {opens && <MaterialIcons name="chevron-right" size={22} color={colors.muted} />}
   </Pressable>;
 }
 
@@ -86,15 +85,14 @@ export default function More() {
             <Text accessibilityRole="header" style={styles.name}>{name}</Text>
             {profile?.email && <Text style={styles.email}>{profile.email}</Text>}
           </View>
-          <MaterialIcons name="chevron-right" size={23} color={colors.muted} />
+          <MaterialIcons name="chevron-right" size={22} color={colors.muted} />
         </Pressable>
       </Card>
       <View style={styles.menu}>
         {destinations.filter((item) => !('hidden' in item && item.hidden)).map(({ label, icon, href }) =>
-          <MenuRow key={href} label={(t.destinations as Partial<Record<string, string>>)[href] ?? label} icon={icon}
+          <MenuRow key={href} label={(t.destinations as Partial<Record<string, string>>)[href] ?? label} icon={icon} opens
             onPress={() => router.push(href)} />)}
-      </View>
-      <View style={styles.menu}>
+        <View style={styles.line} />
         <MenuRow label={t.signOut} icon="logout" disabled={busy} onPress={() => leave.mutate()} />
         <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={busy} onPress={confirmDelete} />
       </View>
@@ -105,21 +103,18 @@ export default function More() {
 }
 
 const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 58, height: 58, borderRadius: 29, overflow: 'hidden', backgroundColor: colors.action,
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  avatar: { width: 58, height: 58, borderRadius: 29, overflow: 'hidden', backgroundColor: colors.advice,
     alignItems: 'center', justifyContent: 'center' },
   avatarImage: { width: '100%', height: '100%' },
-  initial: { color: colors.onAction, fontSize: 22, fontWeight: '700' },
-  identity: { flex: 1, gap: 4 },
-  name: { color: colors.ink, fontSize: 18, fontWeight: '600' },
-  email: { color: colors.muted, fontSize: 14 },
-  menu: { backgroundColor: colors.surface, borderRadius: 24,
-    overflow: 'hidden', gap: StyleSheet.hairlineWidth },
-  menuRow: { minHeight: 57, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
-    paddingVertical: 8, gap: 12, borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
+  initial: { fontSize: 24, lineHeight: 32, fontWeight: '600' },
+  identity: { flex: 1 },
+  name: { fontSize: 18, lineHeight: 26, fontWeight: '600' },
+  email: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  menu: { paddingHorizontal: 8 },
+  menuRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   pressed: { opacity: 0.55 },
-  menuIcon: { borderRadius: 10, width: 38, height: 38, backgroundColor: colors.control,
-    alignItems: 'center', justifyContent: 'center' },
-  menuText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '500' },
+  menuText: { flex: 1, fontSize: 16, lineHeight: 22 },
   destructiveText: { color: colors.error },
+  line: { height: 1, backgroundColor: colors.line, marginVertical: 10 },
 });

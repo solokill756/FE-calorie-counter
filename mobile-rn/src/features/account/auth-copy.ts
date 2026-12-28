@@ -5,16 +5,13 @@ import { accountCopy } from './account-copy';
 
 type AuthCopy = {
   welcome: {
-    welcome: string;
-    slides: readonly [string, string, string];
-    showSlide: (number: number, count: number) => string;
     logIn: string;
     register: string;
-    /** From Monday. */
-    weekdays: readonly string[];
-    remaining: string;
-    baseGoal: string;
-    food: string;
+    title: string;
+    note: string;
+    /** In the picture: the advice, and what stands under the calories that are left. */
+    advice: string;
+    left: string;
   };
   password: string;
   signIn: {
@@ -30,11 +27,12 @@ type AuthCopy = {
   };
   register: {
     title: string;
-    heading: string;
+    intro: string;
     name: string;
     passwordHint: string;
     submit: string;
     busy: string;
+    /** Leads to signing in. */
     haveAccount: string;
     emailTaken: string;
     refused: string;
@@ -44,15 +42,12 @@ type AuthCopy = {
 export const authCopy: Record<LabelLanguage, AuthCopy> = {
   vi: {
     welcome: {
-      welcome: 'Chào mừng bạn đến với',
-      slides: ['Bắt đầu ghi món ăn, dễ lắm!', 'Hiểu món ăn ảnh hưởng đến bạn thế nào', 'Và giữ thói quen ăn uống lành mạnh lâu dài'],
-      showSlide: (number, count) => `Xem trang ${number} trên ${count}`,
       logIn: 'Đăng nhập',
       register: 'Đăng ký',
-      weekdays: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-      remaining: 'Còn lại',
-      baseGoal: 'Mục tiêu',
-      food: 'Đã ăn',
+      title: 'Ăn gì ở Nhật cũng biết mình ăn bao nhiêu muối.',
+      note: 'Ghi món Việt, món Nhật và nhận lời khuyên mỗi ngày.',
+      advice: 'Khi ăn món nước, để lại phần nước dùng.',
+      left: 'kcal còn lại',
     },
     password: 'Mật khẩu',
     signIn: {
@@ -60,7 +55,7 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       submit: 'Đăng nhập',
       busy: 'Đang đăng nhập…',
       forgot: 'Quên mật khẩu?',
-      or: 'HOẶC',
+      or: 'hoặc',
       continueWith: (provider) => `Tiếp tục với ${provider}`,
       wrongPassword: 'Email hoặc mật khẩu không đúng.',
       locked: 'Bạn đã nhập sai quá nhiều lần. Hãy đợi khoảng 30 phút rồi thử lại, hoặc đặt lại mật khẩu.',
@@ -68,27 +63,24 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
     },
     register: {
       title: 'Tạo tài khoản',
-      heading: 'Chào bạn! Hãy thiết lập Calorie Counter theo mục tiêu của bạn.',
+      intro: 'Mất khoảng một phút, sau đó app tính mức ăn cho bạn.',
       name: 'Tên hiển thị',
       passwordHint: 'Ít nhất 8 ký tự.',
       submit: 'Đăng ký',
       busy: 'Đang đăng ký…',
-      haveAccount: 'Bạn đã có tài khoản?',
+      haveAccount: 'Bạn đã có tài khoản? Đăng nhập',
       emailTaken: 'Email này đã có tài khoản. Hãy đăng nhập.',
       refused: 'Chưa tạo được tài khoản. Hãy kiểm tra lại thông tin đã nhập.',
     },
   },
   ja: {
     welcome: {
-      welcome: 'ようこそ',
-      slides: ['食事の記録を始めましょう。とても簡単です！', '食べたものが体に与える影響がわかります', '食事を意識する習慣を、これからもずっと'],
-      showSlide: (number, count) => `${count}枚中${number}枚目を表示`,
       logIn: 'ログイン',
       register: '新規登録',
-      weekdays: ['月', '火', '水', '木', '金', '土', '日'],
-      remaining: '残り',
-      baseGoal: '目標',
-      food: '摂取',
+      title: '日本で何を食べても、塩分がすぐわかる。',
+      note: 'ベトナム料理も和食も記録して、毎日アドバイスを受け取れます。',
+      advice: '麺類や汁物を食べるときは、スープを残しましょう。',
+      left: '残り（kcal）',
     },
     password: 'パスワード',
     signIn: {
@@ -104,28 +96,24 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
     },
     register: {
       title: 'アカウントを作成',
-      heading: 'ようこそ！目標に合わせてCalorie Counterを設定しましょう。',
+      intro: '1分ほどで終わります。そのあと、アプリが1日の目安を計算します。',
       name: '表示名',
       passwordHint: '8文字以上で入力してください。',
       submit: '登録する',
       busy: '登録中…',
-      haveAccount: 'アカウントをお持ちの方',
+      haveAccount: 'アカウントをお持ちの方はログイン',
       emailTaken: 'このメールアドレスは登録済みです。ログインしてください。',
       refused: 'アカウントを作成できませんでした。入力内容を確認してください。',
     },
   },
   en: {
     welcome: {
-      welcome: 'Welcome to',
-      slides: ['Ready for some wins? Start tracking, it’s easy!', 'Discover the impact of your food',
-        'And make mindful eating a habit for life'],
-      showSlide: (number, count) => `Show slide ${number} of ${count}`,
       logIn: 'Log In',
       register: 'Register',
-      weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-      remaining: 'Remaining',
-      baseGoal: 'Base goal',
-      food: 'Food',
+      title: 'Whatever you eat in Japan, know how much salt is in it.',
+      note: 'Log Vietnamese and Japanese food, and get advice every day.',
+      advice: 'When you eat noodle soup, leave the broth.',
+      left: 'kcal left',
     },
     password: 'Password',
     signIn: {
@@ -133,7 +121,7 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       submit: 'Log In',
       busy: 'Logging in…',
       forgot: 'Forgot password?',
-      or: 'OR',
+      or: 'or',
       continueWith: (provider) => `Continue with ${provider}`,
       wrongPassword: 'The email or password is not right.',
       locked: 'Too many wrong tries. Wait about 30 minutes, then try again, or reset your password.',
@@ -141,12 +129,12 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
     },
     register: {
       title: 'Create account',
-      heading: 'Welcome! Let’s customize Calorie Counter for your goals.',
+      intro: 'It takes about a minute. Then the app works out your daily levels.',
       name: 'Display name',
       passwordHint: 'At least 8 characters.',
       submit: 'Sign Up',
       busy: 'Signing up…',
-      haveAccount: 'Already have an account?',
+      haveAccount: 'Already have an account? Log In',
       emailTaken: 'This email already has an account. Log in instead.',
       refused: 'Your account could not be created. Check what you entered.',
     },

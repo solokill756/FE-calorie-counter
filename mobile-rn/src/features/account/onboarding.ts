@@ -14,6 +14,9 @@ export type OnboardingData = {
   barriers?: string[];
 };
 
+/** What the server works out. There is no protein with a condition for which it has no level. */
+type NutritionPlan = { targetCalories?: number; proteinG?: number | null; fatG?: number | null; carbsG?: number | null };
+
 export const genderOptions = ['male', 'female'] as const;
 
 export const mainGoals = ['weight_loss', 'maintenance', 'weight_gain', 'muscle_gain'] as const;
@@ -35,7 +38,7 @@ export const conditions = ['hypertension', 'diabetes', 'heart_disease', 'kidney_
 export function createOnboardingApi(api: ApiClient) {
   return {
     draft: () => api.request<{ draftData: Partial<OnboardingData> }>('onboarding/me'),
-    preview: (input: OnboardingData) => api.request<{ nutritionPlan?: { targetCalories: number }; targetCalories?: number }>(
+    preview: (input: OnboardingData) => api.request<NutritionPlan & { nutritionPlan?: NutritionPlan }>(
       'onboarding/preview-nutrition', { method: 'POST', body: {
         gender: input.gender, age: input.age, heightCm: input.heightCm,
         currentWeightKg: input.currentWeightKg, goalWeightKg: input.goalWeightKg,

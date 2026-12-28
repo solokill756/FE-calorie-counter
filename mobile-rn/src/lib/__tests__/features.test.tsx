@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import Today from '../../app/(tabs)/index';
 import More from '../../app/(tabs)/more';
 import Welcome from '../../app/(auth)/welcome';
@@ -94,7 +94,7 @@ test('food search has no nutrient filters, recipes tab or community switch', asy
 });
 
 test('the health profile does not ask for meal calorie splits', () => {
-  show(<HealthSection profile={mockProfile} report={jest.fn()} />);
+  show(<HealthSection profile={mockProfile} report={jest.fn()} startOpen />);
   expect(screen.getByRole('button', { name: 'Save health details' })).toBeOnTheScreen();
   expect(screen.queryByLabelText('Breakfast (%)')).toBeNull();
   expectNothingHidden();
@@ -109,12 +109,9 @@ test('Today has no bell or exercise, also when the web logged some', async () =>
 
 test('the welcome pictures show nothing the app does not have', () => {
   show(<Welcome />);
-  // The slides are drawn once their width is known.
-  const frame = screen.UNSAFE_getAllByType(View).find((view) => view.props.onLayout);
-  fireEvent(frame!, 'layout', { nativeEvent: { layout: { width: 320 } } });
   // Pictures are kept from screen readers, so they have to be asked for.
   const pictures = { includeHiddenElements: true };
-  expect(screen.getByText('Base goal', pictures)).toBeOnTheScreen();
+  expect(screen.getByText('kcal left', pictures)).toBeOnTheScreen();
   expect(screen.queryByText(hidden, pictures)).toBeNull();
 });
 

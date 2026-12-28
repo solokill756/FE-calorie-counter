@@ -1,13 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { ScrollView } from 'react-native';
 import Register from '../../../app/(auth)/register';
 import SignIn from '../../../app/(auth)/sign-in';
 import Welcome from '../../../app/(auth)/welcome';
 import { resetLanguageForTests } from '../../labels/language';
 import { SessionProvider } from '../session';
+import { router } from 'expo-router';
 import { googleToken } from '../social';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -54,11 +55,6 @@ async function open(language: string, element: ReactElement) {
   return view;
 }
 
-function drawSlides() {
-  const frame = screen.UNSAFE_getAllByType(View).find((view) => view.props.onLayout);
-  fireEvent(frame!, 'layout', { nativeEvent: { layout: { width: 320 } } });
-}
-
 /** Everything a person can see or hear, the pictures included. */
 function words() {
   const found = new Set<string>();
@@ -75,11 +71,10 @@ function words() {
 }
 
 describe.each([['welcome', <Welcome key="w" />], ['sign-in', <SignIn key="s" />], ['register', <Register key="r" />]])(
-  'the %s screen', (name, element) => {
+  'the %s screen', (_, element) => {
     it.each(['vi', 'ja'])('leaves nothing in English in %s', async (language) => {
       const read = async (chosen: string) => {
         const view = await open(chosen, element);
-        if (name === 'welcome') drawSlides();
         const texts = words();
         view.unmount();
         return texts;
@@ -87,7 +82,7 @@ describe.each([['welcome', <Welcome key="w" />], ['sign-in', <SignIn key="s" />]
       const english = await read('en');
       const translated = await read(language);
       expect(translated.length).toBeGreaterThan(4);
-      const sameInEveryLanguage = ['Calorie Counter', 'Tiếng Việt', '日本語', 'English'];
+      const sameInEveryLanguage = ['Tiếng Việt', '日本語', 'English', '4.9/7.5 g'];
       expect(translated.filter((text) => english.includes(text) && !sameInEveryLanguage.includes(text))).toEqual([]);
     });
   });
@@ -101,6 +96,35 @@ it('lets a person choose the language before signing in, and keeps it', async ()
   expect(screen.getByRole('button', { name: 'ログイン' })).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: '新規登録' })).toBeOnTheScreen();
   expect(await AsyncStorage.getItem('label-language')).toBe('ja');
+});
+
+describe.each([
+  ['vi', 'Ăn gì ở Nhật cũng biết mình ăn bao nhiêu muối.', 'Đăng ký', 'Đăng nhập', '4,9/7,5 g'],
+  ['ja', '日本で何を食べても、塩分がすぐわかる。', '新規登録', 'ログイン', '4.9/7.5 g'],
+  ['en', 'Whatever you eat in Japan, know how much salt is in it.', 'Register', 'Log In', '4.9/7.5 g'],
+])('the welcome screen in %s', (language, title, signUp, logIn, salt) => {
+  it('says what the app is for and leads to both ways in', async () => {
+    await open(language, <Welcome />);
+    expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: signUp }));
+    expect(router.push).toHaveBeenLastCalledWith('/register');
+    fireEvent.press(screen.getByRole('button', { name: logIn }));
+    expect(router.push).toHaveBeenLastCalledWith('/sign-in');
+  });
+
+  it('keeps both buttons out of what scrolls, so that no phone is too low for them', async () => {
+    await open(language, <Welcome />);
+    const scrolling = within(screen.UNSAFE_getByType(ScrollView));
+    expect(scrolling.getByRole('header', { name: title })).toBeOnTheScreen();
+    expect(scrolling.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('keeps the example in the picture from a screen reader', async () => {
+    await open(language, <Welcome />);
+    expect(screen.getByText(salt, { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByText(salt)).toBeNull();
+  });
 });
 
 const signIn = {
