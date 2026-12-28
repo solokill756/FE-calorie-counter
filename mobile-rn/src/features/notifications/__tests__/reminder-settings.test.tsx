@@ -10,7 +10,10 @@ import { NotificationRuntime } from '../runtime';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn(), canDismiss: () => false } }));
+jest.mock('expo-router', () => ({
+  router: { navigate: jest.fn(), canDismiss: () => false },
+  useNavigationContainerRef: () => ({ getRootState: () => undefined }),
+}));
 jest.mock('../../account/session', () => ({ useSession: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   IosAuthorizationStatus: { PROVISIONAL: 3 },

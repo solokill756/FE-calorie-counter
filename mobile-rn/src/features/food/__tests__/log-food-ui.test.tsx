@@ -16,6 +16,8 @@ const mockSearchFoods = jest.fn(async (_query: string, page: number, filters?: o
   return { items: [{ id: 1, description: 'Banana', calories: 100, servingSize: 120.34567, servingUnit: 'g' }] };
 });
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 // Nutrient filters are set aside; the code stays and stays tested.
 jest.mock('../../../lib/features', () => ({ features: { cooking: false, exercise: false, nutrientFilters: true } }));
@@ -50,7 +52,7 @@ test('can switch the meal and log one portion with the row plus, then browse sav
   fireEvent.press(await screen.findByRole('button', { name: 'Add Banana' }));
   await waitFor(() => expect(logFoodAndRefresh).toHaveBeenCalledWith(expect.anything(), expect.anything(),
     expect.objectContaining({ foodId: 1, meal: 'lunch', quantity: 1, servingSize: 120.34567 })));
-  expect(await screen.findByText('Added Banana to Lunch.')).toBeOnTheScreen();
+  expect(await screen.findByText('Added Banana to Lunch (Sat, Nov 21).')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
   expect(await screen.findByText('Breakfast plate')).toBeOnTheScreen();
   expect(router.push).not.toHaveBeenCalled();

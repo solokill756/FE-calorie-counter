@@ -5,7 +5,10 @@ import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
+const fullDay = { totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 };
+let mockDay: object = fullDay;
+let mockParams: { date?: string } = {};
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams }));
 jest.mock('../../account/session', () => ({
   useSession: () => ({ api: {}, profile: {
     nutritionTargets: { targetCalories: 2000, proteinG: 100, carbsG: 225, fatG: 60 },
@@ -14,7 +17,7 @@ jest.mock('../../account/session', () => ({
 }));
 jest.mock('../api', () => ({
   createNutritionApi: () => ({
-    day: async () => ({ totalCalories: 800, totalProtein: 40, totalCarbs: 90, totalFat: 25, totalSodiumMg: 350 }),
+    day: async () => mockDay,
   }),
 }));
 
@@ -68,4 +71,25 @@ test('switches from the calorie summary to nutrients and macros without leaving 
   expect(screen.queryByText('Sodium')).not.toBeOnTheScreen();
   fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
   expect(screen.getByText('40 g')).toBeOnTheScreen();
+});
+
+test('opens on the day it was asked for', async () => {
+  mockParams = { date: '2026-12-26' };
+  show();
+  expect(await screen.findByText('Sat, Dec 26')).toBeOnTheScreen();
+  mockParams = {};
+});
+
+test('shows a dash for what is unknown on a single day', async () => {
+  mockDay = { totalCalories: 800, totalProtein: 0, totalCarbs: 0, totalFat: 0, totalSodiumMg: 0,
+    mealGroups: [{ mealType: 'lunch', logs: [{ id: 1 }] }] };
+  show();
+  expect(await screen.findByText('800 kcal')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Nutrients' }));
+  // Protein, fat, carbs and salt: amount and what is left.
+  expect(screen.queryByText('0.0 g')).toBeNull();
+  expect(screen.queryByText('100 g')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'Macros' }));
+  expect(screen.getAllByText('— g')).toHaveLength(3);
+  mockDay = fullDay;
 });

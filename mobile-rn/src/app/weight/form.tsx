@@ -6,28 +6,30 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { OtherDay } from '../../features/diary/other-day';
 import { createProgressApi, type WeightEntry } from '../../features/progress/api';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
 import { pickImage, uploadImage } from '../../lib/media-upload';
 
 export default function WeightEditor() {
   const { api } = useSession();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date } = useLocalSearchParams<{ id?: string; date?: string }>();
   const entry = useQuery({
     queryKey: ['progress', 'weight', id], enabled: Boolean(id),
     queryFn: () => api.request<WeightEntry>(`api/Weight/${Number(id)}`),
   });
   if (id && entry.isPending) return <Screen title="Weight"><Loading /></Screen>;
   if (entry.error) return <Screen title="Weight"><Message error={entry.error} retry={() => void entry.refetch()} /></Screen>;
-  return <WeightForm entry={entry.data} />;
+  return <WeightForm entry={entry.data} askedDay={date} />;
 }
 
-function WeightForm({ entry }: { entry?: WeightEntry }) {
+function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: string }) {
   const { api, profile, restore } = useSession();
   const client = useQueryClient();
   const entryDate = entry && localDateKey(new Date(entry.recordedAt));
-  // Unset until typed: a new weight belongs to the day it is saved on, however long the form was open.
-  const [picked, setDate] = useState<string>();
+  // Unset until typed or opened for another day: a new weight belongs to the day it is saved on, however long the form was open.
+  const [picked, setDate] = useState(() =>
+    (askedDay && parseLocalDate(askedDay) && askedDay !== localDateKey(new Date()) ? askedDay : undefined));
   const date = picked ?? entryDate ?? localDateKey(new Date());
   // Coming back to the app after midnight shows, and looks up, the new day.
   const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -62,7 +64,11 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
       return createProgressApi(api).save({ weightKg: kg, recordedAt, photoUrl }, entry?.id);
     },
     onSuccess: async () => {
-      await Promise.all([client.invalidateQueries(), restore()]);
+      // Advice comes in the background, so it does not hold up the form.
+      void client.invalidateQueries({ queryKey: ['advice'] });
+      await Promise.all([
+        client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'advice' }), restore(),
+      ]);
       router.back();
     },
     onError: () => { saving.current = false; },
@@ -85,6 +91,7 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
       }} />
       <Card>
         <SectionTitle icon="monitor-weight">Weight</SectionTitle>
+        <OtherDay date={date} style={styles.day} />
         <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
           style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} />
         {!save.isPending && !save.isSuccess && <>
@@ -129,6 +136,7 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
 }
 
 const styles = StyleSheet.create({
+  day: { textAlign: 'left' },
   number: { fontSize: 27, fontWeight: '600', paddingVertical: 8, minHeight: 62 },
   unit: { paddingHorizontal: 12, color: colors.muted, fontSize: 17 },
   photo: { height: 190, borderRadius: 12, backgroundColor: colors.background },

@@ -11,7 +11,7 @@ test('records the selected food portion and invalidates the affected views after
   const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   queryClient.setQueryData(['diary', '2026-11-21'], { totalCalories: 0 });
   queryClient.setQueryData(['dashboard', '2026-11-21'], { calories: { consumed: 0 } });
-  queryClient.setQueryData(['suggestion', '2026-11-21'], { message: 'Previous suggestion' });
+  queryClient.setQueryData(['advice', 1, '2026-11-21', 'vi'], { id: 3 });
   queryClient.setQueryData(['progress', 'trends', '2026-11-21'], { days: [] });
   const request = jest.fn().mockResolvedValue(undefined);
   const api = createDiaryApi({ request });
@@ -38,19 +38,19 @@ test('records the selected food portion and invalidates the affected views after
   });
   expect(queryClient.getQueryState(['diary', '2026-11-21'])?.isInvalidated).toBe(true);
   expect(queryClient.getQueryState(['dashboard', '2026-11-21'])?.isInvalidated).toBe(true);
-  expect(queryClient.getQueryState(['suggestion', '2026-11-21'])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(['advice', 1, '2026-11-21', 'vi'])?.isInvalidated).toBe(true);
   expect(queryClient.getQueryState(['progress', 'trends', '2026-11-21'])?.isInvalidated).toBe(true);
 });
 
-test('confirms a saved food while the active dashboard suggestion still refreshes', async () => {
+test('confirms a saved food while the advice on screen still refreshes', async () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
-  const queryKey = ['suggestion', '2026-11-21'];
-  let completeSuggestion!: (value: string) => void;
-  const pendingSuggestion = new Promise<string>((resolve) => { completeSuggestion = resolve; });
-  const queryFn = jest.fn(() => pendingSuggestion);
-  queryClient.setQueryData(queryKey, 'Previous suggestion');
-  const suggestion = new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity });
-  const unsubscribe = suggestion.subscribe(() => {});
+  const queryKey = ['advice', 1, '2026-11-21', 'vi'];
+  let completeAdvice!: (value: string) => void;
+  const pendingAdvice = new Promise<string>((resolve) => { completeAdvice = resolve; });
+  const queryFn = jest.fn(() => pendingAdvice);
+  queryClient.setQueryData(queryKey, 'Previous advice');
+  const advice = new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity });
+  const unsubscribe = advice.subscribe(() => {});
   const api = createDiaryApi({ request: jest.fn().mockResolvedValue(undefined) });
 
   const save = logFoodAndRefresh(api, queryClient, {
@@ -62,31 +62,29 @@ test('confirms a saved food while the active dashboard suggestion still refreshe
   });
 
   try {
-    // Let the save's queued promise continuations finish while the suggestion remains pending.
+    // Let the save's queued promise continuations finish while the advice remains pending.
     const confirmed = await Promise.race([
       save.then(() => true),
       new Promise<false>((resolve) => setTimeout(() => resolve(false), 0)),
     ]);
     expect(queryFn).toHaveBeenCalledTimes(1);
-    expect(suggestion.getCurrentResult().isFetching).toBe(true);
+    expect(advice.getCurrentResult().isFetching).toBe(true);
     expect(confirmed).toBe(true);
   } finally {
-    completeSuggestion('Updated suggestion');
+    completeAdvice('Updated advice');
     await save;
     unsubscribe();
     queryClient.clear();
   }
 });
 
-test('writes notes and completion using the selected day key', async () => {
+test('writes notes using the selected day key', async () => {
   const request = jest.fn();
   const api = createDiaryApi({ request });
   const date = new Date(2026, 10, 21, 22, 0);
   await api.updateNote(date, 'A note');
-  await api.complete(date);
   expect(request.mock.calls).toEqual([
     ['api/Diary/note', { method: 'PUT', body: { date: '2026-11-21', note: 'A note' } }],
-    ['api/Diary/status', { method: 'POST', body: { date: '2026-11-21', isCompleted: true } }],
   ]);
 });
 

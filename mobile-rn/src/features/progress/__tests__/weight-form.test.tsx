@@ -5,7 +5,9 @@ import { AppState } from 'react-native';
 import { localDateKey } from '../../../lib/local-date';
 
 const mockRequest = jest.fn();
-let mockParams: { id?: string } = {};
+let mockParams: { id?: string; date?: string } = {};
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('../../../lib/media-upload', () => ({ pickImage: jest.fn(), uploadImage: jest.fn() }));
 jest.mock('expo-router', () => ({
@@ -21,8 +23,8 @@ const today = localDateKey(new Date());
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
 let sameDay: object[] = [];
 
-function show(id?: string) {
-  mockParams = { id };
+function show(id?: string, date?: string) {
+  mockParams = { id, date };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: {
       queries: { gcTime: Infinity }, mutations: { gcTime: Infinity },
@@ -193,4 +195,17 @@ test('tells a screen reader whether More is open', () => {
   expect(screen.getByRole('button', { name: 'More' })).toBeCollapsed();
   fireEvent.press(screen.getByRole('button', { name: 'More' }));
   expect(screen.getByRole('button', { name: 'Less' })).toBeExpanded();
+});
+
+test('names another day it was opened for and saves to it', async () => {
+  show(undefined, '2026-11-21');
+  expect(screen.getByText('Sat, Nov 21')).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  const [, options] = await save();
+  expect(localDateKey(new Date(options.body.recordedAt))).toBe('2026-11-21');
+});
+
+test('does not name today', () => {
+  show(undefined, today);
+  expect(screen.queryByText(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/)).toBeNull();
 });

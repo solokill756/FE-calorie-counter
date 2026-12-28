@@ -1,8 +1,9 @@
 import * as Notifications from 'expo-notifications';
-import { router } from 'expo-router';
+import { router, useNavigationContainerRef } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useSession } from '../account/session';
+import { showDay } from '../diary/shown-day';
 import { features } from '../../lib/features';
 import { syncMealReminders } from './native';
 import { useReminder } from './reminder-settings';
@@ -13,6 +14,7 @@ export function NotificationRuntime() {
   const owner = profile?.id;
   const opened = useRef<string>(undefined);
   const { settings, ready } = useReminder();
+  const navigation = useNavigationContainerRef();
 
   useEffect(() => {
     // Offline start: the profile may stay unknown. Off needs no server to remove old schedules.
@@ -35,12 +37,12 @@ export function NotificationRuntime() {
       // With cooking set aside, a recipe or pantry notice left over from before goes home too.
       if (data.kind === 'meal' || !features.cooking) {
         // Close what is stacked over the tabs first; navigating alone would add a second copy of them.
-        if (router.canDismiss()) {
-          router.dismissAll();
-          // The router applies this after the next render. A screen that is still there is asking about
-          // unsaved changes, so leave it and the screen below it as they are.
-          setTimeout(() => { if (!router.canDismiss()) router.navigate('/'); }, 0);
-        } else {
+        // Sent straight to the navigation, because the router only does it after the next render.
+        if (router.canDismiss()) navigation.dispatch({ type: 'POP_TO_TOP' });
+        // A screen that is still there is asking about unsaved changes, so leave it and the screen below it as they are.
+        const stacked = navigation.getRootState()?.routes[0].state?.routes.length ?? 1;
+        if (stacked <= 1) {
+          showDay();
           router.navigate('/');
         }
       } else if (data.ownerId === owner && data.kind === 'recipe') {
@@ -57,6 +59,6 @@ export function NotificationRuntime() {
     const responses = Notifications.addNotificationResponseReceivedListener(open);
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
     return () => responses.remove();
-  }, [active, owner]);
+  }, [active, navigation, owner]);
   return null;
 }

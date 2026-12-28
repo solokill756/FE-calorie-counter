@@ -1,0 +1,45 @@
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Card, colors, Message } from '../../components/ui';
+import type { LabelLanguage } from '../labels/language';
+import { known, type Diary } from './api';
+import { showNumber, spoken, todayCopy } from './today-copy';
+
+export const GLASS_ML = 200;
+
+/** The saving is kept by the screen, because this row is not there while another day loads. */
+export function WaterRow({ date, water, language, saving, failed, onAdd }: {
+  date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failed: boolean; onAdd(): void;
+}) {
+  const t = todayCopy[language];
+  const target = known(water?.targetMl);
+  const amount = showNumber(language, known(water?.amountMl)) + (target ? ' / ' + showNumber(language, target) : '') + ' ml';
+
+  return (
+    <Card>
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel={spoken(language, `${t.water}, ${amount}`)}
+          accessibilityHint={t.waterHistory} onPress={() => router.push({ pathname: '/water', params: { date } })}
+          style={({ pressed }) => [styles.amount, pressed && styles.dimmed]}>
+          <Text style={styles.title}>{t.water}</Text>
+          <Text style={styles.value}>{amount}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t.addWater(GLASS_ML)} disabled={saving} onPress={onAdd}
+          style={({ pressed }) => [styles.add, (pressed || saving) && styles.dimmed]}>
+          <Text style={styles.addText}>{`+${GLASS_ML} ml`}</Text>
+        </Pressable>
+      </View>
+      <Message error={failed && t.saveFailed} />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  amount: { flex: 1, minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
+  title: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  value: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'] },
+  add: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.line },
+  addText: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  dimmed: { opacity: 0.65 },
+});

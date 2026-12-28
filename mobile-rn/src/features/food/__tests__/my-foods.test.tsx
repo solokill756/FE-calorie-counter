@@ -10,6 +10,8 @@ import { ApiError } from '../../../lib/api-client';
 
 type Options = { method?: string; body?: Record<string, unknown>; query?: Record<string, unknown> };
 const mockRequest = jest.fn();
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },

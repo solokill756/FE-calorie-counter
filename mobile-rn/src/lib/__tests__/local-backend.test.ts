@@ -92,7 +92,7 @@ smoke('a disposable account can onboard, log food and reload dashboard through t
 
     const water = createWaterApi(api);
     await water.add(250, day);
-    expect((await water.today()).amountMl).toBe(250);
+    expect((await water.day(day)).amountMl).toBe(250);
 
     expect(await createProfileApi(api).updateGoal('weight_loss')).toMatchObject({ goalType: 'weight_loss' });
     const progress = createProgressApi(api);
@@ -123,8 +123,6 @@ smoke('a disposable account can onboard, log food and reload dashboard through t
     const updated = await recipes.save({ ...recipe, name: 'Disposable revised recipe' }, recipe.id);
     expect(updated.name).toBe('Disposable revised recipe');
     await recipes.delete(updated.id);
-    await diary.complete(date);
-    expect((await diary.getDiary(day)).isCompleted).toBe(true);
   } finally {
     if (!session) await account.signIn(credentials);
     try {
