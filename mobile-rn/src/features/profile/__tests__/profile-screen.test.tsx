@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
-import { Alert, Linking, ScrollView, Text } from 'react-native';
+import { Alert, AppState, Linking, ScrollView, Text } from 'react-native';
+import * as AuthLayout from '../../../app/(auth)/_layout';
 import * as TabLayout from '../../../app/(tabs)/_layout';
 import More from '../../../app/(tabs)/more';
 import * as RootLayout from '../../../app/_layout';
@@ -42,6 +43,7 @@ const full: UserProfile = {
 };
 
 let mockProfile: UserProfile;
+const sessionEnds = () => act(() => mockSetProfile(null as never));
 const mockListeners = new Set<() => void>();
 const mockSetProfile = jest.fn((next: UserProfile) => {
   mockProfile = next;
@@ -65,7 +67,7 @@ jest.mock('../../account/session', () => {
 
 /** What the server does with a change. */
 function server(path: string, { method, body = {} }: RequestOptions = {}): UserProfile | object {
-  if (method !== 'PATCH') return path === 'auth/me' ? full : {};
+  if (method !== 'PATCH') return path === 'auth/me' ? { ...full, ...mockProfile } : {};
   const { allergies, targetCalories, ...rest } = body as Record<string, unknown>;
   return {
     ...mockProfile, ...rest, ...(allergies ? { barriers: allergies } : {}),
@@ -100,6 +102,8 @@ async function open(change: Partial<UserProfile> = {}, url = '/profile') {
   mockProfile = { ...full, ...change };
   const app = renderRouter({
     _layout: RootLayout,
+    '(auth)/_layout': AuthLayout,
+    '(auth)/welcome': () => <Text>welcome</Text>,
     '(tabs)/_layout': TabLayout,
     '(tabs)/index': () => <Text>home</Text>,
     '(tabs)/more': More,
@@ -172,6 +176,19 @@ describe('body', () => {
     expect(sent()).toEqual([]);
   });
 
+  test('waits with the red sentence until the field is left', async () => {
+    await open();
+    for (const [label, value] of [['Chiều cao (cm)', '301'], [goalWeight, '5']]) {
+      fireEvent(screen.getByLabelText(label), 'focus');
+      type(label, value);
+      expect(alerts()).toEqual([]);
+      expect(button(bodySave)).toBeDisabled();
+      fireEvent(screen.getByLabelText(label), 'blur');
+      expect(alerts()).toEqual([invalidNumber]);
+      type(label, '165');
+    }
+  });
+
   test('keeps a sex and an activity level it does not offer', async () => {
     await open({ gender: 'legacy_value', activityLevel: 'beginner' });
     expect(screen.getByRole('radio', { name: 'legacy value' })).toBeChecked();
@@ -226,13 +243,35 @@ describe('under 18', () => {
     await open({ age: 16, goalType: 'weight_loss', goalWeightKg: null });
     expect(screen.queryByRole('radio', { name: 'Giảm cân' })).toBeNull();
     expect(alerts()).toContain(noLoss);
-    choose('Tự đặt');
     expect(button(goalSave)).toBeDisabled();
-    choose('Để app tính');
     choose('Tăng cơ');
     await press(goalSave);
     expect(sent()).toEqual([['users/goal', { goalType: 'muscle_gain' }]]);
     expect(alerts()).toEqual([]);
+  });
+});
+
+describe('under 18, calories', () => {
+  const ownCalories = 'Dưới 18 tuổi, app tự tính calo mỗi ngày. Khi bạn lưu, mức calo tự đặt trước đây sẽ được thay.';
+
+  test('are only worked out by the app', async () => {
+    await open({ age: 16, goalWeightKg: null });
+    expect(screen.getByRole('radio', { name: 'Để app tính' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Tự đặt' })).toBeNull();
+    expect(screen.queryByText(ownCalories)).toBeNull();
+    expect(button(goalSave)).toBeDisabled();
+  });
+
+  test('own ones that are stored are replaced with any save of the goal', async () => {
+    await open({ age: 16, goalWeightKg: null,
+      nutritionTargets: { ...full.nutritionTargets!, targetCalories: 1300, customCalories: true } });
+    expect(screen.getByText(ownCalories)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Calo tự đặt (kcal)')).toBeNull();
+    choose('Tăng cân');
+    choose('Giữ cân');
+    await press(goalSave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance' }]]);
+    expect(screen.queryByText(ownCalories)).toBeNull();
   });
 });
 
@@ -293,6 +332,60 @@ describe('goal and calories', () => {
     expect(screen.getByText('1900 kcal')).toBeOnTheScreen();
   });
 
+  test('"let the app work it out" can be saved when the calories were set before the app kept track of that', async () => {
+    await open();
+    choose('Để app tính');
+    await press(goalSave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance' }]]);
+    expect(button(goalSave)).toBeDisabled();
+  });
+
+  test('own calories stay what was shown when they were chosen', async () => {
+    await open();
+    choose('Tự đặt');
+    act(() => mockSetProfile({ ...mockProfile, nutritionTargets: { ...full.nutritionTargets!, targetCalories: 1990 } }));
+    expect(screen.getByLabelText(calories).props.value).toBe('1850');
+    await press(goalSave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance', targetCalories: 1850 }]]);
+  });
+
+  test('says that a goal is missing', async () => {
+    await open({ goalType: undefined });
+    choose('Tự đặt');
+    expect(alerts()).toEqual(['Hãy chọn mục tiêu trước.']);
+    expect(button(goalSave)).toBeDisabled();
+    choose('Giữ cân');
+    expect(alerts()).toEqual([]);
+    expect(button(goalSave)).toBeEnabled();
+  });
+
+  test('waits with the red sentence until the calories are typed', async () => {
+    await open();
+    choose('Tự đặt');
+    fireEvent(screen.getByLabelText(calories), 'focus');
+    type(calories, '5000');
+    expect(alerts()).toEqual([]);
+    fireEvent(screen.getByLabelText(calories), 'blur');
+    expect(alerts()).toEqual(['Nhập số nguyên từ 1200 đến 4000 kcal.']);
+  });
+
+  test.each(['kidney_disease', 'thyroid'])('with %s shows no general minimum as the own level', async (condition) => {
+    await open({ conditionTypes: [condition], nutritionalThresholds: [
+      ...full.nutritionalThresholds!.map((limit) => (limit.nutrient === 'sodium' ? { ...limit, minAmount: 500 } : limit)),
+      { nutrient: 'potassium', minAmount: 4700, maxAmount: null, unit: 'mg' },
+      { nutrient: 'phosphorus', minAmount: null, maxAmount: 900, unit: 'mg' },
+      { nutrient: 'iron', minAmount: 8, maxAmount: 40, unit: 'mg' },
+      { nutrient: 'sugars', minAmount: null, maxAmount: 46.3, unit: 'g' },
+    ] });
+    // Under the condition itself and under the levels.
+    expect(screen.getAllByText('App không có mức riêng cho bệnh này. Hãy hỏi bác sĩ.')).toHaveLength(2);
+    await press('Xem thêm');
+    expect(screen.getByText('≤ 46,3 g')).toBeOnTheScreen();
+    expect(screen.getByText('≤ 6,5 g')).toBeOnTheScreen();
+    for (const name of ['Đạm', 'Kali', 'Phốt pho', 'Sắt', 'Chất xơ', 'Vitamin D']) expect(screen.queryByText(name)).toBeNull();
+    expect(screen.queryByText(/≥|\d–\d+(,\d)? (g|mg|kcal)/)).toBeNull();
+  });
+
   test('shows five levels, the others on request', async () => {
     await open();
     for (const text of ['Năng lượng', '1850 kcal', 'Đạm', '90,5 g', 'Béo', '60 g', 'Bột đường', '210 g', 'Muối', '≤ 6,5 g']) {
@@ -332,13 +425,64 @@ describe('health', () => {
     expect(sent()).toEqual([['users/health-profile', { allergies: ['Fish', 'Shellfish'] }]]);
   });
 
-  test('reads an older typed name as the listed ones, which can be unticked', async () => {
-    await open({ barriers: ['hải sản', 'đậu phộng'] });
-    for (const name of ['Cá', 'Tôm, cua, sò, ốc', 'Đậu phộng']) expect(screen.getByRole('checkbox', { name })).toBeChecked();
+  const matched = 'Dị ứng bạn đã nhập được ghép với tên trong danh sách. Hãy lưu để giữ lại.';
+
+  test('an older typed name is sent as the listed one, for that reason alone', async () => {
+    await open({ barriers: ['tôm'] });
+    expect(screen.getByRole('checkbox', { name: 'Tôm, cua, sò, ốc' })).toBeChecked();
+    expect(screen.getByText(matched)).toBeOnTheScreen();
+    await press(healthSave);
+    expect(sent()).toEqual([['users/health-profile', { allergies: ['Shellfish'] }]]);
+    expect(screen.queryByText(matched)).toBeNull();
     expect(button(healthSave)).toBeDisabled();
+  });
+
+  test('an older typed name that was matched asks nothing when leaving', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await open({ barriers: ['tôm'] });
+    act(() => router.back());
+    await settle();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(screen.getByText('home')).toBeOnTheScreen();
+  });
+
+  test('an older typed name goes along with any other change, and can be unticked', async () => {
+    await open({ barriers: ['hải sản', 'đậu phộng'] });
+    tick('Tiểu đường');
+    await press(healthSave);
     tick('Cá');
     await press(healthSave);
-    expect(sent()).toEqual([['users/health-profile', { allergies: ['Shellfish', 'Peanuts'] }]]);
+    expect(sent()).toEqual([
+      ['users/health-profile', { conditionTypes: ['legacy_condition', 'diabetes'], allergies: ['Fish', 'Shellfish', 'Peanuts'] }],
+      ['users/health-profile', { allergies: ['Shellfish', 'Peanuts'] }],
+    ]);
+  });
+
+  test('names that are stored as listed need no saving', async () => {
+    await open({ barriers: ['Fish', 'mixed nuts, raw'] });
+    expect(screen.queryByText(matched)).toBeNull();
+    expect(button(healthSave)).toBeDisabled();
+  });
+
+  test('hints that "none" may only mean never asked', async () => {
+    const hint = 'Nếu bạn chưa khai mục này, hãy chọn lại cho đúng.';
+    await open({ barriers: [] });
+    expect(screen.getAllByText(hint)).toHaveLength(1);
+    act(() => mockSetProfile({ ...full, barriers: [], conditionTypes: [] }));
+    expect(screen.getAllByText(hint)).toHaveLength(2);
+    choose('Không có bệnh');
+    tick('Cá');
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  test.each<[string, Partial<UserProfile>]>([
+    ['a loss goal', { goalType: 'weight_loss', goalWeightKg: null }], ['a low goal weight', { goalWeightKg: 50 }],
+  ])('an allergy is saved also while %s is stored for someone under 18', async (_, stored) => {
+    await open({ age: 16, ...stored });
+    expect(button(bodySave)).toBeDisabled();
+    tick('Cá');
+    await press(healthSave);
+    expect(sent()).toEqual([['users/health-profile', { allergies: ['mixed nuts, raw', 'Fish'] }]]);
   });
 
   test('sends "none" as empty lists', async () => {
@@ -395,6 +539,14 @@ describe('saving', () => {
     expect(mockProfile.age).toBe(40);
   });
 
+  test.each([400, 422])('says so when the server refuses with %i', async (status) => {
+    await open();
+    mockRequest.mockImplementation(async () => { throw new ApiError(status, 'heightCm must not be greater than 300'); });
+    type('Tuổi', '40');
+    await press(bodySave);
+    expect(alerts()).toEqual(['Máy chủ không nhận thay đổi này. Hãy kiểm tra lại các mục bạn vừa sửa.']);
+  });
+
   test('a double tap sends once, and no other part is saved before the answer', async () => {
     await open();
     let answer!: () => void;
@@ -434,6 +586,50 @@ describe('saving', () => {
     expect(reads()).toBe(before + 1);
   });
 
+  test('shows what was changed elsewhere since the app was opened', async () => {
+    mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? { ...full, age: 41 } : {}));
+    await open();
+    expect(screen.getByLabelText('Tuổi').props.value).toBe('41');
+    expect(mockRequest.mock.calls.filter(([path]) => path === 'auth/me')).toHaveLength(1);
+  });
+
+  test('is read again each time the screen opens, but not after a save', async () => {
+    const readings = () => mockRequest.mock.calls.filter(([path]) => path === 'auth/me').length;
+    await open();
+    type('Tuổi', '40');
+    await press(bodySave);
+    await settle();
+    expect(readings()).toBe(1);
+    act(() => router.back());
+    await settle();
+    act(() => router.push('/profile'));
+    await settle();
+    expect(readings()).toBe(2);
+  });
+
+  test('a late reading never replaces what was edited or saved meanwhile', async () => {
+    let answer!: (profile: UserProfile) => void;
+    mockRequest.mockImplementation((path, options) => (path === 'auth/me'
+      ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(server(path, options))));
+    await open();
+    type('Tuổi', '40');
+    await press(bodySave);
+    await act(async () => { answer(full); });
+    await settle();
+    expect(screen.getByLabelText('Tuổi').props.value).toBe('40');
+    expect(mockRequest.mock.calls.filter(([path]) => path === 'auth/me')).toHaveLength(1);
+  });
+
+  test('stays usable when the profile cannot be read again', async () => {
+    mockRequest.mockImplementation(async (path, options) => {
+      if (path === 'auth/me') throw new TypeError('Network request failed');
+      return server(path, options);
+    });
+    await open();
+    expect(alerts()).toEqual([]);
+    expect(screen.getByLabelText('Tuổi').props.value).toBe('39');
+  });
+
   test('a short profile after signing in is completed before it can be edited', async () => {
     mockRequest.mockImplementationOnce(async () => ({})).mockImplementation(async (path) => {
       if (path === 'auth/me') throw new Error('Profile temporarily unavailable');
@@ -446,7 +642,7 @@ describe('saving', () => {
     mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? { ...full, id: 99 } : {}));
     await press('Thử lại');
     expect(screen.queryByRole('button', { name: healthSave })).toBeNull();
-    mockRequest.mockImplementation(async (path, options) => server(path, options));
+    mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? full : {}));
     await press('Thử lại');
     expect(screen.getByRole('checkbox', { name: 'legacy condition' })).toBeChecked();
   });
@@ -462,6 +658,24 @@ describe('account', () => {
     expect(sent()).toEqual([['users/profile', { displayName: 'Lan Anh' }]]);
     expect(screen.getByText('Lan Anh')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Tên của bạn')).toBeNull();
+  });
+
+  test('says that the password was changed', async () => {
+    await open();
+    await press('Sửa tài khoản');
+    const password = () => screen.getByLabelText('Mật khẩu mới');
+    fireEvent(password(), 'focus');
+    type('Mật khẩu mới', 'short');
+    expect(alerts()).toEqual([]);
+    fireEvent(password(), 'blur');
+    expect(alerts()).toEqual(['Mật khẩu cần ít nhất 8 ký tự.']);
+    type('Mật khẩu mới', 'long enough');
+    await press('Lưu tài khoản');
+    expect(sent()).toEqual([['users/profile', { newPassword: 'long enough' }]]);
+    expect(screen.getByText('Đã đổi mật khẩu.')).toBeOnTheScreen();
+    await press('Sửa tài khoản');
+    expect(screen.queryByText('Đã đổi mật khẩu.')).toBeNull();
+    expect(password().props.value).toBe('');
   });
 
   test('says when the email belongs to another account', async () => {
@@ -523,6 +737,32 @@ describe('leaving', () => {
     expect(app.getPathname()).toBe('/');
   });
 
+  test('during a save says that the result will not be seen, and that other changes are lost', async () => {
+    const saving = 'Đang lưu. Nếu rời đi bây giờ, bạn sẽ không thấy kết quả lưu.';
+    const lost = 'Bạn có thay đổi chưa lưu. Nếu rời đi, các thay đổi đó sẽ mất.';
+    const question = () => jest.mocked(Alert.alert).mock.lastCall![1];
+    await open();
+    mockRequest.mockImplementation((_path, options) => (options?.method === 'PATCH' ? new Promise(() => undefined) : Promise.resolve({})));
+    type('Tuổi', '40');
+    await press(bodySave);
+    act(() => router.back());
+    await settle();
+    expect(question()).toBe(saving);
+    tick('Tiểu đường');
+    act(() => router.back());
+    await settle();
+    expect(question()).toBe(saving + '\n\n' + lost);
+  });
+
+  test('a session that ends goes to the welcome screen without a question', async () => {
+    await open();
+    type('Tuổi', '40');
+    sessionEnds();
+    await settle();
+    expect(screen.getByText('welcome')).toBeOnTheScreen();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
   test('a tapped reminder asks first and then goes to the first screen', async () => {
     const app = await open();
     type('Tuổi', '40');
@@ -555,6 +795,39 @@ describe('reminder', () => {
     await press('Lưu giờ nhắc');
     expect(JSON.parse((await AsyncStorage.getItem('meal-reminder'))!)).toEqual({ enabled: true, hour: 7, minute: 5 });
     expect(screen.getByLabelText('Phút (0–59)').props.value).toBe('05');
+    expect(screen.queryByText(blocked)).toBeNull();
+  });
+
+  test('says that a saved time brings nothing while the reminder is off', async () => {
+    await open();
+    type('Giờ (0–23)', '19');
+    await press('Lưu giờ nhắc');
+    expect(screen.getByText('Đã lưu. Lời nhắc đang tắt nên sẽ không có thông báo.')).toBeOnTheScreen();
+    expect(screen.queryByText('Đã lưu.')).toBeNull();
+  });
+
+  test('says that a saved time brings nothing while the phone blocks it, also when that changes meanwhile', async () => {
+    const listeners = new Set<(state: 'active') => void>();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+      listeners.add(listener as (state: 'active') => void);
+      return { remove: () => listeners.delete(listener as (state: 'active') => void) } as never;
+    });
+    await open();
+    fireEvent(toggle(), 'valueChange', true);
+    await settle();
+    expect(screen.getByText('Đã lưu.')).toBeOnTheScreen();
+    allowNotifications(false);
+    act(() => listeners.forEach((listener) => listener('active')));
+    await settle();
+    expect(toggle().props.value).toBe(true);
+    expect(screen.getByText(blocked)).toBeOnTheScreen();
+    type('Giờ (0–23)', '19');
+    await press('Lưu giờ nhắc');
+    expect(screen.getByText('Đã lưu giờ, nhưng lời nhắc không hiện khi điện thoại còn chặn thông báo.')).toBeOnTheScreen();
+    expect(screen.queryByText('Đã lưu.')).toBeNull();
+    allowNotifications(true);
+    act(() => listeners.forEach((listener) => listener('active')));
+    await settle();
     expect(screen.queryByText(blocked)).toBeNull();
   });
 
@@ -609,6 +882,13 @@ test('the goal entry of the menu opens the screen at the goal', async () => {
   const scrollTo = jest.spyOn(list.instance as ScrollView, 'scrollTo').mockImplementation(() => undefined);
   fireEvent(screen.getByRole('radio', { name: 'Tăng cơ' }), 'layout', { nativeEvent: { layout: { y: 640 } } });
   expect(scrollTo).toHaveBeenCalledWith({ y: 640, animated: false });
+});
+
+test('groups of one choice are named', async () => {
+  await open();
+  for (const name of ['Giới tính dùng để tính dinh dưỡng', 'Mức vận động', 'Mục tiêu', 'Calo mỗi ngày', 'Ngôn ngữ']) {
+    expect(screen.getByLabelText(name).props.accessibilityRole).toBe('radiogroup');
+  }
 });
 
 test('changes language at once and keeps what was typed', async () => {

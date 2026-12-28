@@ -10,10 +10,11 @@ import { onboardingCopy } from '../account/onboarding-copy';
 import { useSession } from '../account/session';
 import { useLabelLanguage } from '../labels/language';
 import type { ProfilePatch } from './api';
-import { SaveRow } from './parts';
+import { Note, SaveRow } from './parts';
 import { profileCopy } from './profile-copy';
-import { type SectionProps, useReportUnsaved } from './unsaved';
+import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
+import { useTyping } from './use-typing';
 
 type Edits = { name?: string; email?: string; password?: string; image?: ImagePickerAsset };
 
@@ -28,9 +29,14 @@ export function AccountSection({ profile, report }: SectionProps) {
   const [edits, setEdits] = useState<Edits>({});
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [done, setDone] = useState<string>();
+  const { typing, watch } = useTyping<'name' | 'email' | 'password'>();
   const save = useProfileSave<{ patch: ProfilePatch; image?: ImagePickerAsset }>((service, { patch, image }) => (image
     ? service.updateProfileWithPhoto(patch, () => uploadImage(api, image, 'avatar-images', profile.id))
-    : service.updateProfile(patch)), close);
+    : service.updateProfile(patch)), () => {
+    setDone(edits.password ? copy.passwordChanged : profileCopy[language].saved);
+    close();
+  });
 
   const name = edits.name ?? profile.displayName;
   const email = edits.email ?? profile.email ?? '';
@@ -41,12 +47,14 @@ export function AccountSection({ profile, report }: SectionProps) {
     ...(password && { newPassword: password }),
   };
   const changed = Object.keys(patch).length > 0 || Boolean(edits.image);
-  useReportUnsaved('account', changed, report);
-  const problem = (patch.displayName !== undefined && patch.displayName.length < 2 && copy.shortName)
-    || (patch.email !== undefined && !/^\S+@\S+\.\S+$/.test(patch.email) && recover.invalidEmail)
-    || (Boolean(password) && password.length < 8 && copy.shortPassword);
+  useReportPending('account', changed, save.saving, report);
+  const problems = [
+    { name: 'name', wrong: patch.displayName !== undefined && patch.displayName.length < 2, text: copy.shortName },
+    { name: 'email', wrong: patch.email !== undefined && !/^\S+@\S+\.\S+$/.test(patch.email), text: recover.invalidEmail },
+    { name: 'password', wrong: Boolean(password) && password.length < 8, text: copy.shortPassword },
+  ].filter(({ wrong }) => wrong);
   const error = (photoFailed && copy.photoError) || (save.error
-    && (save.error instanceof ApiError && save.error.status === 409 ? copy.emailTaken : setup.saveError));
+    && (save.error instanceof ApiError && save.error.status === 409 ? copy.emailTaken : save.errorText));
 
   function close() {
     setOpen(false);
@@ -79,19 +87,24 @@ export function AccountSection({ profile, report }: SectionProps) {
       </View>
       {open ? <>
         <Action title={copy.choosePhoto} icon="camera-alt" variant="outline" disabled={save.saving} onPress={choosePhoto} />
-        <Field label={setup.name} value={name} onChangeText={(value) => edit({ name: value })} maxLength={120}
+        <Field label={setup.name} value={name} onChangeText={(value) => edit({ name: value })} maxLength={120} {...watch('name')}
           autoComplete="name" editable={!save.saving} />
         <Field label={recover.email} value={email} onChangeText={(value) => edit({ email: value })} autoCapitalize="none"
-          keyboardType="email-address" autoComplete="email" editable={!save.saving} />
+          keyboardType="email-address" autoComplete="email" {...watch('email')} editable={!save.saving} />
         <Field label={recover.password} value={password} onChangeText={(value) => edit({ password: value })}
-          secureTextEntry={!passwordVisible} autoCapitalize="none" autoComplete="new-password" editable={!save.saving}
+          secureTextEntry={!passwordVisible} autoCapitalize="none" autoComplete="new-password" {...watch('password')}
+          editable={!save.saving}
           trailing={<IconAction label={passwordVisible ? recover.hidePassword : recover.showPassword}
             icon={passwordVisible ? 'visibility' : 'visibility-off'} color={colors.muted}
             onPress={() => setPasswordVisible(!passwordVisible)} />} />
-        <SaveRow title={copy.save} problem={problem} error={error} saving={save.saving} saved={false}
-          disabled={!changed || Boolean(problem) || save.busy} onPress={() => save.save({ patch, image: edits.image })} />
+        <SaveRow title={copy.save} problem={problems.find((problem) => problem.name !== typing)?.text} error={error}
+          saving={save.saving} saved={false}
+          disabled={!changed || problems.length > 0 || save.busy} onPress={() => save.save({ patch, image: edits.image })} />
         <Action title={setup.cancel} variant="text" disabled={save.saving} onPress={() => { save.reset(); close(); }} />
-      </> : <Action title={copy.edit} variant="outline" onPress={() => { save.reset(); setOpen(true); }} />}
+      </> : <>
+        {done && <Note>{done}</Note>}
+        <Action title={copy.edit} variant="outline" onPress={() => { save.reset(); setDone(undefined); setOpen(true); }} />
+      </>}
     </Card>
   );
 }

@@ -10,7 +10,7 @@ import { useLabelLanguage } from '../labels/language';
 import type { HealthProfilePatch } from './api';
 import { Choice, Choices, Hint, Note, SaveRow } from './parts';
 import { profileCopy } from './profile-copy';
-import { type SectionProps, useReportUnsaved } from './unsaved';
+import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
 
 const meals = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
@@ -38,8 +38,10 @@ export function HealthSection({ profile, report }: SectionProps) {
 
   const savedConditions = profile.conditionTypes ?? [];
   const selectedConditions = edits.conditions ?? savedConditions;
-  // Older typed names are matched too, as in setup: the server only knows the listed ones, and gets them with the next change.
-  const savedAllergies = unique((profile.barriers ?? []).flatMap(allergyValuesOf));
+  // Older typed names are matched too, as in setup. The server only knows the listed ones, so it gets them with any save.
+  const storedAllergies = profile.barriers ?? [];
+  const savedAllergies = unique(storedAllergies.flatMap(allergyValuesOf));
+  const matched = !sameList(savedAllergies, storedAllergies);
   const listedAllergies = edits.allergies ?? savedAllergies;
   const typed = splitTyped(otherAllergy).flatMap(allergyValuesOf);
   const allergies = typed.length ? unique([...listedAllergies, ...typed]) : listedAllergies;
@@ -51,14 +53,14 @@ export function HealthSection({ profile, report }: SectionProps) {
   const invalidSplits = Boolean(edits.mealSplits)
     && !(total === 100 && meals.every((meal) => /^\d+$/.test(splits[meal]) && splitValues[meal] <= 100));
 
-  const patch: HealthProfilePatch = {
+  const edited: HealthProfilePatch = {
     ...(!sameList(selectedConditions, savedConditions) && { conditionTypes: selectedConditions }),
     ...(!sameList(allergies, savedAllergies) && { allergies }),
     ...(edits.mealSplits === null && { mealSplits: null }),
     ...(edits.mealSplits && meals.some((meal) => splitValues[meal] !== savedSplits[meal]) && { mealSplits: splitValues }),
   };
-  const changed = Object.keys(patch).length > 0;
-  useReportUnsaved('health', changed, report);
+  const patch: HealthProfilePatch = { ...(matched && { allergies }), ...edited };
+  useReportPending('health', Object.keys(edited).length > 0, save.saving, report);
 
   function edit(change: Edits) {
     save.reset();
@@ -74,10 +76,11 @@ export function HealthSection({ profile, report }: SectionProps) {
       <SectionTitle icon="medical-services">{copy.title}</SectionTitle>
       <Hint>{setup.steps.health.description}</Hint>
       <Body>{setup.conditions}</Body>
+      {!savedConditions.length && !edits.conditions && <Hint>{copy.neverAsked}</Hint>}
       <Choices>
         <Choice label={setup.none} accessibilityLabel={setup.noConditions} selected={!selectedConditions.length}
           disabled={save.saving} onPress={() => edit({ conditions: [] })} />
-        {choices(conditions.map(([value]) => value), [...savedConditions, ...selectedConditions]).map((value) => (
+        {choices(conditions, [...savedConditions, ...selectedConditions]).map((value) => (
           <Choice key={value} label={optionLabel(options.conditions, value)} multiple disabled={save.saving}
             selected={selectedConditions.some((item) => same(item, value))}
             onPress={() => edit({ conditions: toggled(selectedConditions, value) })} />
@@ -86,6 +89,7 @@ export function HealthSection({ profile, report }: SectionProps) {
       {selectedConditions.some((value) => conditionsWithoutLimit.includes(value.toLowerCase())) &&
         <Note>{options.noConditionLimit}</Note>}
       <Body>{setup.allergies}</Body>
+      {!storedAllergies.length && !edits.allergies && !typed.length && <Hint>{copy.neverAsked}</Hint>}
       <Choices>
         <Choice label={setup.none} accessibilityLabel={setup.noAllergies} selected={!allergies.length}
           disabled={save.saving} onPress={() => chooseAllergies([])} />
@@ -107,8 +111,9 @@ export function HealthSection({ profile, report }: SectionProps) {
         <Body>{`${copy.splitsTotal} · ${Number.isFinite(total) ? `${total}%` : '—'}`}</Body>
         <Action title={copy.splitsReset} variant="text" disabled={save.saving} onPress={() => edit({ mealSplits: null })} />
       </>}
-      <SaveRow title={copy.save} problem={invalidSplits && copy.splitsError} error={save.error && setup.saveError}
-        saving={save.saving} saved={save.saved} disabled={!changed || invalidSplits || save.busy}
+      {matched && <Note>{copy.matched}</Note>}
+      <SaveRow title={copy.save} problem={invalidSplits && copy.splitsError} error={save.errorText}
+        saving={save.saving} saved={save.saved} disabled={!Object.keys(patch).length || invalidSplits || save.busy}
         onPress={() => save.save(patch)} />
     </Card>
   );

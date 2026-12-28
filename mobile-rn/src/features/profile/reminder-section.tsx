@@ -6,12 +6,13 @@ import { useLabelLanguage } from '../labels/language';
 import { useReminder } from '../notifications/reminder-settings';
 import { Note, SaveRow } from './parts';
 import { profileCopy } from './profile-copy';
-import { type ReportUnsaved, useReportUnsaved } from './unsaved';
+import { type ReportPending, useReportPending } from './unsaved';
+import { useTyping } from './use-typing';
 
 const mutationKey = ['reminder-save'];
 const part = (text: string, max: number) => (/^\d{1,2}$/.test(text.trim()) && Number(text) <= max ? Number(text) : NaN);
 
-export function ReminderSection({ report }: { report: ReportUnsaved }) {
+export function ReminderSection({ report }: { report: ReportPending }) {
   const { language } = useLabelLanguage();
   const copy = profileCopy[language].reminder;
   const client = useQueryClient();
@@ -19,6 +20,7 @@ export function ReminderSection({ report }: { report: ReportUnsaved }) {
   const [edits, setEdits] = useState<{ hour?: string; minute?: string }>({});
   const change = useMutation({ mutationKey, mutationFn: save, onSuccess: () => setEdits({}) });
   const settingsPage = useMutation({ mutationFn: openSettings });
+  const { typing, watch } = useTyping<'hour' | 'minute'>();
   const busy = useIsMutating({ mutationKey }) > 0;
 
   const hourText = edits.hour ?? String(settings.hour);
@@ -27,7 +29,8 @@ export function ReminderSection({ report }: { report: ReportUnsaved }) {
   const minute = part(minuteText, 59);
   const invalid = Number.isNaN(hour) || Number.isNaN(minute);
   const changed = hour !== settings.hour || minute !== settings.minute;
-  useReportUnsaved('reminder', changed, report);
+  const invalidShown = (Number.isNaN(hour) && typing !== 'hour') || (Number.isNaN(minute) && typing !== 'minute');
+  useReportPending('reminder', changed, changed && change.isPending, report);
 
   function store(next: typeof settings) {
     if (!client.isMutating({ mutationKey })) change.mutate(next);
@@ -53,12 +56,13 @@ export function ReminderSection({ report }: { report: ReportUnsaved }) {
       </>}
       <View style={styles.row}>
         <View style={styles.grow}><Field label={copy.hour} value={hourText} keyboardType="number-pad" maxLength={2}
-          editable={ready && !busy} onChangeText={(value) => edit({ hour: value })} /></View>
+          editable={ready && !busy} onChangeText={(value) => edit({ hour: value })} {...watch('hour')} /></View>
         <View style={styles.grow}><Field label={copy.minute} value={minuteText} keyboardType="number-pad" maxLength={2}
-          editable={ready && !busy} onChangeText={(value) => edit({ minute: value })} /></View>
+          editable={ready && !busy} onChangeText={(value) => edit({ minute: value })} {...watch('minute')} /></View>
       </View>
-      <SaveRow title={copy.save} problem={invalid && copy.timeError} error={change.isError && copy.saveError}
-        saving={change.isPending} saved={change.data === 'saved'} disabled={!ready || !changed || invalid || busy}
+      <SaveRow title={copy.save} problem={invalidShown && copy.timeError} error={change.isError && copy.saveError}
+        saving={change.isPending} disabled={!ready || !changed || invalid || busy}
+        saved={change.isSuccess && ((blocked && copy.savedBlocked) || settings.enabled || copy.savedOff)}
         onPress={() => store({ ...settings, hour, minute })} />
     </Card>
   );

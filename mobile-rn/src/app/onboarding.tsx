@@ -9,7 +9,7 @@ import {
   choices, formatNumber as format, parseNumber as parse, same, splitTyped, toggled, unique, validAge, validHeight, validKg,
 } from '../features/account/form-values';
 import {
-  activityOptions, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
+  activityLevels, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
 } from '../features/account/onboarding';
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
 import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
@@ -69,7 +69,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValuesOf));
   const [otherAllergy, setOtherAllergy] = useState('');
   const [selectedConditions, setConditions] = useState(
-    () => answered(draft?.conditionTypes, (value) => conditions.find(([key]) => same(key, value))?.[0] ?? value));
+    () => answered(draft?.conditionTypes, (value) => conditions.find((key) => same(key, value)) ?? value));
 
   const age = ageText ?? format(draft?.age, language);
   const height = heightText ?? format(draft?.heightCm, language);
@@ -165,7 +165,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     },
     {
       ...copy.steps.activity, icon: 'directions-run', ready: Boolean(activityLevel),
-      content: activityOptions.map(([value]) => (
+      content: activityLevels.map((value) => (
         <Choice key={value} label={options.activity[value]} selected={activityLevel === value}
           onPress={() => setActivityLevel(value)} />
       )),
@@ -185,7 +185,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         <SectionTitle>{copy.conditions}</SectionTitle>
         <Choice label={copy.none} accessibilityLabel={copy.noConditions} selected={selectedConditions?.length === 0}
           onPress={() => setConditions([])} />
-        {choices(conditions.map(([value]) => value), selectedConditions).map((value) => (
+        {choices(conditions, selectedConditions).map((value) => (
           <Choice key={value} label={optionLabel(options.conditions, value)} multiple
             selected={selectedConditions?.includes(value) ?? false}
             onPress={() => setConditions(toggle(selectedConditions, value))} />

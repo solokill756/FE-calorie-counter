@@ -25,22 +25,9 @@ export const allergyOptions: readonly string[] = allergyNames;
 
 export const adultAge = 18;
 
-export const activityOptions = [
-  ['sedentary', 'Sedentary'],
-  ['light', 'Lightly active'],
-  ['moderate', 'Moderately active'],
-  ['active', 'Very active'],
-  ['very_active', 'Extremely active'],
-] as const;
+export const activityLevels = ['sedentary', 'light', 'moderate', 'active', 'very_active'] as const;
 
-export const conditions = [
-  ['hypertension', 'High blood pressure'],
-  ['diabetes', 'Diabetes'],
-  ['heart_disease', 'Heart disease'],
-  ['kidney_disease', 'Kidney disease'],
-  ['thyroid', 'Thyroid disorder'],
-  ['high_cholesterol', 'High cholesterol'],
-] as const;
+export const conditions = ['hypertension', 'diabetes', 'heart_disease', 'kidney_disease', 'thyroid', 'high_cholesterol'] as const;
 
 export function createOnboardingApi(api: ApiClient) {
   return {

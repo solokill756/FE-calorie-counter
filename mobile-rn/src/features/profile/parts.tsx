@@ -24,8 +24,11 @@ export function Choice({ label, accessibilityLabel = label, selected, multiple =
   );
 }
 
-export function Choices({ children }: PropsWithChildren) {
-  return <View style={styles.choices}>{children}</View>;
+/** With a label it is a group of which one is chosen. */
+export function Choices({ label, children }: PropsWithChildren<{ label?: string }>) {
+  return <View accessibilityRole={label ? 'radiogroup' : undefined} accessibilityLabel={label} style={styles.choices}>
+    {children}
+  </View>;
 }
 
 export function Note({ children }: PropsWithChildren) {
@@ -49,14 +52,17 @@ export function SaveRow({ title, problem, error, saving, saved, disabled, onPres
   problem?: string | false;
   error?: string | false | null;
   saving: boolean;
-  saved: boolean;
+  /** A text when there is more to say than that it was saved. */
+  saved: boolean | string;
   disabled: boolean;
   onPress(): void;
 }) {
   const { language } = useLabelLanguage();
   return <>
     <Message error={problem || error} />
-    {saved && <Text accessibilityLiveRegion="polite" style={styles.note}>{profileCopy[language].saved}</Text>}
+    {saved && <Text accessibilityLiveRegion="polite" style={styles.note}>
+      {typeof saved === 'string' ? saved : profileCopy[language].saved}
+    </Text>}
     <Action title={saving ? onboardingCopy[language].saving : title} disabled={disabled} onPress={onPress} />
   </>;
 }

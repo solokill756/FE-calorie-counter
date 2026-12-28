@@ -17,7 +17,7 @@ import { HealthSection } from '../../features/profile/health-section';
 import { Choice, Choices } from '../../features/profile/parts';
 import { profileCopy } from '../../features/profile/profile-copy';
 import { ReminderSection } from '../../features/profile/reminder-section';
-import type { ProfilePart, ReportUnsaved } from '../../features/profile/unsaved';
+import type { Pending, ProfilePart, ReportPending } from '../../features/profile/unsaved';
 
 export default function Profile() {
   const { profile } = useSession();
@@ -32,23 +32,30 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
   const { language, setLanguage } = useLabelLanguage();
   const copy = profileCopy[language];
   const setup = onboardingCopy[language];
+  // The profile in memory may be hours old. It is read once each time the screen opens, never after a change here.
+  const touched = useRef(false);
   const full = useQuery({
     queryKey: ['full-profile', profile.id],
-    enabled: !isFull(profile),
+    staleTime: 'static',
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       const current = await api.request<UserProfile>('auth/me', { signal });
       if (current.id !== profile.id || !isFull(current)) throw new Error('The full profile could not be loaded.');
-      setProfile(current);
+      if (!touched.current) setProfile(current);
       return null;
     },
   });
 
   const navigation = useNavigation();
-  const [unsaved, setUnsaved] = useState<Partial<Record<ProfilePart, boolean>>>({});
-  const report = useCallback<ReportUnsaved>((part, value) => setUnsaved((previous) => (
-    Boolean(previous[part]) === value ? previous : { ...previous, [part]: value })), []);
-  usePreventRemove(Object.values(unsaved).some(Boolean), ({ data }) => {
-    Alert.alert(copy.leaveTitle, copy.leaveBody, [
+  const [pending, setPending] = useState<Partial<Record<ProfilePart, Pending>>>({});
+  const report = useCallback<ReportPending>((part, value) => {
+    if (value && part !== 'reminder') touched.current = true;
+    setPending((previous) => ((previous[part] ?? false) === value ? previous : { ...previous, [part]: value }));
+  }, []);
+  const lost = Object.values(pending).filter(Boolean);
+  usePreventRemove(lost.length > 0, ({ data }) => {
+    const reasons = [lost.includes('saving') && copy.leaveSaving, lost.includes('unsaved') && copy.leaveBody];
+    Alert.alert(copy.leaveTitle, reasons.filter(Boolean).join('\n\n'), [
       { text: copy.stay, style: 'cancel' },
       { text: copy.leave, style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ]);
@@ -81,7 +88,7 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
         <Card>
           <SectionTitle icon="settings">{copy.appSettings}</SectionTitle>
           <Body>{setup.language}</Body>
-          <Choices>
+          <Choices label={setup.language}>
             {(['vi', 'ja', 'en'] as const).map((value) => (
               <Choice key={value} label={languageNames[value]} selected={language === value} onPress={() => setLanguage(value)} />
             ))}
