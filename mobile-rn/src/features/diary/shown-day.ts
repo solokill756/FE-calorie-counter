@@ -19,8 +19,9 @@ function chosenDay() {
 
 /** Shows another day on "Today". Without a day it follows today again. */
 export function showDay(day?: string) {
+  // An unsaved note goes on holding its day as long as that day stays on screen.
+  if (held !== (day ?? localDateKey(new Date()))) held = undefined;
   picked = day;
-  held = undefined;
   listeners.forEach((listener) => listener());
 }
 
@@ -35,11 +36,17 @@ export function useShownDay() {
   const isToday = date === today;
   useEffect(() => { if (isToday) showDay(); }, [isToday]);
   // The next person to sign in starts at today.
-  useEffect(() => () => showDay(), []);
+  useEffect(() => () => {
+    held = undefined;
+    showDay();
+  }, []);
   return { date, isToday };
 }
 
-/** Keeps today on screen past midnight while something typed there is unsaved. After `useShownDay`. */
+/**
+ * Keeps today on screen past midnight while something typed there is unsaved. After `useShownDay`.
+ * True while the screen stays on an earlier day because of it.
+ */
 export function useHeldDay(date: string, isToday: boolean, unsaved: boolean) {
   useEffect(() => {
     // Once it is no longer today, the day stays held until the text is saved or another day is picked.
@@ -47,4 +54,5 @@ export function useHeldDay(date: string, isToday: boolean, unsaved: boolean) {
     held = unsaved ? date : undefined;
     listeners.forEach((listener) => listener());
   }, [date, isToday, unsaved]);
+  return useSyncExternalStore(subscribe, () => held) === date && !isToday;
 }

@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../lib/api-client';
 
-type WaterLog = { date: string; amountMl: number; targetMl: number };
+export type WaterLog = { date: string; amountMl: number; targetMl: number };
 
 export function createWaterApi(api: ApiClient) {
   return {

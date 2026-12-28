@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
-import { createWaterApi } from '../features/water/api';
+import { confirmSave } from '../features/diary/confirm-save';
+import { createWaterApi, type WaterLog } from '../features/water/api';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
 
@@ -32,13 +33,18 @@ export default function Water() {
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
-    mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) =>
-      action === 'add' ? service.add(volume, entryDay) : service.set(volume, entryDay),
+    mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) => {
+      const before = action === 'add' ? client.getQueryData<WaterLog>(['water', entryDay])?.amountMl : 0;
+      return confirmSave({
+        client, api, day: entryDay,
+        save: () => service[action](volume, entryDay),
+        arrived: ({ waterLog }) => before !== undefined && waterLog?.amountMl === before + volume,
+      });
+    },
     onSuccess: () => {
       setAmount('');
       setShowEntry(false);
     },
-    // After an error too: the reply may have been lost after the water was saved.
     onSettled: async () => {
       saving.current = false;
       await Promise.all([client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, entryDay)]);
