@@ -12,6 +12,7 @@ import { failureText, keyDay, showNumber, todayCopy } from '../features/diary/to
 import { useLabelLanguage } from '../features/labels/language';
 import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
+import { useAddWater } from '../features/water/use-add-water';
 import { waterCopy } from '../features/water/water-copy';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
@@ -38,14 +39,14 @@ export default function Water() {
   const valid = amount.trim().length > 0 && Number.isInteger(value) && value >= 0;
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
+  const addWater = useAddWater();
   const save = useMutation({
     mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) => {
       const before = client.getQueryData<WaterLog>(['water', entryDay])?.amountMl;
-      const added = before === undefined ? undefined : before + volume;
-      return confirmSave({
+      return action === 'add' ? addWater(entryDay, volume, before) : confirmSave({
         api, day: entryDay,
-        save: () => service[action](volume, entryDay),
-        arrived: (diary) => waterArrived(diary, before, action === 'set' ? volume : added),
+        save: () => service.set(volume, entryDay),
+        arrived: (diary) => waterArrived(diary, before, volume),
       });
     },
     onSuccess: () => {

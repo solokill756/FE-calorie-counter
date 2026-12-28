@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import Water from '../../../app/water';
 import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests } from '../../labels/language';
@@ -12,6 +13,7 @@ let mockProfile: object | null;
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 let mockTitle: string | undefined;
 jest.mock('expo-router', () => ({
   Stack: { Screen: ({ options }: { options: { title?: string } }) => { mockTitle = options.title; return null; } },
@@ -34,6 +36,8 @@ beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
   mockRequest.mockReset();
   mockProfile = null;
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   mockRequest.mockImplementation(async (path: string) =>
     path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 });
 });
@@ -61,7 +65,7 @@ test('saves to the day on which the form was opened, also past midnight', async 
   jest.setSystemTime(new Date(2026, 11, 28, 0, 1));
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   await waitFor(() => expect(writes()).toEqual([
-    ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27' } }],
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27', requestId: 'request-1' } }],
   ]));
 });
 
@@ -186,7 +190,7 @@ test.each([
   }
   fireEvent.press(add());
   await waitFor(() => expect(writes()).toEqual([
-    ['api/water-log/add', { method: 'POST', body: { amountMl: 50, date: '2026-12-27' } }],
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 50, date: '2026-12-27', requestId: 'request-1' } }],
   ]));
   await AsyncStorage.clear();
   resetLanguageForTests();
@@ -227,4 +231,47 @@ test('says in the chosen language that saving failed, not what the server answer
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   expect(await screen.findByText('保存できませんでした。もう一度お試しください。')).toBeOnTheScreen();
   expect(screen.queryByText(/amountMl/)).toBeNull();
+});
+
+describe('adding again after an unknown outcome', () => {
+  const ids = () => writes().map(([, options]) => options.body.requestId);
+  let total: number;
+  let readable: boolean;
+  async function openAndLose() {
+    total = 600;
+    readable = true;
+    mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (options?.method || !readable) { readable = false; throw new TypeError('Network request failed'); }
+      return path === 'api/water-log/history' ? [] : { amountMl: total, targetMl: 2000 };
+    });
+    show();
+    await screen.findByText(/^600/);
+    fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+    await add('+250 ml');
+    await screen.findByText('Not sure whether it was saved. Please check.');
+  }
+  async function add(name: string) {
+    const count = writes().length;
+    fireEvent.press(screen.getByRole('button', { name }));
+    await waitFor(() => expect(writes()).toHaveLength(count + 1));
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+  }
+
+  test('the same amount goes with the same id, another amount with a new one', async () => {
+    await openAndLose();
+    await add('+250 ml');
+    expect(writes()[1]).toEqual(writes()[0]);
+    await add('+500 ml');
+    expect(ids()).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('once the total on screen has the water, the same amount is another glass', async () => {
+    await openAndLose();
+    total = 850;
+    readable = true;
+    fireEvent.press(screen.getAllByRole('button', { name: 'Try again' })[0]);
+    await screen.findByText(/^850/);
+    await add('+250 ml');
+    expect(ids()).toEqual(['request-1', 'request-2']);
+  });
 });

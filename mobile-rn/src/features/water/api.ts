@@ -7,7 +7,8 @@ export function createWaterApi(api: ApiClient) {
   return {
     day: (date: string) => api.request<WaterLog>(`api/water-log/day/${date}`),
     history: (from: string, to: string) => api.request<WaterLog[]>('api/water-log/history', { query: { from, to } }),
-    add: (amountMl: number, date: string) => api.request('api/water-log/add', { method: 'POST', body: { amountMl, date } }),
+    add: (amountMl: number, date: string, requestId?: string) =>
+      api.request('api/water-log/add', { method: 'POST', body: { amountMl, date, requestId } }),
     set: (amountMl: number, date: string) => api.request(`api/water-log/day/${date}`, { method: 'PUT', body: { amountMl } }),
   };
 }

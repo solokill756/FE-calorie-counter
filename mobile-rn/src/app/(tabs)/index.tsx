@@ -19,7 +19,7 @@ import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
 import { ownLevels } from '../../features/nutrition/own-levels';
 import { saltG } from '../../features/nutrition/salt';
-import { createWaterApi, waterArrived } from '../../features/water/api';
+import { useAddWater } from '../../features/water/use-add-water';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -86,12 +86,9 @@ export default function Today() {
   // Kept by day, so a note that is being written stays with its day at midnight.
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const remove = useRemoveEntry();
+  const sendWater = useAddWater();
   const addWater = useMutation({
-    mutationFn: ({ day, before }: { day: string; before?: number }) => confirmSave({
-      api, day,
-      save: () => createWaterApi(api).add(GLASS_ML, day),
-      arrived: (diary) => waterArrived(diary, before, before === undefined ? undefined : before + GLASS_ML),
-    }),
+    mutationFn: ({ day, before }: { day: string; before?: number }) => sendWater(day, GLASS_ML, before),
     onSettled: (_data, error, { day }) => refreshAfterSave(error, Promise.all([
       client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, day),
     ])),
