@@ -161,7 +161,7 @@ function MealRow({ meal, first, saltLimitG, busy, onOpen, onAdd, children }: Pro
       <Pressable accessibilityRole="button" accessibilityValue={{ text: text.spoken }}
         accessibilityLabel={[meal.name, kinds.meal.label, calories ? calories + ' kcal' : unknownEnergy].join(', ')}
         style={({ pressed }) => [styles.itemMain, pressed && styles.dimmed]} disabled={busy} onPress={onOpen}>
-        {meal.imageUrl && <Image source={{ uri: meal.imageUrl }} style={styles.image} />}
+        {meal.imageUrl ? <Image source={{ uri: meal.imageUrl }} style={styles.image} /> : null}
         <RowTexts name={meal.name} kind={kinds.meal.label} text={text} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={kinds.meal.add(meal.name)} disabled={busy}
