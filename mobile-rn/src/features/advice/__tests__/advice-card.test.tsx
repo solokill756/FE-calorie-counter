@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
@@ -21,14 +21,25 @@ jest.mock('../../account/session', () => ({
 }));
 jest.mock('../../labels/language', () => ({ useLabelLanguage: () => mockLanguage }));
 
-const fixed: AdviceView = {
-  id: 10, origin: 'fixed', language: 'vi', dateKey: '2026-12-28', topic: 'salt', title: 'Muối đang cao',
+const advice: AdviceView = {
+  id: 10, origin: 'ai', language: 'vi', dateKey: localDateKey(new Date()), topic: 'salt', title: 'Muối đang cao',
   observation: 'Bạn ăn ít nhất 11 g muối mỗi ngày.', action: 'Để lại nước dùng.', figures: [], foods: [], coverage: 0.85,
   limitSource: 'japan_2025', sources: [], daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: true,
-  aiAvailable: true, canGenerate: false,
+  aiAvailable: true, aiState: null,
 };
-const waiting: AdviceView = { ...fixed, canGenerate: true };
-const written: AdviceView = { ...fixed, id: 11, origin: 'ai', action: 'Chọn mì ít muối.' };
+const figure = 'ít nhất 11 g muối mỗi ngày';
+/** There is no advice, and the AI is not to be asked. */
+const figuresOnly: AdviceView = {
+  ...advice, id: null, origin: 'figures_only', topic: null, title: null, observation: null, action: null, coverage: null, limitSource: null,
+  figures: [{ kind: 'salt_avg', text: figure }],
+};
+const due: AdviceView = { ...figuresOnly, aiState: 'due' };
+const failed: AdviceView = { ...figuresOnly, aiState: 'failed' };
+const written: AdviceView = { ...advice, id: 11, action: 'Chọn mì ít muối.' };
+
+const writing = 'AI đang viết lời khuyên hôm nay…';
+const notWritten = 'AI chưa viết được lời khuyên.';
+const retry = () => screen.getByRole('button', { name: 'Thử lại' });
 
 let today: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
 let generate: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
@@ -56,7 +67,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockProfile = { id: 1 };
   mockLanguage = { language: 'vi', ready: true };
-  today = jest.fn().mockResolvedValue(fixed);
+  today = jest.fn().mockResolvedValue(advice);
   generate = jest.fn().mockResolvedValue(written);
   setConsent = jest.fn().mockResolvedValue({ ok: true });
   mockRequest.mockImplementation((path: string, options: RequestOptions = {}) => {
@@ -79,69 +90,58 @@ test('shows the advice of today and opens the reasons', async () => {
   expect(screen.getByText('Lời khuyên hôm nay')).toBeOnTheScreen();
   expect(screen.getByText('Bạn ăn ít nhất 11 g muối mỗi ngày.')).toBeOnTheScreen();
   expect(screen.queryByText('Muối đang cao')).toBeNull();
-  expect(screen.queryByText('AI viết lời khuyên này. Không thay cho bác sĩ.')).toBeNull();
+  expect(screen.getByText('AI viết lời khuyên này. Không thay cho bác sĩ.')).toBeOnTheScreen();
   expect(screen.queryByText('Luôn kiểm tra nhãn nếu bạn bị dị ứng.')).toBeNull();
   expect(screen.getByTestId('advice')).toHaveStyle({ backgroundColor: colors.advice });
   await settle();
   expect(generate).not.toHaveBeenCalled();
-  // The AI symbol belongs to advice the AI wrote.
-  expect(mockIcon).not.toHaveBeenCalledWith('auto-awesome');
+  expect(mockIcon).toHaveBeenCalledWith('auto-awesome');
 
   fireEvent.press(screen.getByRole('button', { name: 'Vì sao?' }));
   expect(router.push).toHaveBeenCalledWith('/advice');
 });
 
 describe('new advice', () => {
-  test('replaces the old advice, which stays readable while waiting', async () => {
+  test('is asked for by itself, with the figures to read meanwhile', async () => {
     const answer = deferred<AdviceView>();
-    today.mockResolvedValue(waiting);
+    today.mockResolvedValue(due);
     generate.mockReturnValue(answer.promise);
     render(tree());
-    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
     await waitFor(() => expect(generate).toHaveBeenCalledWith('vi'));
-    expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.getByText(writing)).toBeOnTheScreen();
+    expect(screen.queryByRole('button')).toBeNull();
 
     await settle(() => answer.resolve(written));
     expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
-    expect(screen.getByText('AI viết lời khuyên này. Không thay cho bác sĩ.')).toBeOnTheScreen();
-    expect(mockIcon).toHaveBeenCalledWith('auto-awesome');
-    expect(generate).toHaveBeenCalledTimes(1);
-  });
-
-  test('keeps the old advice quietly when it fails, and does not ask again', async () => {
-    today.mockResolvedValue(waiting);
-    generate.mockRejectedValue(new Error('Network request failed'));
-    render(tree());
-    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
-    await settle();
-    await refetchToday();
-    await settle();
-    expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(writing)).toBeNull();
+    expect(screen.queryByText(figure)).toBeNull();
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
   test('is asked for once across renders, remounts and refetches, also while it is being written', async () => {
     const answer = deferred<AdviceView>();
-    today.mockResolvedValue(waiting);
+    today.mockResolvedValue(due);
     generate.mockReturnValue(answer.promise);
     const view = render(tree());
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
     view.rerender(tree());
     view.rerender(tree(false));
     view.rerender(tree());
+    expect(screen.getByText(writing)).toBeOnTheScreen();
     await refetchToday();
     view.rerender(tree(false));
-    await settle(() => answer.resolve({ ...waiting, action: 'Vẫn câu soạn sẵn.' }));
+    today.mockResolvedValue(written);
+    await settle(() => answer.resolve(written));
     view.rerender(tree());
-    expect(await screen.findByText('Vẫn câu soạn sẵn.')).toBeOnTheScreen();
+    expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
     await refetchToday();
     await settle();
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
   test('is asked for once more in another language', async () => {
-    today.mockImplementation(async (language) => ({ ...waiting, language, id: 10 }));
+    today.mockImplementation(async (language) => ({ ...due, language }));
     generate.mockRejectedValue(new Error('timeout'));
     const view = render(tree());
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
@@ -154,13 +154,23 @@ describe('new advice', () => {
     expect(generate.mock.calls).toEqual([['vi'], ['ja']]);
   });
 
+  test('is asked for again when the advice of today no longer suits, such as with a new allergy', async () => {
+    today.mockResolvedValue(due);
+    render(tree());
+    expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
+    generate.mockResolvedValue({ ...written, id: 12, action: 'Ăn thêm rau.' });
+    await refetchToday();
+    expect(await screen.findByText('Ăn thêm rau.')).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   test('is not asked for from an old answer while a newer one is loading', async () => {
-    queryClient.setQueryData(['advice', 1, localDateKey(new Date()), 'vi'], waiting, { updatedAt: Date.now() - 60_000 });
+    queryClient.setQueryData(['advice', 1, localDateKey(new Date()), 'vi'], due, { updatedAt: Date.now() - 60_000 });
     const newer = deferred<AdviceView>();
     today.mockReturnValue(newer.promise);
     render(tree());
     await settle();
-    expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.getByText(figure)).toBeOnTheScreen();
     expect(generate).not.toHaveBeenCalled();
     await settle(() => newer.resolve(written));
     await settle();
@@ -182,21 +192,22 @@ describe('new advice', () => {
     act(() => onChange?.('active'));
     await waitFor(() => expect(today).toHaveBeenCalledTimes(2));
     expect(generate).not.toHaveBeenCalled();
-    await settle(() => next.resolve(waiting));
+    await settle(() => next.resolve(due));
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
   });
 
   test.each([null, false])('is never asked for with consent %s', async (consent) => {
-    today.mockResolvedValue({ ...waiting, consent });
+    today.mockResolvedValue({ ...due, consent });
     render(tree());
-    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
     await settle();
     expect(generate).not.toHaveBeenCalled();
+    expect(screen.queryByText(writing)).toBeNull();
   });
 
   test('is dropped when consent was withdrawn meanwhile', async () => {
     const answer = deferred<AdviceView>();
-    today.mockResolvedValue(waiting);
+    today.mockResolvedValue(due);
     generate.mockReturnValue(answer.promise);
     render(tree());
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
@@ -216,24 +227,134 @@ describe('new advice', () => {
   });
 });
 
+describe('when the AI could not write', () => {
+  test('keeps the figures and asks again only when the person wants it', async () => {
+    today.mockResolvedValue(due);
+    generate.mockResolvedValue(failed);
+    render(tree());
+    expect(await screen.findByText(notWritten)).toBeOnTheScreen();
+    expect(screen.getByText(figure)).toBeOnTheScreen();
+    expect(screen.queryByText(writing)).toBeNull();
+    today.mockResolvedValue(failed);
+    await refetchToday();
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    const answer = deferred<AdviceView>();
+    generate.mockReturnValue(answer.promise);
+    await settle(() => fireEvent.press(retry()));
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(writing)).toBeOnTheScreen();
+    expect(screen.queryByText(notWritten)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    await settle(() => answer.resolve(written));
+    expect(screen.getByText('Chọn mì ít muối.')).toBeOnTheScreen();
+  });
+
+  test('takes two quick taps as one', async () => {
+    today.mockResolvedValue(failed);
+    generate.mockReturnValue(deferred<AdviceView>().promise);
+    render(tree());
+    await screen.findByText(notWritten);
+    const button = retry();
+    await settle(() => { fireEvent.press(button); fireEvent.press(button); });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  test('says so too when the server was not reached, and does not ask by itself again', async () => {
+    today.mockResolvedValue(due);
+    generate.mockRejectedValue(new Error('Network request failed'));
+    render(tree());
+    expect(await screen.findByText(notWritten)).toBeOnTheScreen();
+    await settle();
+    await refetchToday();
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    generate.mockResolvedValue(written);
+    await settle(() => fireEvent.press(retry()));
+    expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
+  });
+
+  test('looks for advice that the server finished although no answer came', async () => {
+    today.mockResolvedValueOnce(due).mockResolvedValue(written);
+    generate.mockRejectedValue(new Error('timeout'));
+    render(tree());
+    expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  test('offers a retry also while the phone is offline', async () => {
+    today.mockResolvedValueOnce(due).mockRejectedValue(new Error('Network request failed'));
+    generate.mockRejectedValue(new Error('Network request failed'));
+    onlineManager.setOnline(false);
+    try {
+      queryClient.setQueryData(['advice', 1, localDateKey(new Date()), 'vi'], due);
+      render(tree());
+      expect(await screen.findByText(notWritten)).toBeOnTheScreen();
+      expect(retry()).toBeOnTheScreen();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  test('promises new advice for tomorrow when no turn is left', async () => {
+    today.mockResolvedValue({ ...figuresOnly, aiState: 'used_up' });
+    render(tree());
+    expect(await screen.findByText('Ngày mai sẽ có lời khuyên mới.')).toBeOnTheScreen();
+    expect(screen.getByText(figure)).toBeOnTheScreen();
+    expect(screen.queryByRole('button')).toBeNull();
+    await settle();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  test('says nothing about the AI when there is nothing to ask it', async () => {
+    today.mockResolvedValue(figuresOnly);
+    render(tree());
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
+    await settle();
+    expect(screen.queryByText(/AI/)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(generate).not.toHaveBeenCalled();
+  });
+});
+
+test('waits for advice that is being written elsewhere, without asking for it', async () => {
+  jest.useFakeTimers();
+  try {
+    today.mockResolvedValue({ ...figuresOnly, aiState: 'running' });
+    render(tree());
+    expect(await screen.findByText(writing)).toBeOnTheScreen();
+    today.mockResolvedValue(written);
+    await act(async () => { await jest.advanceTimersByTimeAsync(5_100); });
+    expect(screen.getByText('Chọn mì ít muối.')).toBeOnTheScreen();
+    expect(generate).not.toHaveBeenCalled();
+    const reads = today.mock.calls.length;
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+    expect(today).toHaveBeenCalledTimes(reads);
+  } finally {
+    screen.unmount();
+    jest.useRealTimers();
+  }
+});
+
 describe('the question about AI', () => {
   const title = 'Cho phép AI viết lời khuyên cho bạn?';
-  const unasked: AdviceView = { ...fixed, consent: null };
+  const unasked: AdviceView = { ...figuresOnly, consent: null };
+  const turnOn = 'Bật lời khuyên từ AI trong Hồ sơ.';
 
-  test('stands below the prepared advice and says what is sent', async () => {
+  test('stands below the figures and says what is sent', async () => {
     today.mockResolvedValue(unasked);
     render(tree());
     expect(await screen.findByText(title)).toBeOnTheScreen();
     expect(screen.getByText(/^Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài/)).toBeOnTheScreen();
     const text = JSON.stringify(screen.toJSON());
-    expect(text.indexOf('Để lại nước dùng.')).toBeLessThan(text.indexOf(title));
+    expect(text.indexOf(figure)).toBeLessThan(text.indexOf(title));
     await settle();
     expect(setConsent).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
   });
 
   test('is not asked again after "No, thanks"', async () => {
-    today.mockResolvedValueOnce(unasked).mockResolvedValue({ ...fixed, consent: false });
+    today.mockResolvedValueOnce(unasked).mockResolvedValue({ ...figuresOnly, consent: false });
     const view = render(tree());
     fireEvent.press(await screen.findByRole('button', { name: 'Không, cảm ơn' }));
     await settle();
@@ -242,15 +363,17 @@ describe('the question about AI', () => {
     view.rerender(tree(false));
     view.rerender(tree());
     await settle();
-    expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.getByText(figure)).toBeOnTheScreen();
     expect(screen.queryByText(title)).toBeNull();
+    // Where to find it later.
+    expect(screen.getByText(turnOn)).toBeOnTheScreen();
     expect(generate).not.toHaveBeenCalled();
   });
 
   test('lets the AI write only once the yes was saved', async () => {
     const saved = deferred<unknown>();
     setConsent.mockReturnValue(saved.promise);
-    today.mockResolvedValueOnce({ ...unasked, canGenerate: true }).mockResolvedValue(waiting);
+    today.mockResolvedValueOnce(unasked).mockResolvedValue(due);
     render(tree());
     const yes = await screen.findByRole('button', { name: 'Cho phép' });
     await settle(() => fireEvent.press(yes));
@@ -276,10 +399,19 @@ describe('the question about AI', () => {
     ['after a no', { consent: false }], ['after a yes', { consent: true }],
     ['when AI is not available', { consent: null, aiAvailable: false }],
   ])('is not asked %s', async (_name, change) => {
-    today.mockResolvedValue({ ...fixed, ...change });
+    today.mockResolvedValue({ ...figuresOnly, ...change });
     render(tree());
-    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
     expect(screen.queryByText(title)).toBeNull();
+  });
+
+  test.each<[string, Partial<AdviceView>]>([
+    ['who agreed', { consent: true }], ['who cannot have AI advice', { consent: false, aiAvailable: false }],
+  ])('does not point to Profile for a person %s', async (_name, change) => {
+    today.mockResolvedValue({ ...figuresOnly, ...change });
+    render(tree());
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
+    expect(screen.queryByText(turnOn)).toBeNull();
   });
 });
 
@@ -292,7 +424,7 @@ describe('without advice', () => {
 
   test('says how many days are missing', async () => {
     today.mockResolvedValue({
-      ...fixed, id: null, origin: 'not_enough_data', topic: null, title: null, observation: null, action: null, daysNeeded: 2,
+      ...advice, id: null, origin: 'not_enough_data', topic: null, title: null, observation: null, action: null, daysNeeded: 2,
     });
     render(tree());
     expect(await screen.findByText('Ghi thêm 2 ngày để có lời khuyên đầu tiên.')).toBeOnTheScreen();
@@ -300,19 +432,23 @@ describe('without advice', () => {
     plain();
   });
 
-  const figuresOnly: AdviceView = {
-    ...fixed, id: null, origin: 'figures_only', topic: null, title: null, observation: null, action: null, aiAvailable: false,
-    figures: [{ kind: 'salt_avg', text: 'ít nhất 9 g muối mỗi ngày' }],
-  };
-
   test('shows only the figures, and the doctor sentence when needed', async () => {
-    today.mockResolvedValue({ ...figuresOnly, askDoctor: true });
+    today.mockResolvedValue({ ...figuresOnly, aiAvailable: false, askDoctor: true });
     render(tree());
-    expect(await screen.findByText('ít nhất 9 g muối mỗi ngày')).toBeOnTheScreen();
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Số liệu của bạn' })).toBeOnTheScreen();
     plain();
     expect(screen.getByText('Hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng về mức phù hợp với bạn.')).toBeOnTheScreen();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test('never shows a sentence that the AI did not write', async () => {
+    // As an earlier server would answer.
+    today.mockResolvedValue({ ...advice, origin: 'fixed' as never, figures: figuresOnly.figures });
+    render(tree());
+    expect(await screen.findByText(figure)).toBeOnTheScreen();
+    expect(screen.queryByText('Để lại nước dùng.')).toBeNull();
+    plain();
   });
 
   test('has its own sentence when there are no figures', async () => {
@@ -356,7 +492,7 @@ describe('the drawing', () => {
   const json = () => JSON.stringify(screen.toJSON());
 
   test.each(['salt', 'saturated_fat', 'energy', 'weight', 'water', 'habit'] as const)('follows the topic %s, silently', async (topic) => {
-    today.mockResolvedValue({ ...fixed, topic });
+    today.mockResolvedValue({ ...advice, topic });
     render(tree());
     await screen.findByText('Để lại nước dùng.');
     expect(screen.getByTestId(`art-${topic}`, hidden)).toBeOnTheScreen();
@@ -370,14 +506,14 @@ describe('the drawing', () => {
     ['below large text', 390, 2, 'Khi ăn món nước, để lại phần nước dùng.', false],
   ])('stands %s', async (_name, width, fontScale, action, beside) => {
     phone(width, fontScale);
-    today.mockResolvedValue({ ...fixed, action });
+    today.mockResolvedValue({ ...advice, action });
     render(tree());
     await screen.findByText(action);
     expect(json().indexOf('art-salt') < json().indexOf('Bạn ăn ít nhất')).toBe(beside);
   });
 
   test('is left out for a topic this app does not know', async () => {
-    today.mockResolvedValue({ ...fixed, topic: 'sleep' as never });
+    today.mockResolvedValue({ ...advice, topic: 'sleep' as never });
     render(tree());
     expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
     expect(screen.queryByTestId(/^art-/, hidden)).toBeNull();
@@ -390,7 +526,7 @@ test('asks for the advice of the new day when midnight passes with the app open'
     render(tree());
     expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
     expect(today).toHaveBeenCalledTimes(1);
-    today.mockResolvedValue({ ...fixed, id: 12, dateKey: '2026-12-29', action: 'Lời khuyên của ngày mới.' });
+    today.mockResolvedValue({ ...advice, id: 12, dateKey: '2026-12-29', action: 'Lời khuyên của ngày mới.' });
     await act(async () => { await jest.advanceTimersByTimeAsync(61_000); });
     await act(async () => { await jest.advanceTimersByTimeAsync(20); });
     expect(screen.getByText('Lời khuyên của ngày mới.')).toBeOnTheScreen();
@@ -402,14 +538,30 @@ test('asks for the advice of the new day when midnight passes with the app open'
   }
 });
 
+test('looks again when the server was still on the day before', async () => {
+  jest.useFakeTimers();
+  try {
+    today.mockResolvedValue({ ...advice, dateKey: '2020-01-01' });
+    render(tree());
+    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    today.mockResolvedValue({ ...written, dateKey: localDateKey(new Date()) });
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_100); });
+    expect(screen.getByText('Chọn mì ít muối.')).toBeOnTheScreen();
+    expect(today).toHaveBeenCalledTimes(2);
+  } finally {
+    screen.unmount();
+    jest.useRealTimers();
+  }
+});
+
 test('reminds people with an allergy to read the label', async () => {
-  today.mockResolvedValue({ ...fixed, hasAllergies: true });
+  today.mockResolvedValue({ ...advice, hasAllergies: true });
   render(tree());
   expect(await screen.findByText('Luôn kiểm tra nhãn nếu bạn bị dị ứng.')).toBeOnTheScreen();
 });
 
 describe('another account', () => {
-  const other: AdviceView = { ...fixed, id: 20, action: 'Lời khuyên của người sau.' };
+  const other: AdviceView = { ...advice, id: 20, action: 'Lời khuyên của người sau.' };
 
   test('never sees the advice of the previous person', async () => {
     const view = render(tree());
@@ -429,7 +581,7 @@ describe('another account', () => {
 
   test('does not receive a late answer meant for the previous person', async () => {
     const late = deferred<AdviceView>();
-    today.mockResolvedValue(waiting);
+    today.mockResolvedValue(due);
     generate.mockReturnValue(late.promise);
     const view = render(tree());
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));

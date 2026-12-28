@@ -39,7 +39,7 @@ beforeEach(async () => {
     if (path === 'auth/me') throw new Error('Unavailable');
     if (!online) throw new TypeError('Network request failed');
     if (path === 'api/advice/consent') { consent = (options.body as { allowed: boolean }).allowed; return { ok: true }; }
-    return { id: 1, origin: 'fixed', language: 'vi', consent, aiAvailable: false, canGenerate: false };
+    return { id: 1, origin: 'figures_only', language: 'vi', consent, aiAvailable: false, aiState: null };
   });
 });
 

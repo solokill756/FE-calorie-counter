@@ -13,7 +13,7 @@ jest.mock('../../account/session', () => ({
 jest.mock('../../labels/language', () => ({ useLabelLanguage: () => ({ language: 'vi', ready: true }) }));
 
 const view = (consent: boolean | null, aiAvailable = true) => ({
-  id: 10, origin: 'fixed', language: 'vi', consent, aiAvailable, canGenerate: false,
+  id: 10, origin: 'ai', language: 'vi', consent, aiAvailable, aiState: null,
 }) as AdviceView;
 
 let today: jest.Mock;

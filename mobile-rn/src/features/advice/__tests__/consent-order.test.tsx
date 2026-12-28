@@ -1,6 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { RequestOptions } from '../../../lib/api-client';
+import { localDateKey } from '../../../lib/local-date';
 import type { LabelLanguage } from '../../labels/language';
 import { AdviceCard } from '../advice-card';
 import { AdviceSwitch } from '../advice-switch';
@@ -25,10 +26,10 @@ let generatedView: Partial<AdviceView>;
 let today: jest.Mock;
 let queryClient: QueryClient;
 
-const view = (action = 'Để lại nước dùng.') => ({
-  id: 10, origin: 'fixed', language: mockLanguage, dateKey: '2026-12-28', topic: 'salt', title: 'Muối đang cao', observation: null,
-  action, figures: [], foods: [], coverage: null, limitSource: null, sources: [], daysNeeded: 0, hasAllergies: false,
-  askDoctor: false, consent: saved, aiAvailable: true, canGenerate: saved === true,
+const view = () => ({
+  id: null, origin: 'figures_only', language: mockLanguage, dateKey: localDateKey(new Date()), topic: null, title: null, observation: null,
+  action: null, figures: [], foods: [], coverage: null, limitSource: null, sources: [], daysNeeded: 0, hasAllergies: false,
+  askDoctor: false, consent: saved, aiAvailable: true, aiState: saved === true ? 'due' : null,
 }) satisfies AdviceView;
 
 const settle = (change?: () => void) => act(async () => {
@@ -60,7 +61,7 @@ beforeEach(() => {
     if (path === 'api/advice/today') {
       if (options.method !== 'POST') return today(options.query?.language);
       generated += 1;
-      return Promise.resolve({ ...view(written), id: 11, origin: 'ai', canGenerate: false, ...generatedView });
+      return Promise.resolve({ ...view(), action: written, id: 11, origin: 'ai', aiState: null, ...generatedView });
     }
     const { allowed } = options.body as { allowed: boolean };
     return new Promise((resolve, reject) => {
@@ -108,7 +109,7 @@ test('a slow yes on the card followed by off on the switch ends off', async () =
 
 test('a refetch during a slow off neither turns it back on nor asks the AI', async () => {
   saved = true;
-  today.mockResolvedValueOnce({ ...view(), canGenerate: false });
+  today.mockResolvedValueOnce({ ...view(), aiState: null });
   await open(true);
   expect(generated).toBe(0);
   await settle(() => choose(false));
@@ -129,7 +130,7 @@ test('a refetch during a slow off neither turns it back on nor asks the AI', asy
 
 test('a failed off is not followed by an AI request until the person chooses again', async () => {
   saved = true;
-  today.mockResolvedValueOnce({ ...view(), canGenerate: false });
+  today.mockResolvedValueOnce({ ...view(), aiState: null });
   await open(true);
   await settle(() => choose(false));
   await settle(() => puts[0].fail());
@@ -145,7 +146,7 @@ test('a failed off is not followed by an AI request until the person chooses aga
 
 test('the failure is not named when the choice was saved after all', async () => {
   saved = true;
-  today.mockResolvedValueOnce({ ...view(), canGenerate: false });
+  today.mockResolvedValueOnce({ ...view(), aiState: null });
   await open(true);
   await settle(() => choose(false));
   await settle(() => puts[0].loseReply());
@@ -156,7 +157,7 @@ test('the failure is not named when the choice was saved after all', async () =>
 
 test.each([[true, false], [false, true]])('gives up on an answer that never arrives: from %s to %s', async (before, after) => {
   saved = before;
-  today.mockResolvedValue({ ...view(), canGenerate: false });
+  today.mockResolvedValue({ ...view(), aiState: null });
   await open(before);
   jest.useFakeTimers();
   try {
@@ -188,7 +189,7 @@ test('asks again when the AI answer says that consent is gone', async () => {
 
 test('an old answer in another language is not kept after an off', async () => {
   saved = true;
-  today.mockResolvedValueOnce({ ...view(), canGenerate: false });
+  today.mockResolvedValueOnce({ ...view(), aiState: null });
   await open(true);
 
   let arrive!: (late: AdviceView) => void;

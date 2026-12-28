@@ -15,6 +15,12 @@ export type AdviceCopy = {
   noFigures: string;
   daysNeeded(days: number): string;
   aiNote: string;
+  aiWriting: string;
+  aiFailed: string;
+  /** The AI may not be asked again today. */
+  aiUsedUp: string;
+  /** After a no. */
+  aiOff: string;
   askDoctor: string;
   allergyNote: string;
   why: string;
@@ -55,6 +61,10 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     noFigures: 'Chưa có số liệu để hiện. Số liệu sẽ hiện ở đây khi nhật ký có đủ dữ liệu.',
     daysNeeded: (days) => `Ghi thêm ${days} ngày để có lời khuyên đầu tiên.`,
     aiNote: 'AI viết lời khuyên này. Không thay cho bác sĩ.',
+    aiWriting: 'AI đang viết lời khuyên hôm nay…',
+    aiFailed: 'AI chưa viết được lời khuyên.',
+    aiUsedUp: 'Ngày mai sẽ có lời khuyên mới.',
+    aiOff: 'Bật lời khuyên từ AI trong Hồ sơ.',
     askDoctor: 'Hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng về mức phù hợp với bạn.',
     allergyNote: 'Luôn kiểm tra nhãn nếu bạn bị dị ứng.',
     why: 'Vì sao?',
@@ -98,6 +108,10 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     noFigures: '表示できる数値がまだありません。記録が十分にたまると、ここに表示されます。',
     daysNeeded: (days) => `あと${days}日記録すると、最初のアドバイスが届きます。`,
     aiNote: 'このアドバイスはAIが作成しました。医師の診断に代わるものではありません。',
+    aiWriting: 'AIが今日のアドバイスを作成しています…',
+    aiFailed: 'AIがアドバイスを作成できませんでした。',
+    aiUsedUp: '新しいアドバイスは明日届きます。',
+    aiOff: 'AIによるアドバイスは、プロフィールでオンにできます。',
     askDoctor: 'ご自身に合った目安は、医師または管理栄養士にご相談ください。',
     allergyNote: 'アレルギーのある方は必ず表示をご確認ください。',
     why: '理由',
@@ -141,6 +155,10 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     noFigures: 'No figures to show yet. They appear here once your diary has enough data.',
     daysNeeded: (days) => `Log ${days} more ${days === 1 ? 'day' : 'days'} for your first advice.`,
     aiNote: 'AI wrote this advice. It does not replace a doctor.',
+    aiWriting: "AI is writing today's advice…",
+    aiFailed: 'AI could not write the advice.',
+    aiUsedUp: 'There will be new advice tomorrow.',
+    aiOff: 'You can turn on AI advice in Profile.',
     askDoctor: 'Ask a doctor or dietitian what level suits you.',
     allergyNote: 'Always check the label if you have an allergy.',
     why: 'Why?',
