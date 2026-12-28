@@ -46,6 +46,12 @@ function savedText(food: FoodDetails | undefined, key: NutrientKey) {
   return String(key === 'sodiumMg' ? saltG(Number(value)) : value);
 }
 
+// The server saves 0 for these when a new food leaves them out. Goes away once their columns can be null.
+const zeroWhenEmpty: readonly NutrientKey[] = [
+  'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'dietaryFibersG',
+];
+const macros: readonly NutrientKey[] = ['proteinG', 'totalFatG', 'totalCarbohydratesG'];
+
 /** An empty field is unknown, which is not 0. */
 function amountOf(text: string) {
   return text.trim() ? Number(text.trim().replace(',', '.')) : undefined;
@@ -75,14 +81,20 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   });
   // The server skips what is missing or null in an edit, so a saved number can be changed but not removed.
   const emptied = nutrientFields.filter(([key]) => savedText(saved, key) && !draft[key].trim());
-  const valid = Boolean(draft.description.trim() && draft.servingUnit.trim() &&
-    positive('servingSize') && positive('servingsPerContainer') && !wrong.length);
+  // Lists would show calories worked out from the macros, while the diary would get the saved 0.
+  const needsCalories = !draft.calories.trim() && macros.some(positive);
+  const zeros = saved || needsCalories ? [] : mainNutrientFields.filter(([key]) => zeroWhenEmpty.includes(key) && !draft[key].trim());
+  const notPositive = [['servingSize', 'Serving size'], ['servingsPerContainer', 'Servings per container']]
+    .filter(([key]) => !positive(key)).map(([, label]) => label).join(', ');
+  const valid = Boolean(draft.description.trim() && draft.servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
 
   // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
+  // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
   function typedNutrients() {
     return Object.fromEntries(nutrientFields.flatMap(([key]) => {
       const amount = amountOf(draft[key]);
-      if (amount === undefined || amount === amountOf(savedText(saved, key))) return [];
+      if (amount === undefined) return [];
+      if (key !== 'calories' && amount === amountOf(savedText(saved, key))) return [];
       return [[key, key === 'sodiumMg' ? sodiumMgFromSalt(amount) : amount]];
     }));
   }
@@ -132,8 +144,12 @@ function FoodForm({ value }: { value?: FoodDetails }) {
         <FormRow label="Servings per container" numeric value={draft.servingsPerContainer}
           onChangeText={set('servingsPerContainer')} />
       </View>
+      <Message error={notPositive && `Enter a number above 0 for: ${notPositive}.`} />
       <SectionTitle>Nutrition per serving</SectionTitle>
       <Message error={wrong.length > 0 && `Enter a number for: ${labels(wrong)}.`} />
+      <Message error={needsCalories && 'Enter the calories too: this food has protein, carbs or fat.'} />
+      {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
+        {`Left empty, these are saved as 0: ${labels(zeros)}.`}</Text>}
       {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>
         {`A saved number can be changed but not removed. These stay as they were: ${labels(emptied)}.`}</Text>}
       <View style={styles.fieldGroup}>{mainNutrientFields.map(nutrientRow)}</View>

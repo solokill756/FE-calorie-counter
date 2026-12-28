@@ -16,6 +16,7 @@ import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { nutrientFields } from '../../features/nutrition/fields';
+import { saltG } from '../../features/nutrition/salt';
 import { features } from '../../lib/features';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
@@ -233,7 +234,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         </View>
         {!awaitingSearch && foods.hasNextPage && <Action title="Load more" variant="outline"
           disabled={foods.isFetchingNextPage} onPress={() => void foods.fetchNextPage()} />}
-      </> : <LogFoodLibrary date={dateKey} meal={meal} addedId={addedId} disabled={save.isPending}
+      </> : <LogFoodLibrary meal={meal} addedId={addedId} disabled={save.isPending}
         onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} />}
     </ScrollView>
     {features.nutrientFilters && editingFilters && <NutrientFilterSheet filters={filters} onClose={() => setEditingFilters(false)}
@@ -327,7 +328,9 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
         <Card>
           <Text accessibilityRole="header" style={styles.heading}>Nutrition Facts</Text>
           {nutrientFields.filter(([key]) => food[key] != null).map(([key, , label, unit]) => <View key={key} style={styles.nutrient}>
-            <Text>{label}</Text><Text>{formatDisplayNumber((Number(food[key]) || 0) * scale)} {unit}</Text>
+            <Text>{key === 'sodiumMg' ? 'Salt' : label}</Text>
+            <Text>{key === 'sodiumMg' ? saltG((Number(food[key]) || 0) * scale).toFixed(1) + ' g'
+              : formatDisplayNumber((Number(food[key]) || 0) * scale) + ' ' + unit}</Text>
           </View>)}
         </Card>
         <Message error={error} />

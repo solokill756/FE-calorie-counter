@@ -38,13 +38,19 @@ function serve(before?: (path: string, options?: Options) => unknown) {
     }
     if (options?.method) {
       const item = { ...rice, ...options.body, id: id || 50 };
+      if (path.startsWith('api/Meal')) return { ...meals[0], ...options.body };
       if (path.startsWith('api/Food')) foods = [...foods.filter((food) => food.id !== item.id), item];
       return item;
     }
-    if (path === 'api/Food') return { items: options?.query?.mineOnly ? [...foods] : [] };
-    if (path === 'api/Meal') return { items: [...meals] };
+    const page = (all: Record<string, unknown>[]) => {
+      const size = Number(options?.query?.pageSize);
+      const from = (Number(options?.query?.page) - 1) * size;
+      return { items: all.slice(from, from + size), total: all.length };
+    };
+    if (path === 'api/Food') return page(options?.query?.mineOnly ? foods : []);
+    if (path === 'api/Meal') return page(meals);
     if (path === 'api/LogFood') return { items: [] };
-    return foods.find((item) => item.id === id);
+    return (path.startsWith('api/Meal') ? meals : foods).find((item) => item.id === id);
   });
 }
 
@@ -57,6 +63,9 @@ const sent = (method: string, path?: string) => mockRequest.mock.calls
   .filter(([at, options]) => options?.method === method && (!path || at === path));
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const riceRow = 'Rice, Akita, Food, 150 kcal';
+const soupRow = 'Miso soup, Food, calories unknown';
+const mealRow = 'Rice and egg, Meal, 230 kcal';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -70,8 +79,8 @@ describe('the Mine tab', () => {
   async function openMine() {
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
     fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
-    await screen.findByRole('button', { name: 'Rice, Food' });
-    await screen.findByRole('button', { name: 'Rice and egg, Meal' });
+    await screen.findByRole('button', { name: riceRow });
+    await screen.findByRole('button', { name: mealRow });
   }
   /** Presses Delete in the last dialog. */
   function confirm() {
@@ -79,7 +88,7 @@ describe('the Mine tab', () => {
     act(() => buttons?.find(({ text }) => text === 'Delete')?.onPress?.());
   }
   // Counted: printing the element for each failed try is too slow for waitFor.
-  const riceGone = () => waitFor(() => expect(screen.queryAllByRole('button', { name: 'Rice, Food' }).length).toBe(0));
+  const riceGone = () => waitFor(() => expect(screen.queryAllByRole('button', { name: riceRow }).length).toBe(0));
   beforeEach(() => { jest.spyOn(Alert, 'alert').mockImplementation(() => undefined); });
 
   test('has two tabs, and lists foods and saved meals together with a label for each kind', async () => {
@@ -92,12 +101,12 @@ describe('the Mine tab', () => {
   test('searches foods, brands and meals with one box', async () => {
     await openMine();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'RICE');
-    expect(screen.getByRole('button', { name: 'Rice, Food' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Rice and egg, Meal' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Miso soup, Food' })).toBeNull();
+    expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: mealRow })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: soupRow })).toBeNull();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'akita');
-    expect(screen.getByRole('button', { name: 'Rice, Food' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Rice and egg, Meal' })).toBeNull();
+    expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: mealRow })).toBeNull();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'pizza');
     expect(screen.getByText('No results found')).toBeOnTheScreen();
   });
@@ -112,23 +121,23 @@ describe('the Mine tab', () => {
     await openMine();
     press('Create a Food');
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/food/my', params: { edit: 'new' } });
-    press('Edit food: Rice');
+    press('Edit food: Rice, Akita');
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/food/my', params: { edit: '1' } });
     press('Create a Meal');
-    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/meals', params: { date: '2026-11-21', meal: 'lunch', edit: 'new' } });
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/meals', params: { edit: 'new' } });
     press('Edit meal: Rice and egg');
-    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/meals', params: { date: '2026-11-21', meal: 'lunch', edit: '1' } });
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/meals', params: { edit: '1' } });
   });
 
   test('logs a food once when + is tapped twice, and a meal by portions', async () => {
     await openMine();
-    const add = screen.getByRole('button', { name: 'Add Rice' });
+    const add = screen.getByRole('button', { name: 'Add food: Rice, Akita' });
     await act(async () => { fireEvent.press(add); fireEvent.press(add); });
     expect(await screen.findByText('Added Rice to Lunch.')).toBeOnTheScreen();
     expect(sent('POST', 'api/LogFood')).toHaveLength(1);
     expect(sent('POST', 'api/LogFood')[0][1].body).toMatchObject({ foodId: 1, meal: 'lunch', loggedOn: '2026-11-21' });
 
-    press('Add Rice and egg');
+    press('Add meal: Rice and egg');
     fireEvent.changeText(screen.getByLabelText('Number of portions'), '1,5');
     press('Add to diary');
     expect(await screen.findByText('Added Rice and egg to Lunch.')).toBeOnTheScreen();
@@ -138,12 +147,12 @@ describe('the Mine tab', () => {
   test('deletes the food and not the meal with the same number, while a search is typed', async () => {
     await openMine();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'rice');
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     expect(sent('DELETE')).toHaveLength(0);
     confirm();
     await riceGone();
     expect(sent('DELETE').map(([path]) => path)).toEqual(['api/Food/1']);
-    expect(screen.getByRole('button', { name: 'Rice and egg, Meal' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: mealRow })).toBeOnTheScreen();
     expect(screen.getByLabelText('Search my foods and meals').props.value).toBe('rice');
     press('Delete meal: Rice and egg');
     confirm();
@@ -153,7 +162,7 @@ describe('the Mine tab', () => {
 
   test('sends one delete when it is confirmed twice', async () => {
     await openMine();
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     const buttons = jest.mocked(Alert.alert).mock.calls[0][2];
     await act(async () => { buttons?.[1].onPress?.(); buttons?.[1].onPress?.(); });
     await riceGone();
@@ -163,7 +172,7 @@ describe('the Mine tab', () => {
   test('treats a food that is already gone as deleted', async () => {
     await openMine();
     serve((_, options) => { if (options?.method === 'DELETE') { foods = foods.slice(1); throw new ApiError(404, 'Food not found'); } });
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     confirm();
     await riceGone();
     expect(screen.queryByText('Food not found')).toBeNull();
@@ -175,7 +184,7 @@ describe('the Mine tab', () => {
     serve((path, options) => (path === 'api/Food' && !options?.method && !options?.query?.mineOnly
       ? new Promise((resolve) => { late.push(resolve); }) : undefined));
     await openMine();
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     confirm();
     await riceGone();
     await act(async () => late[0]({ items: [rice] }));
@@ -188,12 +197,12 @@ describe('the Mine tab', () => {
   test('offline, a failed delete keeps the food and can be tried again', async () => {
     await openMine();
     serve(() => { throw new Error('Network request failed'); });
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     confirm();
     expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Rice, Food' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
     serve();
-    press('Delete food: Rice');
+    press('Delete food: Rice, Akita');
     confirm();
     await riceGone();
   });
@@ -202,14 +211,90 @@ describe('the Mine tab', () => {
     serve((path) => { if (path === 'api/Meal') throw new Error('Network request failed'); });
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
     fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
-    expect(await screen.findByRole('button', { name: 'Rice, Food' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: riceRow })).toBeOnTheScreen();
     expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'pizza');
     expect(screen.queryByText('No results found')).toBeNull();
     serve();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), '');
     press('Try again');
-    expect(await screen.findByRole('button', { name: 'Rice and egg, Meal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: mealRow })).toBeOnTheScreen();
+  });
+
+  test('names the brand in the dialog', async () => {
+    await openMine();
+    press('Delete food: Rice, Akita');
+    expect(jest.mocked(Alert.alert).mock.calls[0].slice(0, 2)).toEqual(['Delete food?', 'Rice, Akita']);
+  });
+
+  test('a delete confirmed while a meal is being copied still happens', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    serve((path) => (path === 'api/Meal/copy-previous' ? new Promise((resolve) => { finish = resolve; }) : undefined));
+    await openMine();
+    press('Copy Previous Meal');
+    press('Delete food: Rice, Akita');
+    confirm();
+    await riceGone();
+    expect(sent('DELETE').map(([path]) => path)).toEqual(['api/Food/1']);
+    await act(async () => finish({ id: 5 }));
+    expect(await screen.findByText('Copied previous meal.')).toBeOnTheScreen();
+  });
+
+  test('two deletes confirmed one after the other both happen', async () => {
+    await openMine();
+    press('Delete food: Rice, Akita');
+    press('Delete meal: Rice and egg');
+    const [first, second] = jest.mocked(Alert.alert).mock.calls.map((call) => call[2]?.[1]);
+    await act(async () => { first?.onPress?.(); second?.onPress?.(); });
+    await riceGone();
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: mealRow }).length).toBe(0));
+    expect(sent('DELETE').map(([path]) => path)).toEqual(['api/Food/1', 'api/Meal/1']);
+  });
+
+  test('says so when the first of two deletes fails', async () => {
+    await openMine();
+    serve((path, options) => { if (options?.method === 'DELETE' && path === 'api/Food/1') throw new Error('Network request failed'); });
+    press('Delete food: Rice, Akita');
+    press('Delete meal: Rice and egg');
+    const [first, second] = jest.mocked(Alert.alert).mock.calls.map((call) => call[2]?.[1]);
+    await act(async () => { first?.onPress?.(); second?.onPress?.(); });
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: mealRow }).length).toBe(0));
+    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: riceRow })).toBeOnTheScreen();
+  });
+
+  test('shows and edits the 101st food and the 101st meal', async () => {
+    foods = Array.from({ length: 101 }, (_, index) => ({ id: index + 1, description: `Dish ${index + 1}`, calories: 10 }));
+    meals = Array.from({ length: 101 }, (_, index) => ({ id: index + 1, name: `Plate ${index + 1}`, items: [], nutritionSummary: { calories: 20 } }));
+    show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.changeText(await screen.findByLabelText('Search my foods and meals'), '101');
+    expect(await screen.findByRole('button', { name: 'Dish 101, Food, 10 kcal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Plate 101, Meal, 20 kcal' })).toBeOnTheScreen();
+    press('Edit food: Dish 101');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/food/my', params: { edit: '101' } });
+  });
+
+  test('stops loading when a page brings nothing new, and shows nothing twice', async () => {
+    let asked = 0;
+    serve((path, options) => {
+      if (path !== 'api/Food' || options?.method || !options?.query?.mineOnly) return undefined;
+      asked += 1;
+      return { items: [rice], total: 5 };
+    });
+    await openMine();
+    expect(asked).toBe(2);
+    expect(screen.getAllByRole('button', { name: riceRow })).toHaveLength(1);
+  });
+
+  test('the portion screen shows salt in grams', async () => {
+    await openMine();
+    press(riceRow);
+    expect(screen.getByText('Salt')).toBeOnTheScreen();
+    expect(screen.getByText('1.1 g')).toBeOnTheScreen();
+    expect(screen.queryByText('Sodium')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Number of servings'), '2');
+    expect(screen.getByText('2.2 g')).toBeOnTheScreen();
   });
 
   test('copies the previous meal once when tapped twice', async () => {
@@ -247,6 +332,7 @@ describe('the food form', () => {
     show(<MyFood />, { edit: 'new' });
     expect(screen.getByRole('button', { name: 'Save food' })).toBeDisabled();
     fireEvent.changeText(screen.getByLabelText('Food name'), ' Onigiri ');
+    fireEvent.changeText(screen.getByLabelText('Calories (kcal)'), '180');
     fireEvent.changeText(screen.getByLabelText('Protein (g)'), '4,5');
     fireEvent.changeText(screen.getByLabelText('Salt (g)'), '1,1');
     fireEvent.changeText(screen.getByLabelText('Sugars (g)'), '0');
@@ -255,8 +341,44 @@ describe('the food form', () => {
     press('Fewer nutrients');
     expect(await savedBody('POST')).toEqual({
       description: 'Onigiri', category: 'Onigiri', brandName: '', servingSize: 1, servingUnit: 'serving', servingsPerContainer: 1,
-      proteinG: 4.5, sodiumMg: 433, sugarsG: 0, potassiumMg: 80,
+      calories: 180, proteinG: 4.5, sodiumMg: 433, sugarsG: 0, potassiumMg: 80,
     });
+  });
+
+  test('asks for calories when there are macros', async () => {
+    const reason = 'Enter the calories too: this food has protein, carbs or fat.';
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    expect(screen.queryByText(reason)).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Carbs (g)'), '40');
+    expect(screen.getByText(reason)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save food' })).toBeDisabled();
+    fireEvent.changeText(screen.getByLabelText('Calories (kcal)'), '160');
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(await savedBody('POST')).toMatchObject({ calories: 160, totalCarbohydratesG: 40 });
+  });
+
+  test('says which empty fields are saved as 0, only for a new food', async () => {
+    show(<MyFood />, { edit: 'new' });
+    expect(screen.getByText('Left empty, these are saved as 0: Calories, Protein, Fat, Carbs, Salt, Fiber.')).toBeOnTheScreen();
+    for (const label of ['Calories (kcal)', 'Protein (g)', 'Fat (g)', 'Carbs (g)']) fireEvent.changeText(screen.getByLabelText(label), '1');
+    expect(screen.getByText('Left empty, these are saved as 0: Salt, Fiber.')).toBeOnTheScreen();
+    for (const label of ['Salt (g)', 'Fiber (g)']) fireEvent.changeText(screen.getByLabelText(label), '1');
+    expect(screen.queryByText(/Left empty/)).toBeNull();
+    screen.unmount();
+    show(<MyFood />, { edit: '1' });
+    await screen.findByLabelText('Salt (g)');
+    expect(screen.queryByText(/Left empty/)).toBeNull();
+  });
+
+  test('says why Save is off for the serving fields', () => {
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    fireEvent.changeText(screen.getByLabelText('Serving size'), '0');
+    expect(screen.getByText('Enter a number above 0 for: Serving size.')).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('Servings per container'), '');
+    expect(screen.getByText('Enter a number above 0 for: Serving size, Servings per container.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save food' })).toBeDisabled();
   });
 
   test('names the field that is not a number, also a hidden one', () => {
@@ -311,7 +433,8 @@ describe('the food form', () => {
     expect(screen.getByLabelText('Sugars (g)').props.value).toBe('');
     fireEvent.changeText(screen.getByLabelText('Protein (g)'), '3');
     expect(await savedBody('PUT')).toEqual({
-      description: 'Rice', category: 'Rice', brandName: 'Akita', servingSize: 1, servingUnit: 'bowl', servingsPerContainer: 1, proteinG: 3,
+      description: 'Rice', category: 'Rice', brandName: 'Akita', servingSize: 1, servingUnit: 'bowl', servingsPerContainer: 1,
+      calories: 150, proteinG: 3,
     });
   });
 
@@ -343,6 +466,23 @@ describe('the food form', () => {
   });
 });
 
+test('the meal form opens the meal it was given, without a list', async () => {
+  show(<SavedMeals />, { edit: '1' });
+  expect((await screen.findByLabelText('Meal name')).props.value).toBe('Rice and egg');
+  expect(screen.queryByLabelText('Search my meals')).toBeNull();
+  fireEvent.changeText(screen.getByLabelText('Meal name'), 'Egg rice');
+  press('Save meal');
+  await waitFor(() => expect(sent('PUT', 'api/Meal/1')).toHaveLength(1));
+  expect(sent('PUT', 'api/Meal/1')[0][1].body).toMatchObject({ name: 'Egg rice' });
+});
+
+test('the meal form says so when the meal cannot be loaded', async () => {
+  serve(() => { throw new Error('Network request failed'); });
+  show(<SavedMeals />, { edit: '1' });
+  expect(await screen.findByText('Network request failed')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Meal name')).toBeNull();
+});
+
 test('creates one meal when Save is tapped twice', async () => {
   serve((path, options) => (path === 'api/Meal' && options?.method ? { id: 3, name: 'Bento', items: [] } : undefined));
   show(<SavedMeals />, { edit: 'new' });
@@ -351,4 +491,23 @@ test('creates one meal when Save is tapped twice', async () => {
   await act(async () => { fireEvent.press(button); fireEvent.press(button); });
   await settle();
   expect(sent('POST')).toHaveLength(1);
+});
+
+test('a new meal gets its ingredients in the same form', async () => {
+  const bento = { id: 3, name: 'Bento', items: [] };
+  serve((path, options) => {
+    if (path === 'api/Meal' && options?.method) return bento;
+    if (path === 'api/Meal/3/items') return { ...bento, items: [{ id: 8, foodId: 1, quantity: 1.5, unit: 'bowl', food: rice }] };
+    return path === 'api/Food' ? { items: [rice], total: 1 } : undefined;
+  });
+  show(<SavedMeals />, { edit: 'new' });
+  expect(screen.queryByText('Ingredients')).toBeNull();
+  fireEvent.changeText(screen.getByLabelText('Meal name'), 'Bento');
+  press('Save meal');
+  fireEvent.changeText(await screen.findByLabelText('Find an ingredient'), 'rice');
+  press('Search ingredients');
+  fireEvent.changeText(screen.getByLabelText('Quantity for next add or update'), '1,5');
+  fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
+  expect(await screen.findByText('1.5 bowl')).toBeOnTheScreen();
+  expect(sent('POST', 'api/Meal/3/items')[0][1].body).toEqual({ foodId: 1, quantity: 1.5 });
 });

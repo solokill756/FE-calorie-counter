@@ -44,6 +44,22 @@ export function scaledMealNutrients(value: SavedMeal, quantity: number) {
   ]));
 }
 
+export function foodTitle(food: FoodDetails) {
+  return [food.description, food.brandName].filter(Boolean).join(', ');
+}
+
+/** The server gives at most 100 items at a time. */
+async function allPages<T extends { id: number }>(load: (page: number) => Promise<{ items: T[]; total?: number }>) {
+  // By id, because an item can move to the next page while the pages are read.
+  const found = new Map<number, T>();
+  for (let page = 1; ; page += 1) {
+    const before = found.size;
+    const { items, total = 0 } = await load(page);
+    for (const item of items) found.set(item.id, item);
+    if (found.size === before || found.size >= total) return { items: [...found.values()] };
+  }
+}
+
 /** After a food or a saved meal was created, changed or deleted. */
 export async function refreshFoods(client: QueryClient) {
   const keys = [['foods'], ['meals'], ['recent-foods']];
@@ -55,16 +71,16 @@ export async function refreshFoods(client: QueryClient) {
 export function createFoodApi(api: ApiClient) {
   return {
     getFood: (id: number) => api.request<FoodDetails>(`api/Food/${id}`),
-    listMyFoods: () => api.request<{ items: FoodDetails[] }>('api/Food', {
-      query: { mineOnly: true, page: 1, pageSize: 100, includeAll: true },
-    }),
+    listMyFoods: () => allPages((page) => api.request<{ items: FoodDetails[]; total?: number }>('api/Food', {
+      query: { mineOnly: true, page, pageSize: 100, includeAll: true },
+    })),
     saveFood: (body: FoodInput, id?: number) => api.request<FoodDetails>(id ? `api/Food/${id}` : 'api/Food', {
       method: id ? 'PUT' : 'POST', body,
     }),
     deleteFood: (id: number) => api.request<void>(`api/Food/${id}`, { method: 'DELETE' }),
-    listMeals: () => api.request<{ items: SavedMeal[] }>('api/Meal', {
-      query: { page: 1, pageSize: 100 },
-    }),
+    listMeals: () => allPages((page) => api.request<{ items: SavedMeal[]; total?: number }>('api/Meal', {
+      query: { page, pageSize: 100 },
+    })),
     copyPreviousMeal: (name: string) => api.request<SavedMeal>('api/Meal/copy-previous', {
       method: 'POST', body: { name },
     }),
