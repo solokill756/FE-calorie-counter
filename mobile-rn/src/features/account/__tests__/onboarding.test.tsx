@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import Onboarding from '../../../app/onboarding';
 import { resetLanguageForTests } from '../../labels/language';
 import { allergyOptions, mainGoals, type OnboardingData } from '../onboarding';
-import { allergyValue } from '../profile-options-copy';
+import { allergyValuesOf } from '../profile-options-copy';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -497,10 +497,39 @@ it.each([
   ['エビ', 'Shellfish'], ['ｴﾋﾞ', 'Shellfish'], ['カニ', 'Shellfish'], ['ソバ', 'Buckwheat (soba)'], ['ゴマ', 'Sesame'],
   ['蕎麦', 'Buckwheat (soba)'], ['たまご', 'Eggs'], ['タマゴ', 'Eggs'], ['玉子', 'Eggs'], ['牛乳', 'Milk or lactose'],
   ['クルミ', 'Tree nuts'], ['Egg', 'Eggs'], ['peanut', 'Peanuts'], ['lạc', 'Peanuts'],
-  // Fish and shellfish both, so no single group is right. A longer word is not the listed one.
-  ['hải sản', 'hải sản'], ['eggplant', 'eggplant'], ['マンゴー', 'マンゴー'],
+  ['落花生', 'Peanuts'], ['ピーナツ', 'Peanuts'], ['胡麻', 'Sesame'],
+  // A longer word is not the listed one.
+  ['eggplant', 'eggplant'], ['マンゴー', 'マンゴー'],
 ])('stores the typed allergy %s as %s', (typed, stored) => {
-  expect(allergyValue(typed)).toBe(stored);
+  expect(allergyValuesOf(typed)).toEqual([stored]);
+});
+
+it.each(['hải sản', 'Đồ biển', 'seafood', 'シーフード', 'しーふーど', '魚介', '魚介類', '海鮮'])(
+  'takes %s to mean both fish and shellfish', (typed) => {
+    expect(allergyValuesOf(typed)).toEqual(['Fish', 'Shellfish']);
+  });
+
+it('ticks both for hải sản, and unticking fish leaves shellfish', async () => {
+  await openHealthStep();
+  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'hải sản, cá');
+  const fish = () => screen.getByRole('checkbox', { name: 'Cá' });
+  const shellfish = () => screen.getByRole('checkbox', { name: 'Tôm, cua, sò, ốc' });
+  expect(fish()).toBeChecked();
+  expect(shellfish()).toBeChecked();
+  press('Cá', 'checkbox');
+  expect(fish()).not.toBeChecked();
+  expect(shellfish()).toBeChecked();
+  press('Không có bệnh', 'radio');
+  next();
+  await save();
+  expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ barriers: ['Shellfish'] });
+});
+
+it('reads a stored "seafood" as both, once each', async () => {
+  mockDraft = { ...fullDraft, barriers: ['seafood', 'Fish'] };
+  await openResult();
+  await save();
+  expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ barriers: ['Fish', 'Shellfish'] });
 });
 
 it('ticks the listed allergies that were typed in another language', async () => {

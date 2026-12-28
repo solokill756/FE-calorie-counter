@@ -9,7 +9,7 @@ import {
   activityOptions, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
 } from '../features/account/onboarding';
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
-import { allergyValue, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
+import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
 import { useSession } from '../features/account/session';
 import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
 import type { GoalType } from '../features/profile/api';
@@ -22,8 +22,8 @@ const format = (value: number | null | undefined, language: LabelLanguage) =>
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const unique = (values: string[]) => values.filter((value, index) => values.findIndex((other) => same(value, other)) === index);
 // An empty stored list may mean "never asked", so it is not taken as "none".
-const answered = (values: string[] | undefined, stored: (value: string) => string) =>
-  values?.length ? unique(values.map(stored)) : null;
+const answered = (values: string[] | undefined, stored: (value: string) => string | string[]) =>
+  values?.length ? unique(values.flatMap(stored)) : null;
 const validKg = (value: string) => parse(value) >= 20 && parse(value) <= 400;
 /** The offered options, then the chosen values that are not among them. */
 const choices = (options: readonly string[], selected: string[] | null) =>
@@ -74,7 +74,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const steppedAt = useRef(0);
   const storedGoalWeight = useRef(Boolean(draft?.goalWeightKg));
   // null: not answered yet. []: the person said "none".
-  const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValue));
+  const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValuesOf));
   const [otherAllergy, setOtherAllergy] = useState('');
   const [selectedConditions, setConditions] = useState(
     () => answered(draft?.conditionTypes, (value) => conditions.find(([key]) => same(key, value))?.[0] ?? value));
@@ -98,7 +98,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
 
   const typed = otherAllergy.split(/[,、，・･]/).map((value) => value.trim()).filter(Boolean);
   const barriers = typed.length
-    ? unique([...(allergies ?? []), ...typed.map(allergyValue)]) : allergies;
+    ? unique([...(allergies ?? []), ...typed.flatMap(allergyValuesOf)]) : allergies;
 
   const data: OnboardingData = {
     displayName: name.trim(), gender, age: parse(age), heightCm: parse(height), currentWeightKg: parse(weight),
