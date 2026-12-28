@@ -14,6 +14,10 @@ type TodayCopy = {
   nextDay: string;
   left: (kcal: string) => string;
   over: (kcal: string) => string;
+  /** Under the number in the ring. */
+  kcalLeft: string;
+  kcalOver: string;
+  kcalEaten: string;
   protein: string;
   fat: string;
   carbs: string;
@@ -26,7 +30,6 @@ type TodayCopy = {
   loading: string;
   details: string;
   meals: Record<Meal, string>;
-  add: string;
   addTo: (meal: string) => string;
   unnamed: string;
   remove: string;
@@ -38,6 +41,9 @@ type TodayCopy = {
   addWater: (ml: number) => string;
   waterHistory: string;
   notes: string;
+  /** Opens the field; `writeNote` is what a screen reader says for it. */
+  write: string;
+  writeNote: string;
   saveNote: string;
   noteUnsaved: string;
   loadFailed: string;
@@ -48,6 +54,11 @@ type TodayCopy = {
   removeUnknown: string;
   close: string;
   servings: string;
+  lessServings: string;
+  moreServings: string;
+  /** How much of the day's salt limit one entry is. */
+  saltShare: (percent: string) => string;
+  saltShareOver: (grams: string) => string;
   servingSize: (unit?: string) => string;
   meal: string;
   save: string;
@@ -102,6 +113,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     nextDay: 'Ngày sau',
     left: (kcal) => `còn ${kcal} kcal`,
     over: (kcal) => `vượt ${kcal} kcal`,
+    kcalLeft: 'kcal còn lại',
+    kcalOver: 'kcal vượt mức',
+    kcalEaten: 'kcal đã ăn',
     protein: 'Đạm',
     fat: 'Béo',
     carbs: 'Bột đường',
@@ -113,7 +127,6 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loading: 'Đang tải',
     details: 'Mở chi tiết dinh dưỡng',
     meals: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối', snack: 'Bữa phụ' },
-    add: '+ Thêm',
     addTo: (meal) => `Thêm vào ${meal.toLowerCase()}`,
     unnamed: 'Món không tên',
     remove: 'Xoá',
@@ -124,6 +137,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addWater: (ml) => `Thêm ${ml} ml nước`,
     waterHistory: 'Mở lịch sử nước',
     notes: 'Ghi chú',
+    write: 'Viết',
+    writeNote: 'Viết ghi chú',
     saveNote: 'Lưu ghi chú',
     noteUnsaved: 'Ghi chú của ngày này chưa lưu.',
     loadFailed: 'Chưa tải được số liệu mới nhất.',
@@ -134,13 +149,17 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeUnknown: 'Chưa rõ đã xoá chưa. Hãy kiểm tra lại.',
     close: 'Đóng',
     servings: 'Số phần',
+    lessServings: 'Bớt nửa phần',
+    moreServings: 'Thêm nửa phần',
+    saltShare: (percent) => `Bằng ${percent}% mức muối cả ngày`,
+    saltShareOver: (grams) => `Riêng món này đã vượt mức muối cả ngày (${grams} g)`,
     servingSize: (unit) => `Lượng mỗi phần${unit ? ` (${unit})` : ''}`,
     meal: 'Bữa',
     save: 'Lưu',
     saving: 'Đang lưu',
     entryGone: 'Món này không còn trong nhật ký.',
-    copyYesterday: 'Chép bữa này từ hôm qua',
-    copyFrom: (day) => `Chép bữa này từ ${day}`,
+    copyYesterday: 'Chép từ hôm qua',
+    copyFrom: (day) => `Chép từ ${day}`,
     copyFailed: 'Chưa chép được. Hãy thử lại.',
     copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa. Thử lại cũng chỉ chép một lần.',
     copyNothing: 'Chưa chép được: bữa này của ngày trước đó không còn món nào.',
@@ -168,6 +187,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     nextDay: '次の日',
     left: (kcal) => `残り ${kcal} kcal`,
     over: (kcal) => `${kcal} kcal 超過`,
+    kcalLeft: 'kcal 残り',
+    kcalOver: 'kcal 超過',
+    kcalEaten: 'kcal 摂取',
     protein: 'たんぱく質',
     fat: '脂質',
     carbs: '炭水化物',
@@ -179,7 +201,6 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loading: '読み込み中',
     details: '栄養の詳細を開く',
     meals: { breakfast: '朝食', lunch: '昼食', dinner: '夕食', snack: '間食' },
-    add: '+ 追加',
     addTo: (meal) => `${meal}に追加`,
     unnamed: '名前のない食品',
     remove: '削除',
@@ -190,6 +211,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addWater: (ml) => `水を${ml} ml追加`,
     waterHistory: '水分の履歴を開く',
     notes: 'メモ',
+    write: '書く',
+    writeNote: 'メモを書く',
     saveNote: 'メモを保存',
     noteUnsaved: 'この日のメモはまだ保存されていません。',
     loadFailed: '最新のデータを読み込めませんでした。',
@@ -200,13 +223,17 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeUnknown: '削除できたか確認できません。もう一度ご確認ください。',
     close: '閉じる',
     servings: '数量（食分）',
+    lessServings: '0.5食分減らす',
+    moreServings: '0.5食分増やす',
+    saltShare: (percent) => `1日の食塩の目安の${percent}%`,
+    saltShareOver: (grams) => `この食品だけで1日の食塩の目安（${grams} g）を超えています`,
     servingSize: (unit) => `1食分の量${unit ? `（${unit}）` : ''}`,
     meal: '食事',
     save: '保存',
     saving: '保存中',
     entryGone: 'この記録はもうありません。',
-    copyYesterday: '昨日のこの食事をコピー',
-    copyFrom: (day) => `${day}のこの食事をコピー`,
+    copyYesterday: '昨日からコピー',
+    copyFrom: (day) => `${day}からコピー`,
     copyFailed: 'コピーできませんでした。もう一度お試しください。',
     copyUnknown: '通信が切れたため、コピーできたか確認できません。もう一度試しても、二重にはコピーされません。',
     copyNothing: 'コピーできませんでした。前の日のこの食事には、もう記録がありません。',
@@ -235,6 +262,9 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     nextDay: 'Next day',
     left: (kcal) => `${kcal} kcal left`,
     over: (kcal) => `${kcal} kcal over`,
+    kcalLeft: 'kcal left',
+    kcalOver: 'kcal over',
+    kcalEaten: 'kcal eaten',
     protein: 'Protein',
     fat: 'Fat',
     carbs: 'Carbs',
@@ -246,7 +276,6 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     loading: 'Loading',
     details: 'Opens nutrition details',
     meals: { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' },
-    add: '+ Add',
     addTo: (meal) => `Add to ${meal.toLowerCase()}`,
     unnamed: 'Unnamed food',
     remove: 'Remove',
@@ -257,6 +286,8 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addWater: (ml) => `Add ${ml} ml of water`,
     waterHistory: 'Opens water history',
     notes: 'Notes',
+    write: 'Write',
+    writeNote: 'Write a note',
     saveNote: 'Save note',
     noteUnsaved: 'The note for this day is not saved yet.',
     loadFailed: 'Could not load the latest figures.',
@@ -267,13 +298,17 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeUnknown: 'Not sure whether it was removed. Please check.',
     close: 'Close',
     servings: 'Servings',
+    lessServings: 'Half a serving less',
+    moreServings: 'Half a serving more',
+    saltShare: (percent) => `${percent}% of the salt limit for a day`,
+    saltShareOver: (grams) => `This food alone is over the salt limit for a day (${grams} g)`,
     servingSize: (unit) => `Serving size${unit ? ` (${unit})` : ''}`,
     meal: 'Meal',
     save: 'Save',
     saving: 'Saving',
     entryGone: 'This food is no longer in the diary.',
-    copyYesterday: 'Copy this meal from yesterday',
-    copyFrom: (day) => `Copy this meal from ${day}`,
+    copyYesterday: 'Copy from yesterday',
+    copyFrom: (day) => `Copy from ${day}`,
     copyFailed: 'Could not copy it. Please try again.',
     copyUnknown: 'The connection was lost, so it may have been copied already. Trying again will not copy it twice.',
     copyNothing: 'Could not copy it: this meal has no food left on the day before.',

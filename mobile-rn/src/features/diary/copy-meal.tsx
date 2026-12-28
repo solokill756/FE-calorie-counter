@@ -108,7 +108,8 @@ export function CopyMealRow({ meal, from, isToday, language, copying, failure, o
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 44, justifyContent: 'center' },
-  text: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  // Up to the name of the meal: the text stands close below it, and the finger has its 44 points.
+  row: { minHeight: 44, justifyContent: 'center', marginTop: -8 },
+  text: { color: colors.action, fontSize: 14, lineHeight: 20 },
   dimmed: { opacity: 0.65 },
 });

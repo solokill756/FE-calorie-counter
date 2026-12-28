@@ -101,8 +101,7 @@ test('the health profile does not ask for meal calorie splits', () => {
 
 test('Today has no bell or exercise, also when the web logged some', async () => {
   show(<Today />);
-  expect(await screen.findByText('800 / 2,000 kcal')).toBeOnTheScreen();
-  expect(screen.getByText('1,200 kcal left')).toBeOnTheScreen();
+  expect(await screen.findByRole('button', { name: /800 \/ 2,000 kcal, 1,200 kcal left/ })).toBeOnTheScreen();
   expect(screen.queryByText(/burned|walk/i)).toBeNull();
   expectNothingHidden();
 });

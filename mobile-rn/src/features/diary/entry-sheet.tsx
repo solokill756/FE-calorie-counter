@@ -1,26 +1,30 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import { Action, Body, colors, Field, Message, Text } from '../../components/ui';
+import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Bar } from '../../components/figures';
+import { Action, colors, Field, type MaterialIconName, Message, Sheet, Text, TextInput } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
-import { LogFoodSheet } from '../food/log-food-controls';
 import { isServing } from '../food/serving-unit';
 import { confirmNutritionLog } from '../food/warning-dialog';
 import { useLabelLanguage } from '../labels/language';
+import { saltG } from '../nutrition/salt';
 import {
   amountFactor, createDiaryApi, entriesForMeal, entryAmount, entryName, hundredths, known, knownSaltG, meals, nutrientsOf,
   refreshDiaryViews, rescaled,
-  type Diary, type EntryChanges, type LoggedFood, type Meal,
+  type Dashboard, type Diary, type EntryChanges, type LoggedFood, type Meal,
 } from './api';
 import { confirmSave, refreshAfterSave } from './confirm-save';
 import { OtherDay } from './other-day';
-import { failureText, figuresText, spoken, todayCopy, typedNumber } from './today-copy';
+import { failureText, figuresText, showNumber, spoken, todayCopy, typedNumber } from './today-copy';
 
 /** The amounts the server accepts. */
 const SMALLEST = 0.01;
 const MOST_SERVINGS = 1000;
 const LARGEST_SIZE = 100_000;
+/** What one tap on − or + changes. */
+const STEP = 0.5;
 
 function typedAmount(text: string, largest: number) {
   const value = Number(text.trim().replace(',', '.'));
@@ -45,6 +49,7 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
   const { api, profile } = useSession();
   const client = useQueryClient();
   const { language } = useLabelLanguage();
+  const { fontScale } = useWindowDimensions();
   const t = todayCopy[language];
   const name = entryName(entry, t.unnamed);
   const savedServings = known(entry.numberOfServings);
@@ -71,12 +76,15 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
     if (hasSize) changes.servingSize = size;
   }
 
-  let figures = figuresText(language, known(entry.calories), knownSaltG(entry.sodiumMg));
-  if (!valid) figures = figuresText(language, undefined, undefined);
-  else if (hasAmount) {
-    const next = rescaled(entry, servings!, size);
-    figures = figuresText(language, next.calories, knownSaltG(next.sodiumMg));
+  let shown: { calories?: number; sodiumMg?: number } = {};
+  if (valid) {
+    shown = hasAmount ? rescaled(entry, servings!, size) : { calories: known(entry.calories), sodiumMg: known(entry.sodiumMg) };
   }
+  const salt = knownSaltG(shown.sodiumMg);
+  const saltMax = known(client.getQueryData<Dashboard>(['dashboard', day])?.healthNutrients?.sodium.max) || undefined;
+  const saltPart = salt !== undefined && saltMax !== undefined ? shown.sodiumMg! / saltMax : undefined;
+  const saltNote = saltPart === undefined ? undefined : saltPart > 1
+    ? t.saltShareOver(showNumber(language, saltG(saltMax!), 1)) : t.saltShare(showNumber(language, saltPart * 100));
 
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
@@ -116,13 +124,41 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
     if (!save.isPending) onClose();
   }
 
-  return <LogFoodSheet title={name} open close={close} closeLabel={t.close}>
-    <OtherDay date={day} style={styles.day} />
-    {hasAmount && <Field label={t.servings} value={servingsText} onChangeText={setTypedServings}
-      keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
-    {hasAmount && hasSize && <Field label={t.servingSize(isServing(entry.unit) ? undefined : entry.unit?.trim())} value={sizeText} onChangeText={setTypedSize}
-      keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
-    <Body>{t.meal}</Body>
+  function step(change: number) {
+    const next = servings === undefined ? undefined : hundredths(servings + change);
+    const possible = next !== undefined && next >= SMALLEST && next <= MOST_SERVINGS;
+    return { disabled: !possible || save.isPending, onPress: () => setTypedServings(typedNumber(language, next!)) };
+  }
+
+  return <Sheet onClose={close} closeLabel={t.close} closable={!save.isPending}>
+    <View>
+      <Text accessibilityRole="header" style={styles.title}>{name}</Text>
+      <OtherDay date={day} style={styles.day} />
+    </View>
+    <View accessible accessibilityLiveRegion="polite" style={styles.figures}
+      accessibilityLabel={spoken(language, [figuresText(language, shown.calories, salt), saltNote].filter(Boolean).join('. '))}>
+      <View style={styles.energyRow}>
+        <Text style={styles.energy}>{showNumber(language, shown.calories)} <Text style={styles.unit}>kcal</Text></Text>
+        <Text style={[styles.salt, saltPart !== undefined && saltPart >= 0.5 && styles.muchSalt]}>
+          {`${t.salt} ${showNumber(language, salt, 1)}${salt === undefined ? '' : ' g'}`}
+        </Text>
+      </View>
+      {saltNote && <>
+        <Bar value={saltPart} max={1} color={colors.salt} />
+        <Text style={styles.saltNote}>{saltNote}</Text>
+      </>}
+    </View>
+    {hasAmount && <View style={styles.servings}>
+      <Text style={styles.servingsLabel}>{t.servings}</Text>
+      <View style={styles.stepper}>
+        <Step label={t.lessServings} icon="remove" {...step(-STEP)} />
+        <TextInput accessibilityLabel={t.servings} value={servingsText} onChangeText={setTypedServings}
+          keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus style={[styles.count, { width: 84 * fontScale }]} />
+        <Step label={t.moreServings} icon="add" {...step(STEP)} />
+      </View>
+    </View>}
+    {hasAmount && hasSize && <Field label={t.servingSize(isServing(entry.unit) ? undefined : entry.unit?.trim())}
+      value={sizeText} onChangeText={setTypedSize} keyboardType="decimal-pad" editable={!save.isPending} selectTextOnFocus />}
     <View accessibilityRole="radiogroup" accessibilityLabel={t.meal} style={styles.meals}>
       {meals.map((option) => {
         const checked = option === meal;
@@ -132,22 +168,53 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
         </Pressable>;
       })}
     </View>
-    <Text accessibilityLiveRegion="polite" accessibilityLabel={spoken(language, figures)} style={styles.figures}>{figures}</Text>
     <Message error={save.isError && (gone ? t.entryGone : failureText(language, save.error))} />
     <Action title={save.isPending ? t.saving : t.save} onPress={submit}
       disabled={!valid || !Object.keys(changes).length || save.isPending || gone} />
-    <Action title={t.remove} variant="danger" icon="delete-outline" disabled={save.isPending || removing || gone}
-      onPress={() => onRemove(name)} />
-    <Action title={t.cancel} variant="text" disabled={save.isPending} onPress={close} />
-  </LogFoodSheet>;
+    <View style={styles.others}>
+      <View style={styles.other}>
+        <Action title={t.remove} variant="danger" icon="delete-outline" disabled={save.isPending || removing || gone}
+          onPress={() => onRemove(name)} />
+      </View>
+      <View style={styles.other}>
+        <Action title={t.cancel} variant="text" disabled={save.isPending} onPress={close} />
+      </View>
+    </View>
+  </Sheet>;
+}
+
+function Step({ label, icon, disabled, onPress }: {
+  label: string; icon: MaterialIconName; disabled: boolean; onPress(): void;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.step, (pressed || disabled) && styles.dimmed]}>
+    <MaterialIcons name={icon} size={24} color={colors.action} />
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
   day: { textAlign: 'left' },
+  figures: { gap: 7 },
+  energyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', columnGap: 12 },
+  energy: { fontSize: 44, lineHeight: 52, fontWeight: '600', letterSpacing: -1 },
+  unit: { fontSize: 16, letterSpacing: 0 },
+  salt: { fontSize: 16, lineHeight: 23, fontWeight: '600', paddingBottom: 13 },
+  muchSalt: { color: colors.saltText },
+  saltNote: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  servings: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  servingsLabel: { flexShrink: 1, fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  step: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
+  count: { flexShrink: 1, minHeight: 52, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, borderWidth: 1,
+    borderColor: colors.inputBorder, backgroundColor: colors.background, fontSize: 22, fontWeight: '600', textAlign: 'center' },
   meals: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  meal: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 22, backgroundColor: colors.control },
+  meal: { flexGrow: 1, maxWidth: '100%', minHeight: 44, paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center',
+    justifyContent: 'center', borderRadius: 22, backgroundColor: colors.control },
   chosen: { backgroundColor: colors.action },
-  mealText: { color: colors.ink, fontSize: 15 },
-  chosenText: { color: colors.onAction, fontWeight: '600' },
-  figures: { color: colors.ink, fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  mealText: { fontSize: 14, lineHeight: 20, fontWeight: '600', textAlign: 'center' },
+  chosenText: { color: colors.onAction },
+  others: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: -8 },
+  other: { flexGrow: 1, flexBasis: '40%' },
+  dimmed: { opacity: 0.65 },
 });
