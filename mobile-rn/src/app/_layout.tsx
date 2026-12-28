@@ -48,6 +48,8 @@ function Navigation() {
       </Stack.Protected>
       <Stack.Protected guard={destination === 'tabs'}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* Only here: signed out or in setup, an unknown link must fall back to that first screen. */}
+        <Stack.Screen name="+not-found" options={{ headerShown: false }} />
         <Stack.Screen name="profile/index" options={{ title: 'Profile' }} />
         <Stack.Screen name="profile/health" options={{ title: 'Health profile' }} />
         <Stack.Screen name="profile/goal" options={{ title: 'Goal' }} />

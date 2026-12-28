@@ -55,6 +55,7 @@ function subscribe(listener: () => void) {
 
 async function refreshPermission() {
   granted = await hasReminderPermission().catch(() => granted);
+  if (granted) refused = false;
   publish(state.settings, state.ready);
 }
 

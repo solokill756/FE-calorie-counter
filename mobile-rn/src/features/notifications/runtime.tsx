@@ -35,8 +35,14 @@ export function NotificationRuntime() {
       // With cooking set aside, a recipe or pantry notice left over from before goes home too.
       if (data.kind === 'meal' || !features.cooking) {
         // Close what is stacked over the tabs first; navigating alone would add a second copy of them.
-        if (router.canDismiss()) router.dismissAll();
-        router.navigate('/');
+        if (router.canDismiss()) {
+          router.dismissAll();
+          // The router applies this after the next render. A screen that is still there is asking about
+          // unsaved changes, so leave it and the screen below it as they are.
+          setTimeout(() => { if (!router.canDismiss()) router.navigate('/'); }, 0);
+        } else {
+          router.navigate('/');
+        }
       } else if (data.ownerId === owner && data.kind === 'recipe') {
         if (typeof data.recipeId === 'number' && Number.isSafeInteger(data.recipeId) && data.recipeId > 0) {
           router.navigate({ pathname: '/recipes/[id]', params: { id: String(data.recipeId) } });

@@ -242,6 +242,23 @@ test('says when the phone has withdrawn permission and keeps the choice', async 
   await act(async () => { await clearReminder(); });
 });
 
+test('forgets a refusal once permission is granted', async () => {
+  const comeBack = () => act(async () => {
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([, listener]) => listener('active'));
+  });
+  permission(false);
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await result.current.save(evening); });
+  expect(result.current.blocked).toBe(true);
+
+  permission(true);
+  await comeBack();
+  permission(false);
+  await comeBack();
+  expect(result.current.blocked).toBe(false);
+  await act(async () => { await clearReminder(); });
+});
+
 test('opens the phone settings', async () => {
   const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
   const { result } = renderHook(() => useReminder());
