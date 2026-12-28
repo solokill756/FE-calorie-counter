@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,25 +7,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
+import {
+  createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal, type RecentEntry,
+} from '../../features/diary/api';
+import { EatAgain } from '../../features/diary/eat-again';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { useOtherDay } from '../../features/diary/other-day';
+import { useRequestIds } from '../../features/diary/request-ids';
+import { mealPlace, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
+import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientFields } from '../../features/nutrition/fields';
 import { saltG } from '../../features/nutrition/salt';
+import { ApiError } from '../../lib/api-client';
 import { features } from '../../lib/features';
 import { formatDisplayNumber } from '../../lib/format-display-number';
-import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
+import { localDateKey, parseLocalDate } from '../../lib/local-date';
 
-type DateRange = { from: string; to: string };
 type LogEntry =
   | { kind: 'food'; item: FoodDetails; amount: number; size: number; custom: boolean; meal: Meal }
-  | { kind: 'meal'; item: SavedMeal; amount: number; meal: Meal };
+  | { kind: 'meal'; item: SavedMeal; amount: number; meal: Meal }
+  | { kind: 'again'; item: RecentEntry; meal: Meal };
 
 function defaultServing(food: FoodDetails) {
   const size = Number(food.servingSize);
@@ -58,12 +65,12 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const dateKey = localDateKey(date);
   const today = localDateKey(new Date());
   const otherDay = useOtherDay(dateKey);
+  const { language } = useLabelLanguage();
+  const t = todayCopy[language];
+  const requests = useRequestIds();
   const [meal, setMeal] = useState(initialMeal);
   const [tab, setTab] = useState<LogFoodTab>('All');
   const [choosingMeal, setChoosingMeal] = useState(false);
-  const [editingHistory, setEditingHistory] = useState(false);
-  const [historyRange, setHistoryRange] = useState<DateRange>();
-  const [draftRange, setDraftRange] = useState<DateRange>({ from: nextDate(today, -30), to: today });
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
   const [editingFilters, setEditingFilters] = useState(false);
@@ -71,7 +78,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const [foodDetail, setFoodDetail] = useState<FoodDetails>();
   const [mealDetail, setMealDetail] = useState<SavedMeal>();
   const [portions, setPortions] = useState('1');
-  const [success, setSuccess] = useState<{ text: string; foodId?: number; meal: Meal }>();
+  const [success, setSuccess] = useState<{ text: string; foodId?: number; againKey?: string; meal: Meal }>();
 
   useEffect(() => {
     const handle = setTimeout(() => setSearch(input.trim()), 350);
@@ -96,11 +103,6 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       return page.items.length === 20 ? pages.length + 1 : undefined;
     },
   });
-  const recent = useQuery({
-    queryKey: ['recent-foods', historyRange?.to ?? today, historyRange?.from],
-    queryFn: () => diary.recentFoods(historyRange?.to ?? today, historyRange?.from),
-    enabled: tab === 'All' && !input.trim() && !filters,
-  });
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
@@ -110,6 +112,16 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         const projected = scaledMealNutrients(item, entry.amount);
         if (!(await confirmNutritionLog(() => diary.getDiary(dateKey), projected, profile))) return false;
         await foodApi.logMeal(dateKey, entry.meal, item, entry.amount);
+        await refreshDiaryViews(client, dateKey);
+      } else if (entry.kind === 'again') {
+        const { id, key, nutrients } = entry.item;
+        // Not the id of the entry: after a lost reply the list shows the copy, which has another one.
+        const change = JSON.stringify([dateKey, entry.meal, key]);
+        // A retry was agreed to before, and its food may already be in the diary.
+        const agreed = requests.wasSent(change) || await confirmNutritionLog(() => diary.getDiary(dateKey), nutrients, profile);
+        if (!agreed) return false;
+        await diary.copyEntries({ ids: [id], date: dateKey, meal: entry.meal, requestId: requests.idFor(change) });
+        requests.saved(change);
         await refreshDiaryViews(client, dateKey);
       } else {
         const multiplier = entry.amount * entry.size / defaultServing(entry.item);
@@ -123,12 +135,19 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     },
     onSuccess: (saved, entry) => {
       if (!saved) return;
+      if (entry.kind === 'again') {
+        setSuccess({ text: t.added(entry.item.name || t.unnamed, mealPlace(language, entry.meal, otherDay)),
+          meal: entry.meal, againKey: entry.item.key });
+        return;
+      }
       const name = entry.kind === 'food' ? entry.item.description : entry.item.name;
       setSuccess({ text: 'Added ' + name + ' to ' + mealLabels[entry.meal] + (otherDay ? ` (${otherDay})` : '') + '.',
         meal: entry.meal, foodId: entry.kind === 'food' ? entry.item.id : undefined });
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.custom) setFoodDetail(undefined);
     },
+    // The reply may have been lost after the food was added, or its entry was deleted elsewhere.
+    onError: (_error, entry) => (entry.kind === 'again' ? refreshDiaryViews(client, dateKey) : undefined),
     onSettled: () => { saving.current = false; },
   });
   function log(entry: LogEntry) {
@@ -151,6 +170,11 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     Keyboard.dismiss();
     log({ kind: 'food', item: food, amount: 1, size: defaultServing(food), custom: false, meal });
   }
+  function eatAgain(item: RecentEntry) {
+    setSuccess(undefined);
+    Keyboard.dismiss();
+    log({ kind: 'again', item, meal });
+  }
   function openSavedMeal(savedMeal: SavedMeal) {
     if (save.isPending) return;
     save.reset();
@@ -162,17 +186,17 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     setInput(value);
     if (!value.trim()) setSearch('');
   }
-  function applyHistory() {
-    setHistoryRange(draftRange);
-    setEditingHistory(false);
-    Keyboard.dismiss();
-  }
 
   const searching = Boolean(input.trim()) || Boolean(filters);
   const awaitingSearch = input.trim() !== search;
-  const historyValid = Boolean(parseLocalDate(draftRange.from) && parseLocalDate(draftRange.to) &&
-    draftRange.from <= draftRange.to && draftRange.to <= today);
   const addedId = success?.meal === meal ? success.foodId : undefined;
+  let error: unknown = save.error;
+  if (save.isError && save.variables.kind === 'again') {
+    const { item, meal: place } = save.variables;
+    // Only an answer of the server says that it was not added.
+    const describe = save.error instanceof ApiError ? t.addFailed : t.addUnknown;
+    error = describe(item.name || t.unnamed, mealPlace(language, place, otherDay));
+  }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];
   const renderFood = (food: FoodDetails) => <FoodRow key={food.id} food={food} busy={save.isPending}
     added={addedId === food.id} onOpen={() => openFood(food)} onAdd={() => addFood(food)} />;
@@ -204,27 +228,11 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       </Pressable>}
     </View>}
     {success?.meal === meal && <Text accessibilityLiveRegion="polite" style={styles.success}>{success.text}</Text>}
-    {!mealDetail && !foodDetail && Boolean(save.error) && <View style={styles.error}><Message error={save.error} /></View>}
+    {!mealDetail && !foodDetail && Boolean(error) && <View style={styles.error}><Message error={error} /></View>}
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
       {tab === 'All' ? <>
-        {!searching && <View>
-          <View style={styles.history}>
-            <Text accessibilityRole="header" style={styles.heading}>History</Text>
-            <Pressable accessibilityRole="button" onPress={() => {
-              setDraftRange(historyRange ?? { from: nextDate(today, -30), to: today });
-              setEditingHistory(true);
-            }} style={styles.range}>
-              <MaterialIcons name="calendar-month" size={17} color={foodBlue} />
-              <Text style={styles.rangeText}>{historyRange
-                ? historyRange.from + ' – ' + historyRange.to : 'Select Date Range'}</Text>
-              <MaterialIcons name="keyboard-arrow-down" size={17} color={foodBlue} />
-            </Pressable>
-          </View>
-          {recent.isPending && <Loading />}
-          <Message error={recent.error} retry={() => void recent.refetch()} />
-          {recent.isSuccess && !recent.data.length && <Text style={styles.empty}>No recent foods</Text>}
-          {recent.data?.map(renderFood)}
-        </View>}
+        {!searching && <EatAgain until={today} busy={save.isPending} onAdd={eatAgain}
+          addedKey={success?.meal === meal ? success.againKey : undefined} />}
         <View>
           {!searching && <Text accessibilityRole="header" style={styles.heading}>Suggestions</Text>}
           {(foods.isPending || awaitingSearch) && <Loading />}
@@ -252,14 +260,6 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{mealLabels[slot]}</Text>
         {slot === meal && <MaterialIcons name="check" size={20} color={foodBlue} />}
       </Pressable>)}
-    </LogFoodSheet>
-    <LogFoodSheet title="Select Date Range" open={editingHistory} close={() => setEditingHistory(false)}>
-      <Field label="From Date (YYYY-MM-DD)" value={draftRange.from}
-        onChangeText={(from) => setDraftRange((previous) => ({ ...previous, from }))} />
-      <Field label="To Date (YYYY-MM-DD)" value={draftRange.to}
-        onChangeText={(to) => setDraftRange((previous) => ({ ...previous, to }))} />
-      <Action title="Apply" disabled={!historyValid} onPress={applyHistory} />
-      <Action title="Clear range" variant="text" onPress={() => { setHistoryRange(undefined); setEditingHistory(false); }} />
     </LogFoodSheet>
     <LogFoodSheet title={mealDetail?.name ?? 'Portions'} open={Boolean(mealDetail)}
       close={() => { if (!save.isPending) setMealDetail(undefined); }}>
@@ -399,11 +399,7 @@ const styles = StyleSheet.create({
   searchHeader: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 24 },
   quick: { flexDirection: 'row', marginRight: 16 },
   content: { paddingHorizontal: 20, paddingTop: 7, paddingBottom: 40, gap: 20 },
-  history: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   heading: { fontSize: 18, fontWeight: '600', color: colors.ink },
-  range: { minHeight: 44, borderWidth: 1, borderColor: '#BBDEFB', backgroundColor: '#E3F2FD', borderRadius: 8,
-    flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12 },
-  rangeText: { color: foodBlue, fontSize: 13, fontWeight: '500' },
   mealRow: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   mealOption: { fontSize: 16, color: colors.ink },

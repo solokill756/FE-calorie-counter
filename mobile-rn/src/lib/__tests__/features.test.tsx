@@ -60,7 +60,7 @@ beforeEach(() => {
       totalCalories: 800, targetCalories: 2000, exercises: [{ id: 1, name: 'Walk', duration: 30, caloriesBurned: 120 }],
     }),
     searchFoods: async () => ({ items: [] }),
-    recentFoods: async () => [],
+    recentEntries: async () => [],
   } as unknown as ReturnType<typeof createDiaryApi>);
 });
 

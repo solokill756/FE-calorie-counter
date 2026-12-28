@@ -1,5 +1,5 @@
 import type { LabelLanguage } from '../labels/language';
-import type { Meal } from './api';
+import type { Meal, RecentEntry } from './api';
 import { UnknownOutcomeError } from './confirm-save';
 
 type TodayCopy = {
@@ -26,7 +26,8 @@ type TodayCopy = {
   addTo: (meal: string) => string;
   unnamed: string;
   remove: string;
-  removeEntry: (name: string) => string;
+  /** What a tap on an entry opens. */
+  editEntry: string;
   removeQuestion: string;
   cancel: string;
   water: string;
@@ -41,6 +42,26 @@ type TodayCopy = {
   removeFailed: string;
   saveUnknown: string;
   removeUnknown: string;
+  close: string;
+  servings: string;
+  servingSize: (unit?: string) => string;
+  meal: string;
+  save: string;
+  saving: string;
+  entryGone: string;
+  /** Copies a meal from the day before the one on screen. */
+  copyYesterday: string;
+  copyFrom: (day: string) => string;
+  copyFailed: string;
+  copyUnknown: string;
+  again: string;
+  againEntry: (name: string) => string;
+  againEmpty: string;
+  portions: (count: string) => string;
+  /** `place` comes from `mealPlace`. */
+  added: (name: string, place: string) => string;
+  addFailed: (name: string, place: string) => string;
+  addUnknown: (name: string, place: string) => string;
 };
 
 const weekdays = {
@@ -73,7 +94,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addTo: (meal) => `Thêm vào ${meal.toLowerCase()}`,
     unnamed: 'Món không tên',
     remove: 'Xoá',
-    removeEntry: (name) => `Xoá ${name}`,
+    editEntry: 'Sửa hoặc xoá',
     removeQuestion: 'Xoá món này?',
     cancel: 'Huỷ',
     water: 'Nước',
@@ -88,6 +109,24 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeFailed: 'Chưa xoá được. Hãy thử lại.',
     saveUnknown: 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.',
     removeUnknown: 'Chưa rõ đã xoá chưa. Hãy kiểm tra lại.',
+    close: 'Đóng',
+    servings: 'Số phần',
+    servingSize: (unit) => `Lượng mỗi phần${unit ? ` (${unit})` : ''}`,
+    meal: 'Bữa',
+    save: 'Lưu',
+    saving: 'Đang lưu',
+    entryGone: 'Món này không còn trong nhật ký.',
+    copyYesterday: 'Chép bữa này từ hôm qua',
+    copyFrom: (day) => `Chép bữa này từ ${day}`,
+    copyFailed: 'Chưa chép được. Hãy thử lại.',
+    copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa. Thử lại cũng chỉ chép một lần.',
+    again: 'Ăn lại',
+    againEntry: (name) => `Ăn lại ${name}`,
+    againEmpty: 'Chưa ghi món nào trong 30 ngày qua.',
+    portions: (count) => `${count} phần`,
+    added: (name, place) => `Đã thêm ${name} vào ${place}.`,
+    addFailed: (name, place) => `Chưa thêm được ${name} vào ${place}. Hãy thử lại.`,
+    addUnknown: (name, place) => `Mất kết nối, chưa rõ đã thêm ${name} vào ${place} hay chưa. Thử lại cũng chỉ thêm một lần.`,
   },
   ja: {
     locale: 'ja-JP',
@@ -112,7 +151,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addTo: (meal) => `${meal}に追加`,
     unnamed: '名前のない食品',
     remove: '削除',
-    removeEntry: (name) => `${name}を削除`,
+    editEntry: '編集または削除',
     removeQuestion: 'この記録を削除しますか？',
     cancel: 'キャンセル',
     water: '水分',
@@ -127,6 +166,25 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeFailed: '削除できませんでした。もう一度お試しください。',
     saveUnknown: '保存できたか確認できません。もう一度ご確認ください。',
     removeUnknown: '削除できたか確認できません。もう一度ご確認ください。',
+    close: '閉じる',
+    servings: '数量（食分）',
+    servingSize: (unit) => `1食分の量${unit ? `（${unit}）` : ''}`,
+    meal: '食事',
+    save: '保存',
+    saving: '保存中',
+    entryGone: 'この記録はもうありません。',
+    copyYesterday: '昨日のこの食事をコピー',
+    copyFrom: (day) => `${day}のこの食事をコピー`,
+    copyFailed: 'コピーできませんでした。もう一度お試しください。',
+    copyUnknown: '通信が切れたため、コピーできたか確認できません。もう一度試しても、二重にはコピーされません。',
+    again: 'もう一度食べる',
+    againEntry: (name) => `${name}をもう一度追加`,
+    againEmpty: '過去30日間の食事の記録はありません。',
+    portions: (count) => `${count}食分`,
+    added: (name, place) => `${place}に${name}を追加しました。`,
+    addFailed: (name, place) => `${place}に${name}を追加できませんでした。もう一度お試しください。`,
+    addUnknown: (name, place) =>
+      `通信が切れたため、${place}に${name}を追加できたか確認できません。もう一度試しても、二重には追加されません。`,
   },
   en: {
     locale: 'en-US',
@@ -151,7 +209,7 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addTo: (meal) => `Add to ${meal.toLowerCase()}`,
     unnamed: 'Unnamed food',
     remove: 'Remove',
-    removeEntry: (name) => `Remove ${name}`,
+    editEntry: 'Edit or remove',
     removeQuestion: 'Remove this food?',
     cancel: 'Cancel',
     water: 'Water',
@@ -166,6 +224,25 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     removeFailed: 'Could not remove it. Please try again.',
     saveUnknown: 'Not sure whether it was saved. Please check.',
     removeUnknown: 'Not sure whether it was removed. Please check.',
+    close: 'Close',
+    servings: 'Servings',
+    servingSize: (unit) => `Serving size${unit ? ` (${unit})` : ''}`,
+    meal: 'Meal',
+    save: 'Save',
+    saving: 'Saving',
+    entryGone: 'This food is no longer in the diary.',
+    copyYesterday: 'Copy this meal from yesterday',
+    copyFrom: (day) => `Copy this meal from ${day}`,
+    copyFailed: 'Could not copy it. Please try again.',
+    copyUnknown: 'The connection was lost, so it may have been copied already. Trying again will not copy it twice.',
+    again: 'Eat again',
+    againEntry: (name) => `Eat ${name} again`,
+    againEmpty: 'Nothing logged in the last 30 days.',
+    portions: (count) => `${count} ${count === '1' ? 'serving' : 'servings'}`,
+    added: (name, place) => `Added ${name} to ${place}.`,
+    addFailed: (name, place) => `Could not add ${name} to ${place}. Please try again.`,
+    addUnknown: (name, place) =>
+      `The connection was lost, so ${name} may already be in ${place}. Trying again will not add it twice.`,
   },
 };
 
@@ -182,7 +259,31 @@ export function spoken(language: LabelLanguage, text: string) {
   return text.replaceAll('—', todayCopy[language].unknown);
 }
 
+/** A number for an input: no grouping, and the decimal sign of the language. */
+export function typedNumber(language: LabelLanguage, value: number) {
+  return language === 'vi' ? String(value).replace('.', ',') : String(value);
+}
+
+/** Energy and salt, for an entry. */
+export function figuresText(language: LabelLanguage, calories: number | undefined, saltGrams: number | undefined) {
+  const salt = showNumber(language, saltGrams, 1) + (saltGrams === undefined ? '' : ' g');
+  return `${showNumber(language, calories)} kcal · ${todayCopy[language].salt} ${salt}`;
+}
+
+export function amountText(language: LabelLanguage, { servings, size, unit }: RecentEntry['amount']) {
+  const count = typedNumber(language, servings);
+  // A saved meal is logged with the unit "meal" and size 1.
+  if (size === undefined || unit === 'meal') return todayCopy[language].portions(count);
+  const serving = [typedNumber(language, size), unit].filter(Boolean).join(' ');
+  return servings === 1 ? serving : `${count} × ${serving}`;
+}
+
+/** A meal inside a sentence, with its day when that is not today (`useOtherDay`). */
+export function mealPlace(language: LabelLanguage, meal: Meal, otherDay?: string) {
+  return todayCopy[language].meals[meal].toLowerCase() + (otherDay ? ` (${otherDay})` : '');
+}
+
 /** What to say about a failed `confirmSave`. */
-export function failureText(language: LabelLanguage, error: unknown, action: 'save' | 'remove' = 'save') {
+export function failureText(language: LabelLanguage, error: unknown, action: 'save' | 'remove' | 'copy' = 'save') {
   return todayCopy[language][`${action}${error instanceof UnknownOutcomeError ? 'Unknown' : 'Failed'}`];
 }

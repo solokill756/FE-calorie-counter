@@ -1,0 +1,206 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
+import { Alert } from 'react-native';
+import SearchFood from '../../../app/food/search';
+import { ApiError } from '../../../lib/api-client';
+import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
+import { createDiaryApi } from '../api';
+import { todayCopy } from '../today-copy';
+
+const mockRequest = jest.fn();
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
+  useLocalSearchParams: () => ({ date: '2026-12-26', meal: 'breakfast' }),
+}));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: {} }) }));
+
+type Log = Record<string, unknown> & { id: number };
+const rice: Log = {
+  id: 40, foodId: 7, foodName: 'Cơm nắm', calories: 180, sodiumMg: 400, numberOfServings: 1.5, servingSize: 100, unit: 'g',
+};
+const tea: Log = { id: 39, foodId: null, foodName: 'Trà', calories: 90, sodiumMg: 0, numberOfServings: 1, servingSize: null };
+
+let logs: Log[];
+let answerCopy: () => Promise<unknown>;
+let client: QueryClient;
+
+const copies = () => mockRequest.mock.calls.filter(([path]) => path === 'api/LogFood/copy').map(([, options]) => options.body);
+const again = (name = 'Cơm nắm') => screen.findByRole('button', { name: new RegExp(`^Ăn lại ${name}`) });
+const ready = () => waitFor(() => expect(screen.getByRole('button', { name: /^Ăn lại Cơm nắm/ })).toBeEnabled());
+const lostReply = () => new TypeError('Network request failed');
+
+async function open(language: LabelLanguage = 'vi') {
+  await AsyncStorage.setItem('label-language', language);
+  client = new QueryClient({ defaultOptions: {
+    queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
+  } });
+  render(<QueryClientProvider client={client}><SearchFood /></QueryClientProvider>);
+}
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 27, 12) });
+  jest.clearAllMocks();
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
+  await AsyncStorage.clear();
+  resetLanguageForTests();
+  logs = [rice, tea];
+  answerCopy = async () => ({ ids: [50] });
+  mockRequest.mockReset();
+  mockRequest.mockImplementation(async (path: string, options?: { query?: { page: number; pageSize: number } }) => {
+    if (path === 'api/LogFood/copy') return answerCopy();
+    if (path === 'api/LogFood') {
+      const { page, pageSize } = options!.query!;
+      return { items: logs.slice((page - 1) * pageSize, page * pageSize), total: logs.length };
+    }
+    if (path === 'api/Food') return { items: [] };
+    return { totalCalories: 0, mealGroups: [] };
+  });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+test('lists at most 20 different foods of the last 30 days, the newest first, quick entries too', async () => {
+  const filler = Array.from({ length: 130 }, (_, index) => ({ ...rice, id: 300 - index, foodName: 'Cơm nắm' }));
+  const others = Array.from({ length: 25 }, (_, index) => ({ ...rice, id: 100 - index, foodId: 100 + index, foodName: `Món ${index}` }));
+  const request = jest.fn(async (_path: string, options: { query: { page: number; pageSize: number } }) => {
+    const all = [...filler, tea, { ...tea, id: 38, foodName: 'trà ' }, ...others];
+    const { page, pageSize } = options.query;
+    return { items: all.slice((page - 1) * pageSize, page * pageSize), total: all.length };
+  });
+  const entries = await createDiaryApi({ request } as never).recentEntries('2026-12-27');
+  expect(request).toHaveBeenCalledWith('api/LogFood', { query: {
+    startDate: '2026-11-27', endDate: '2026-12-27', page: 1, pageSize: 100, includeQuickAdd: true,
+  } });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(entries).toHaveLength(20);
+  expect(entries.slice(0, 3)).toEqual([
+    expect.objectContaining({ id: 300, name: 'Cơm nắm', calories: 180, saltG: 1, amount: { servings: 1.5, size: 100, unit: 'g' } }),
+    expect.objectContaining({ id: 39, name: 'Trà', calories: 90, saltG: undefined, amount: { servings: 1, size: undefined, unit: undefined } }),
+    expect.objectContaining({ id: 100, name: 'Món 0' }),
+  ]);
+});
+
+test('keeps unnamed quick entries with different energy apart', async () => {
+  const request = async () => ({ total: 3, items: [
+    { ...tea, id: 3, foodName: 'Quick add' }, { ...tea, id: 2, foodName: 'Quick add', calories: 500 },
+    { ...tea, id: 1, foodName: 'Quick add' },
+  ] });
+  const entries = await createDiaryApi({ request } as never).recentEntries('2026-12-27');
+  expect(entries.map(({ id }) => id)).toEqual([3, 2]);
+});
+
+test('logs with one tap to the day and meal chosen, once for a double tap', async () => {
+  let finish!: () => void;
+  answerCopy = () => new Promise<void>((resolve) => { finish = resolve; });
+  await open();
+  expect(await screen.findByText('180 kcal · Muối 1,0 g · 1,5 × 100 g')).toBeOnTheScreen();
+  expect(screen.getByText('90 kcal · Muối — · 1 phần')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: /select meal/i }));
+  fireEvent.press(screen.getByRole('button', { name: 'Lunch' }));
+  client.setQueryData(['advice', 1], 'old');
+  fireEvent.press(await again());
+  fireEvent.press(await again());
+  await waitFor(() => expect(copies()).toHaveLength(1));
+  expect(copies()).toEqual([{ ids: [40], loggedOn: '2026-12-26', meal: 'lunch', requestId: 'request-1' }]);
+  await act(async () => { finish(); });
+  expect(await screen.findByText('Đã thêm Cơm nắm vào bữa trưa (T7 26/12).')).toBeOnTheScreen();
+  expect(copies()).toHaveLength(1);
+  expect(client.getQueryState(['advice', 1])?.isInvalidated).toBe(true);
+});
+
+test('repeats a lost request with the same id, even when the list now shows the copy, and a later tap is new', async () => {
+  answerCopy = async () => {
+    // The copy did arrive: it is now the newest entry of this food.
+    logs = [{ ...rice, id: 50 }, ...logs];
+    throw lostReply();
+  };
+  await open();
+  fireEvent.press(await again());
+  expect(await screen.findByText('Mất kết nối, chưa rõ đã thêm Cơm nắm vào bữa sáng (T7 26/12) hay chưa. Thử lại cũng chỉ thêm một lần.'))
+    .toBeOnTheScreen();
+  expect(screen.queryByText('Network request failed')).toBeNull();
+  answerCopy = async () => ({ ids: [50] });
+  await ready();
+  fireEvent.press(await again());
+  expect(await screen.findByText('Đã thêm Cơm nắm vào bữa sáng (T7 26/12).')).toBeOnTheScreen();
+  await ready();
+  fireEvent.press(await again());
+  await waitFor(() => expect(copies()).toHaveLength(3));
+  expect(copies().map(({ requestId }) => requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+});
+
+test('takes another meal after an error as a new request, and going back as the old one', async () => {
+  answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
+  await open();
+  const tap = async () => {
+    const count = copies().length;
+    await ready();
+    fireEvent.press(await again());
+    await waitFor(() => expect(copies()).toHaveLength(count + 1));
+    await ready();
+  };
+  const choose = (from: string, to: string) => {
+    fireEvent.press(screen.getByRole('button', { name: `Select meal: ${from}` }));
+    fireEvent.press(screen.getByRole('button', { name: to }));
+  };
+  await tap();
+  expect(await screen.findByText('Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.')).toBeOnTheScreen();
+  choose('Breakfast', 'Lunch');
+  await tap();
+  choose('Lunch', 'Breakfast');
+  await tap();
+  expect(copies().map(({ meal, requestId }) => [meal, requestId])).toEqual([
+    ['breakfast', 'request-1'], ['lunch', 'request-2'], ['breakfast', 'request-1'],
+  ]);
+});
+
+test('asks before going over a limit, but not again for a retry', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  logs = [{ ...rice, sodiumMg: 4000 }];
+  answerCopy = async () => { throw lostReply(); };
+  await open();
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  act(() => alert.mock.calls[0][2]![0].onPress!());
+  await ready();
+  expect(copies()).toHaveLength(0);
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
+  act(() => alert.mock.calls[1][2]![1].onPress!());
+  await waitFor(() => expect(copies()).toHaveLength(1));
+  await ready();
+  fireEvent.press(await again());
+  await waitFor(() => expect(copies()).toHaveLength(2));
+  expect(alert).toHaveBeenCalledTimes(2);
+});
+
+test.each<LabelLanguage>(['vi', 'ja', 'en'])('says in %s when there is nothing or it cannot be loaded', async (language) => {
+  const t = todayCopy[language];
+  logs = [];
+  await open(language);
+  expect(await screen.findByText(t.againEmpty)).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: t.again })).toBeOnTheScreen();
+  expect(screen.queryByText(/history|date range/i)).toBeNull();
+  screen.unmount();
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: object) => {
+    if (path === 'api/LogFood') throw lostReply();
+    return answer(path, options);
+  });
+  await open(language);
+  expect(await screen.findByText(t.loadFailed)).toBeOnTheScreen();
+  mockRequest.mockImplementation(answer);
+  fireEvent.press(screen.getByRole('button', { name: t.retry }));
+  expect(await screen.findByText(t.againEmpty)).toBeOnTheScreen();
+});

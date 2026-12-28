@@ -21,7 +21,7 @@ jest.mock('../api', () => ({
   ...jest.requireActual('../api'),
   createDiaryApi: () => ({
     searchFoods: async () => ({ items: [] }),
-    recentFoods: async () => [],
+    recentEntries: async () => [],
   }),
 }));
 

@@ -10,6 +10,8 @@ import {
   createDiaryApi, entriesForMeal, entryName, known, knownTotals, meals, refreshDiaryViews, type Dashboard, type Diary,
 } from '../../features/diary/api';
 import { confirmSave } from '../../features/diary/confirm-save';
+import { CopyMealRow, useCopyMeal } from '../../features/diary/copy-meal';
+import { EntrySheet, type EditedEntry } from '../../features/diary/entry-sheet';
 import { showDay, useHeldDay, useShownDay } from '../../features/diary/shown-day';
 import { failureText, showNumber, spoken, todayCopy } from '../../features/diary/today-copy';
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
@@ -68,6 +70,13 @@ export default function Today() {
   const { date, isToday } = useShownDay();
   const diary = useQuery({ queryKey: ['diary', date], queryFn: () => service.getDiary(date) });
   const dashboard = useQuery({ queryKey: ['dashboard', date], queryFn: () => service.getDashboard(date) });
+  const dayBefore = nextDate(date, -1);
+  const before = useQuery({
+    queryKey: ['diary', dayBefore], queryFn: () => service.getDiary(dayBefore),
+    enabled: Boolean(diary.data && meals.some((meal) => !entriesForMeal(diary.data, meal).length)),
+  });
+  const copy = useCopyMeal();
+  const [editing, setEditing] = useState<EditedEntry>();
   const [refreshing, setRefreshing] = useState(false);
   // Kept by day, so a note that is being written stays with its day at midnight.
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
@@ -104,13 +113,14 @@ export default function Today() {
 
   const failures = [
     remove.isError && { of: 'remove', day: remove.variables.day, text: failureText(language, remove.error, 'remove') },
+    copy.isError && { of: 'copy', day: copy.variables.day, text: failureText(language, copy.error, 'copy') },
     addWater.isError && { of: 'water', day: addWater.variables.day, text: failureText(language, addWater.error) },
     saveNote.isError && { of: 'note', day: saveNote.variables.day, text: failureText(language, saveNote.error) },
   ].filter((failure) => failure !== false);
   const failureOf = (of: string) => failures.find((failure) => failure.of === of && failure.day === date)?.text;
 
   function load() {
-    return Promise.all([diary.refetch(), dashboard.refetch()]);
+    return Promise.all([diary.refetch(), dashboard.refetch(), before.refetch()]);
   }
 
   async function refresh() {
@@ -120,13 +130,16 @@ export default function Today() {
     setRefreshing(false);
   }
 
-  function confirmRemoval(id: number, name: string) {
+  function confirmRemoval({ entry: { id }, day }: EditedEntry, name: string) {
     if (asking.current) return;
     asking.current = true;
     const done = () => { asking.current = false; };
     Alert.alert(t.removeQuestion, name, [
       { text: t.cancel, style: 'cancel', onPress: done },
-      { text: t.remove, style: 'destructive', onPress: () => remove.mutate({ id, day: date }, { onSettled: done }) },
+      { text: t.remove, style: 'destructive', onPress: () => {
+        setEditing(undefined);
+        remove.mutate({ id, day }, { onSettled: done });
+      } },
     ], { onDismiss: done });
   }
 
@@ -174,12 +187,16 @@ export default function Today() {
             {entriesForMeal(data, meal).map((entry) => {
               const name = entryName(entry, t.unnamed);
               const energy = showNumber(language, known(entry.calories)) + ' kcal';
-              return <View key={entry.id} style={styles.entry}>
-                <Text accessibilityLabel={`${name}, ${spoken(language, energy)}`} style={styles.entryText}>{name} · {energy}</Text>
-                <IconAction label={t.removeEntry(name)} icon="delete-outline" color={colors.muted}
-                  disabled={remove.isPending} onPress={() => confirmRemoval(entry.id, name)} />
-              </View>;
+              return <Pressable key={entry.id} accessibilityRole="button" accessibilityHint={t.editEntry}
+                accessibilityLabel={`${name}, ${spoken(language, energy)}`} onPress={() => setEditing({ entry, meal, day: date })}
+                style={({ pressed }) => [styles.entry, pressed && styles.pressed]}>
+                <Text style={styles.entryText}>{name} · {energy}</Text>
+              </Pressable>;
             })}
+            {!entriesForMeal(data, meal).length && <CopyMealRow meal={meal} from={{ date: dayBefore, diary: before.data }}
+              isToday={isToday} language={language} copying={copy.isPending}
+              failure={copy.variables?.meal === meal ? failureOf('copy') : undefined}
+              onCopy={(ids) => copy.start({ day: date, meal, ids })} />}
           </Card>)}
           <WaterRow date={date} water={data.waterLog} language={language} saving={addWater.isPending}
             failure={failureOf('water')} onAdd={addGlass} />
@@ -192,6 +209,8 @@ export default function Today() {
           </Card>
         </>}
       </ScrollView>
+      {editing && <EntrySheet key={editing.entry.id} {...editing} removing={remove.isPending}
+        onRemove={(name) => confirmRemoval(editing, name)} onClose={() => setEditing(undefined)} />}
     </SafeAreaView>
   );
 }
@@ -212,6 +231,6 @@ const styles = StyleSheet.create({
   mealTitle: { flexShrink: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },
   add: { minWidth: 48, minHeight: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'flex-end' },
   addText: { color: colors.action, fontSize: 15, fontWeight: '600' },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  entryText: { flex: 1, color: colors.ink, fontSize: 16, lineHeight: 23 },
+  entry: { minHeight: 44, justifyContent: 'center' },
+  entryText: { color: colors.ink, fontSize: 16, lineHeight: 23 },
 });
