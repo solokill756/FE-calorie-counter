@@ -29,6 +29,7 @@ jest.mock('expo-router', () => ({
     mockTitle(options.title);
     return <>{options.headerTitle?.()}{options.headerLeft?.()}{options.headerRight?.()}</>;
   } },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: null }) }));
@@ -110,17 +111,15 @@ describe.each(['vi', 'ja'] as const)('in %s nothing stays English', (language) =
     await show(language, <SearchFood />);
     expect(await screen.findByRole('button', { name: '101' })).toBeOnTheScreen();
     expectNoEnglish(language);
-    press(t.search.chosenMeal(today.meals.lunch));
-    expectNoEnglish(language);
-    press(today.meals.dinner);
+    fireEvent.press(screen.getByRole('radio', { name: today.meals.dinner }));
     press(t.filters.title);
     press(today.salt);
     fireEvent.changeText(screen.getByLabelText(t.filters.min(today.salt, 'g')), '-');
     expectNoEnglish(language);
     press(today.close);
     press('101');
-    // The one in the header is behind the portion screen.
-    fireEvent.press(screen.getAllByRole('button', { name: t.search.chosenMeal(today.meals.dinner) }).at(-1)!);
+    // The first one is on the page behind the sheet.
+    expect(screen.getAllByRole('radio', { name: today.meals.dinner }).at(-1)).toBeChecked();
     expectNoEnglish(language);
     expect(screen.getByText('1.1 g'.replace('.', language === 'vi' ? ',' : '.'))).toBeOnTheScreen();
   });
@@ -130,7 +129,7 @@ describe.each(['vi', 'ja'] as const)('in %s nothing stays English', (language) =
     await show(language, <SearchFood />);
     expect(await screen.findByText(t.search.loadFailed)).toBeOnTheScreen();
     expectNoEnglish(language);
-    fireEvent.press(screen.getByRole('tab', { name: t.search.tabs.Mine }));
+    fireEvent.press(screen.getByRole('button', { name: t.search.mine }));
     expect(await screen.findByText(t.mine.foodsFailed)).toBeOnTheScreen();
     expect(await screen.findByText(t.mine.mealsFailed)).toBeOnTheScreen();
     expectNoEnglish(language);
@@ -139,7 +138,7 @@ describe.each(['vi', 'ja'] as const)('in %s nothing stays English', (language) =
   test('in the list of own foods and meals', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await show(language, <SearchFood />);
-    fireEvent.press(screen.getByRole('tab', { name: t.search.tabs.Mine }));
+    fireEvent.press(screen.getByRole('button', { name: t.search.mine }));
     expect(await screen.findByRole('button', { name: t.mine.kinds.food.edit('101, 202') })).toBeOnTheScreen();
     expectNoEnglish(language);
     press(t.mine.kinds.meal.remove('404'));
@@ -152,7 +151,7 @@ describe.each(['vi', 'ja'] as const)('in %s nothing stays English', (language) =
   test('in quick add', async () => {
     await show(language, <QuickFood />);
     expect(mockTitle).toHaveBeenLastCalledWith(t.quick.title);
-    press(t.search.chosenMeal(today.meals.lunch));
+    expect(screen.getByRole('radio', { name: today.meals.lunch })).toBeChecked();
     expectNoEnglish(language);
     screen.unmount();
     await show(language, <QuickFood />, { date: 'x' });
@@ -234,7 +233,7 @@ test.each([
 ])('says why the previous meal was not copied: %s', async (_, failure, text) => {
   serve((path) => { if (path === 'api/Meal/copy-previous') throw failure; });
   await show('vi', <SearchFood />);
-  fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Của tôi' }));
   press('Chép bữa đã lưu gần nhất');
   expect(await screen.findByText(text)).toBeOnTheScreen();
   expect(posts()[0][1].body).toEqual({ name: 'Bản sao bữa trưa' });
@@ -246,7 +245,7 @@ test.each([
 ])('says what is known about a delete when %s, and reads the list again when it is not', async (_, failure, text) => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await show('vi', <SearchFood />);
-  fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Của tôi' }));
   await screen.findByRole('button', { name: 'Xoá bữa ăn: 404' });
   let gone = false;
   serve((path, options) => {

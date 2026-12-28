@@ -11,7 +11,7 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: jest.requireActual('react-native').View }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
+  Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ date: '2026-12-28', meal: 'lunch' }),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: null }) }));

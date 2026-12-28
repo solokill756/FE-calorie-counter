@@ -1,18 +1,17 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useId, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, Message, Text, TextInput } from '../../components/ui';
+import { Keyboard } from 'react-native';
+import { Action, Field, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { entryKey, hundredths, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { logNew } from '../../features/diary/log-new';
 import { mealForTime } from '../../features/diary/meal-for-time';
-import { OtherDay, useOtherDay } from '../../features/diary/other-day';
+import { OtherDay } from '../../features/diary/other-day';
 import { failureText, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi } from '../../features/food/api';
 import { foodCopy, withUnit } from '../../features/food/food-copy';
+import { Columns, FormPage, MealPills } from '../../features/food/log-food-controls';
 import { useLabelLanguage } from '../../features/labels/language';
 import { nutrientNames } from '../../features/nutrition/nutrient-names';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -27,7 +26,6 @@ export default function QuickFood() {
   const names = nutrientNames[language];
   const { date = '', meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
   const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? mealForTime(new Date()));
-  const [showMeals, setShowMeals] = useState(false);
   const [name, setName] = useState('');
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
@@ -37,7 +35,6 @@ export default function QuickFood() {
   const parse = (value: string) => Number(value.trim().replace(',', '.'));
   const valid = parse(calories) > 0 && [calories, protein, carbs, fat, salt].map(parse).every((value) => Number.isFinite(value) && value >= 0);
   const day = parseLocalDate(date);
-  const otherDay = useOtherDay(date);
   // The same entry in a form that is opened again is meant as another one.
   const form = useId();
   // isPending reaches the screen a moment late; this stops a second tap at once.
@@ -72,101 +69,30 @@ export default function QuickFood() {
     },
   });
   const canSave = Boolean(valid && day && !save.isPending);
-  return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{
-        title: copy.quick.title,
-        headerRight: () => (
-          <Pressable accessibilityRole="button" accessibilityLabel={copy.portion.add} disabled={!canSave}
-            style={styles.headerAction} onPress={() => {
-              if (saving.current) return;
-              saving.current = true;
-              Keyboard.dismiss();
-              save.mutate();
-            }}>
-            {save.isPending ? <ActivityIndicator color={colors.action} /> :
-              <MaterialIcons name="check" size={25} color={canSave ? colors.action : colors.muted} />}
-          </Pressable>
-        ),
-      }} />
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[selectedMeal])} accessibilityValue={{ text: otherDay }}
-          style={[styles.row, styles.mealRow]} disabled={save.isPending}
-          onPress={() => { Keyboard.dismiss(); setShowMeals(true); }}>
-          <Text style={styles.label}>{t.meal}</Text>
-          <View><Text style={styles.selectedMeal}>{t.meals[selectedMeal]}</Text><OtherDay date={date} /></View>
-        </Pressable>
-        <View style={styles.fields}>
-          <QuickField label={copy.quick.name} hint={copy.quick.optional} value={name} onChangeText={setName} text />
-          <QuickField label={withUnit(language, names.calories, 'kcal')} hint={copy.quick.caloriesHint} value={calories} onChangeText={setCalories} />
-          <QuickField label={withUnit(language, names.totalFatG, 'g')} hint={copy.quick.optional} value={fat} onChangeText={setFat} />
-          <QuickField label={withUnit(language, names.totalCarbohydratesG, 'g')} hint={copy.quick.optional} value={carbs} onChangeText={setCarbs} />
-          <QuickField label={withUnit(language, names.proteinG, 'g')} hint={copy.quick.optional} value={protein} onChangeText={setProtein} />
-          <QuickField label={withUnit(language, names.sodiumMg, 'g')} hint={copy.quick.optional} value={salt} onChangeText={setSalt} />
-        </View>
-        {(save.isError || !day) && <View style={styles.feedback}>
-          <Message error={save.isError ? failureText(language, save.error) : copy.search.badDay} />
-        </View>}
-      </ScrollView>
-      <Modal visible={showMeals} transparent animationType="slide" onRequestClose={() => setShowMeals(false)}>
-        <View style={styles.overlay}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t.close}
-            style={StyleSheet.absoluteFill} onPress={() => setShowMeals(false)} />
-          <SafeAreaView edges={['bottom']} style={styles.sheet} accessibilityViewIsModal>
-            <View style={styles.handle} />
-            <Text accessibilityRole="header" style={styles.sheetTitle}>{copy.search.chooseMeal}</Text>
-            {meals.map((option) => {
-              const selected = option === selectedMeal;
-              const color = selected ? colors.action : colors.ink;
-              return (
-                <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }}
-                  style={styles.mealOption} onPress={() => { setSelectedMeal(option); setShowMeals(false); }}>
-                  <MaterialIcons name={mealIcons[option]} size={24} color={color} />
-                  <Text style={[styles.optionLabel, { color }]}>{t.meals[option]}</Text>
-                  {selected && <MaterialIcons name="check" size={20} color={colors.action} />}
-                </Pressable>
-              );
-            })}
-          </SafeAreaView>
-        </View>
-      </Modal>
-    </View>
-  );
+  function submit() {
+    if (saving.current) return;
+    saving.current = true;
+    Keyboard.dismiss();
+    save.mutate();
+  }
+  const optional = (label: string, value: string, change: (value: string) => void) => <Field label={label}
+    accessibilityHint={copy.quick.optional} keyboardType="decimal-pad" value={value} onChangeText={change} />;
+  return <FormPage footer={<>
+    <Message error={save.isError ? failureText(language, save.error) : !day && copy.search.badDay} />
+    <Action title={save.isPending ? t.saving : copy.portion.add} disabled={!canSave} onPress={submit} />
+  </>}>
+    <Stack.Screen options={{ title: copy.quick.title }} />
+    <OtherDay date={date} />
+    <MealPills meal={selectedMeal} change={setSelectedMeal} disabled={save.isPending} />
+    <Field label={withUnit(language, names.calories, 'kcal')} hint={copy.quick.caloriesHint} keyboardType="decimal-pad"
+      value={calories} onChangeText={setCalories} />
+    <Field label={copy.quick.name} hint={copy.quick.optional} value={name} onChangeText={setName} />
+    <SectionTitle>{copy.quick.ifKnown}</SectionTitle>
+    <Columns>
+      {optional(withUnit(language, names.sodiumMg, 'g'), salt, setSalt)}
+      {optional(withUnit(language, names.proteinG, 'g'), protein, setProtein)}
+      {optional(withUnit(language, names.totalFatG, 'g'), fat, setFat)}
+      {optional(withUnit(language, names.totalCarbohydratesG, 'g'), carbs, setCarbs)}
+    </Columns>
+  </FormPage>;
 }
-
-function QuickField({ label, hint, value, onChangeText, text }: {
-  label: string; hint: string; value: string; onChangeText(value: string): void; text?: boolean;
-}) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} keyboardType={text ? 'default' : 'decimal-pad'}
-        placeholder={hint}
-        value={value} onChangeText={onChangeText} style={styles.input} />
-    </View>
-  );
-}
-
-const mealIcons = {
-  breakfast: 'wb-sunny', lunch: 'light-mode', dinner: 'nights-stay', snack: 'local-cafe',
-} as const;
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { paddingBottom: 28 },
-  headerAction: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  row: { backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: 16, gap: 12 },
-  mealRow: { minHeight: 52, justifyContent: 'space-between' },
-  label: { flex: 2, color: colors.ink, fontSize: 16, fontWeight: '500' },
-  selectedMeal: { color: colors.action, fontSize: 16, fontWeight: '500' },
-  fields: { marginTop: 8, gap: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-  input: { flex: 3, minHeight: 48, textAlign: 'right', fontSize: 16, color: colors.ink },
-  feedback: { padding: 16 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
-  sheet: { paddingTop: 16, backgroundColor: colors.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
-  handle: { width: 40, height: 4, alignSelf: 'center', borderRadius: 2, backgroundColor: colors.inputBorder },
-  sheetTitle: { color: colors.ink, fontSize: 18, fontWeight: '600', textAlign: 'center', marginVertical: 20 },
-  mealOption: { paddingHorizontal: 24, paddingVertical: 15, flexDirection: 'row', gap: 16, alignItems: 'center' },
-  optionLabel: { flex: 1, fontWeight: '500', fontSize: 16 },
-});

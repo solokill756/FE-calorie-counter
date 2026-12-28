@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactElement } from 'react';
-import { Alert } from 'react-native';
+import { Alert, BackHandler } from 'react-native';
 import MyFood from '../../../app/food/my';
 import SearchFood from '../../../app/food/search';
 import SavedMeals from '../../../app/meals';
@@ -23,7 +23,8 @@ jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('../../../lib/media-upload', () => ({ pickImage: jest.fn(), uploadImage: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
-  Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
+  Stack: { Screen: ({ options }: { options: { headerLeft?: () => React.ReactNode } }) => options.headerLeft?.() ?? null },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
@@ -64,6 +65,7 @@ function serve(before?: (path: string, options?: Options) => unknown) {
     if (path === 'api/Food') return page(options?.query?.mineOnly ? foods : []);
     if (path === 'api/Meal') return page(meals);
     if (path === 'api/LogFood') return { items: [] };
+    if (path === 'api/dashboard/today') return {};
     return (path.startsWith('api/Meal') ? meals : foods).find((item) => item.id === id);
   });
 }
@@ -95,7 +97,7 @@ beforeEach(() => {
 describe('the Mine tab', () => {
   async function openMine() {
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     await screen.findByRole('button', { name: riceRow });
     await screen.findByRole('button', { name: mealRow });
   }
@@ -108,9 +110,33 @@ describe('the Mine tab', () => {
   const riceGone = () => waitFor(() => expect(screen.queryAllByRole('button', { name: riceRow }).length).toBe(0));
   beforeEach(() => { jest.spyOn(Alert, 'alert').mockImplementation(() => undefined); });
 
-  test('has two tabs, and lists foods and saved meals together with a label for each kind', async () => {
+  test('has a way back to the search, by the arrow and by the button of the phone', async () => {
+    const listen = jest.spyOn(BackHandler, 'addEventListener');
     await openMine();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.queryByLabelText('Search foods')).toBeNull();
+    press('Go back');
+    expect(screen.getByLabelText('Search foods')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Go back' })).toBeNull();
+    press('Mine');
+    let handled: boolean | null | undefined;
+    act(() => { handled = listen.mock.lastCall![1](); });
+    expect(handled).toBe(true);
+    expect(screen.getByLabelText('Search foods')).toBeOnTheScreen();
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  test('says what the list is for while it is empty', async () => {
+    foods = [];
+    meals = [];
+    show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+    press('Mine');
+    expect(await screen.findByText(foodCopy.en.mine.empty)).toBeOnTheScreen();
+    expect(screen.getByText(foodCopy.en.mine.emptyHint)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Copy Previous Meal' })).toBeEnabled();
+  });
+
+  test('lists foods and saved meals together with a label for each kind', async () => {
+    await openMine();
     expect(screen.getAllByText('Food')).toHaveLength(2);
     expect(screen.getAllByText('Meal')).toHaveLength(1);
   });
@@ -130,8 +156,10 @@ describe('the Mine tab', () => {
 
   test('shows unknown numbers as a dash', async () => {
     await openMine();
-    expect(screen.getByText('Protein 2.5 g • Fat — • Carbs —')).toBeOnTheScreen();
-    expect(screen.getByText('1 cup  —')).toBeOnTheScreen();
+    expect(screen.getByText('Food · 150 kcal · 1 bowl · salt 1.1 g')).toBeOnTheScreen();
+    expect(screen.getByText('Food · — kcal · 1 cup · salt —')).toBeOnTheScreen();
+    expect(screen.getByText('Meal · 230 kcal · salt —')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: soupRow }).props.accessibilityValue).toEqual({ text: 'unknown kcal · 1 cup · salt unknown' });
   });
 
   test('opens the forms to create and edit', async () => {
@@ -205,7 +233,7 @@ describe('the Mine tab', () => {
     confirm();
     await riceGone();
     await act(async () => late[0]({ items: [rice] }));
-    fireEvent.press(screen.getByRole('tab', { name: 'All' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Go back' }));
     await waitFor(() => expect(late).toHaveLength(2));
     expect(screen.queryByRole('button', { name: 'Rice' })).toBeNull();
     await act(async () => late[1]({ items: [] }));
@@ -227,7 +255,7 @@ describe('the Mine tab', () => {
   test('one list failing still shows the other, without saying nothing is saved', async () => {
     serve((path) => { if (path === 'api/Meal') throw new Error('Network request failed'); });
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     expect(await screen.findByRole('button', { name: riceRow })).toBeOnTheScreen();
     expect(await screen.findByText(foodCopy.en.mine.mealsFailed)).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('Search my foods and meals'), 'pizza');
@@ -284,7 +312,7 @@ describe('the Mine tab', () => {
     foods = Array.from({ length: 101 }, (_, index) => ({ id: index + 1, description: `Dish ${index + 1}`, calories: 10 }));
     meals = Array.from({ length: 101 }, (_, index) => ({ id: index + 1, name: `Plate ${index + 1}`, items: [], nutritionSummary: { calories: 20 } }));
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     fireEvent.changeText(await screen.findByLabelText('Search my foods and meals'), '101');
     expect(await screen.findByRole('button', { name: 'Dish 101, Food, 10 kcal' })).toBeOnTheScreen();
     expect(await screen.findByRole('button', { name: 'Plate 101, Meal, 20 kcal' })).toBeOnTheScreen();
@@ -540,7 +568,7 @@ test('a new meal gets its ingredients in the same form', async () => {
 
 test('the meal form does not wait for the meal list, and opens again with the saved values', async () => {
   show(<><SearchFood /><SavedMeals /></>, { edit: '1' });
-  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
   await screen.findByRole('button', { name: mealRow });
   const egg = { id: 9, foodId: 1, quantity: 1, unit: 'bowl', food: rice };
   // The list never answers again.
@@ -570,7 +598,7 @@ describe('after a lost reply', () => {
 
   test('a stored food is in the list', async () => {
     show(<><SearchFood /><MyFood /></>, { edit: 'new' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     await screen.findByRole('button', { name: riceRow });
     serve((path, options) => (options?.method && path === 'api/Food'
       ? lose(() => { foods = [...foods, { ...rice, id: 50, description: 'Onigiri' }]; }) : undefined));
@@ -582,7 +610,7 @@ describe('after a lost reply', () => {
 
   test('a stored meal is in the list', async () => {
     show(<><SearchFood /><SavedMeals /></>, { edit: 'new' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     await screen.findByRole('button', { name: mealRow });
     serve((path, options) => (options?.method && path === 'api/Meal'
       ? lose(() => { meals = [...meals, { ...meals[0], id: 3, name: 'Bento' }]; }) : undefined));
@@ -773,7 +801,7 @@ describe('saving again after an unknown outcome', () => {
     let fails = true;
     serve((path) => (path === 'api/Meal/copy-previous' && fails ? lost() : undefined));
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     await screen.findByRole('button', { name: mealRow });
     press('Copy Previous Meal');
     await screen.findByText(foodCopy.en.mine.copyUnknown);
@@ -796,7 +824,7 @@ describe('saving again after an unknown outcome', () => {
       return lost();
     });
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     await screen.findByRole('button', { name: mealRow });
     press('Copy Previous Meal');
     await screen.findByText(foodCopy.en.mine.copyUnknown);
@@ -827,7 +855,7 @@ describe('saving again after an unknown outcome', () => {
     screen.unmount();
     serve((path) => (path === 'api/Meal/copy-previous' ? reused() : undefined));
     show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
     press('Copy Previous Meal');
     expect(await screen.findByText(uiCopy.en.reused)).toBeOnTheScreen();
   });

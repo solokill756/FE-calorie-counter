@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
-import { Action, colors, IconAction, Loading, Message, SectionTitle, Text, TextInput } from '../../components/ui';
+import { Keyboard, StyleSheet } from 'react-native';
+import { Action, colors, Field, IconAction, Loading, Message, SectionTitle, Text } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
 import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
+import { Columns, FormPage } from '../../features/food/log-food-controls';
 import { savedUnit, SERVING } from '../../features/food/serving-unit';
 import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
@@ -28,16 +29,12 @@ export default function MyFood() {
     // Opens at once, also offline, from the list the person came from.
     initialData: () => client.getQueryData<{ items: FoodDetails[] }>(['foods', 'mine'])?.items.find((item) => item.id === id),
   });
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag">
-      {id === undefined || food.data ? <FoodForm key={id ?? 'new'} value={food.data} /> : <>
-        <Stack.Screen options={{ title: foodCopy[language].food.edit }} />
-        {food.isPending && <Loading />}
-        <Message error={food.isError && foodCopy[language].form.loadFailed} retry={() => void food.refetch()} />
-      </>}
-    </ScrollView>
-  );
+  if (id === undefined || food.data) return <FoodForm key={id ?? 'new'} value={food.data} />;
+  return <FormPage>
+    <Stack.Screen options={{ title: foodCopy[language].food.edit }} />
+    {food.isPending && <Loading />}
+    <Message error={food.isError && foodCopy[language].form.loadFailed} retry={() => void food.refetch()} />
+  </FormPage>;
 }
 
 function close() {
@@ -144,61 +141,40 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     // Given here, so it is skipped when the person has already left the screen.
     save.mutate(undefined, { onSuccess: close });
   }
-  const nutrientRow = ([key]: (typeof nutrientFields)[number]) => <FormRow key={key}
-    label={withUnit(language, nutrientNames[language][key], nutrientUnit(language, key))} numeric placeholder="—"
+  const nutrient = ([key]: (typeof nutrientFields)[number]) => <Field key={key}
+    label={withUnit(language, nutrientNames[language][key], nutrientUnit(language, key))} keyboardType="decimal-pad" placeholder="—"
     value={draft[key]} onChangeText={set(key)} />;
 
-  return (
-    <>
-      <Stack.Screen options={{
-        title: saved ? t.edit : t.create,
-        headerBackVisible: false,
-        headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink}
-          disabled={save.isPending} onPress={close} />,
-        headerRight: () => <IconAction label={t.save} icon="check" disabled={!valid || save.isPending}
-          onPress={submit} />,
-      }} />
-      <Message error={save.isError && formFailure(language, save.error, !saved)} />
-      <View style={styles.fieldGroup}>
-        <FormRow label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
-        <FormRow label={t.brand} placeholder={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
-        <FormRow label={sizeLabel} numeric value={draft.servingSize} onChangeText={set('servingSize')} />
-        <FormRow label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />
-        <FormRow label={t.perContainer} numeric value={draft.servingsPerContainer}
-          onChangeText={set('servingsPerContainer')} />
-      </View>
-      <Message error={notPositive && t.aboveZero(notPositive)} />
-      <SectionTitle>{t.perServing}</SectionTitle>
-      <Message error={wrong.length > 0 && t.notNumbers(labels(wrong))} />
-      <Message error={needsCalories && t.needsCalories} />
-      {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.savedAsZero(labels(zeros))}</Text>}
-      {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.notRemoved(labels(emptied))}</Text>}
-      <View style={styles.fieldGroup}>{mainNutrientFields.map(nutrientRow)}</View>
-      <Action title={more ? t.less : t.more} variant="text" expanded={more}
-        onPress={() => setMore(!more)} />
-      {more && <View style={styles.fieldGroup}>{otherNutrientFields.map(nutrientRow)}</View>}
-    </>
-  );
-}
-
-function FormRow({ label, value, onChangeText, numeric, placeholder }: {
-  label: string; value: string; onChangeText(value: string): void; numeric?: boolean; placeholder?: string;
-}) {
-  return (
-    <View style={styles.fieldRow}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
-        keyboardType={numeric ? 'decimal-pad' : 'default'} placeholder={placeholder} style={styles.fieldInput} />
-    </View>
-  );
+  return <FormPage footer={<>
+    <Message error={save.isError && formFailure(language, save.error, !saved)} />
+    <Action title={t.save} disabled={!valid || save.isPending} onPress={submit} />
+  </>}>
+    <Stack.Screen options={{
+      title: saved ? t.edit : t.create,
+      headerBackVisible: false,
+      headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink}
+        disabled={save.isPending} onPress={close} />,
+    }} />
+    <Field label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
+    <Field label={t.brand} hint={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
+    <Columns>
+      <Field label={sizeLabel} keyboardType="decimal-pad" value={draft.servingSize} onChangeText={set('servingSize')} />
+      <Field label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />
+    </Columns>
+    <Field label={t.perContainer} keyboardType="decimal-pad" value={draft.servingsPerContainer}
+      onChangeText={set('servingsPerContainer')} />
+    <Message error={notPositive && t.aboveZero(notPositive)} />
+    <SectionTitle>{t.perServing}</SectionTitle>
+    <Message error={wrong.length > 0 && t.notNumbers(labels(wrong))} />
+    <Message error={needsCalories && t.needsCalories} />
+    {zeros.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.savedAsZero(labels(zeros))}</Text>}
+    {emptied.length > 0 && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.notRemoved(labels(emptied))}</Text>}
+    <Columns>{mainNutrientFields.map(nutrient)}</Columns>
+    <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
+    {more && <Columns>{otherNutrientFields.map(nutrient)}</Columns>}
+  </FormPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, paddingBottom: 40, gap: 16 },
-  note: { color: colors.muted, fontSize: 14 },
-  fieldGroup: { backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6 },
-  fieldRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, marginHorizontal: 12, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  fieldLabel: { flex: 2, color: colors.ink, fontSize: 15, fontWeight: '500' },
-  fieldInput: { flex: 3, minHeight: 48, color: colors.ink, textAlign: 'right', fontSize: 15 },
+  note: { color: colors.muted, fontSize: 14, lineHeight: 21 },
 });

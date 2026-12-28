@@ -17,7 +17,8 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
+  Stack: { Screen: () => null },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => ({ date: '2026-12-26', meal: 'breakfast' }),
 }));
 let mockProfile: object;
@@ -114,10 +115,10 @@ test('logs with one tap to the day and meal chosen, once for a double tap', asyn
   let finish!: () => void;
   answerCopy = () => new Promise<void>((resolve) => { finish = resolve; });
   await open();
-  expect(await screen.findByText('180 kcal · Muối 1,0 g · 1,5 × 100 g')).toBeOnTheScreen();
-  expect(screen.getByText('90 kcal · Muối — · 1 phần')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: 'Chọn bữa: Bữa sáng' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Bữa trưa' }));
+  expect(await screen.findByText('180 kcal · 1,5 × 100 g · muối 1,0 g')).toBeOnTheScreen();
+  expect(screen.getByText('90 kcal · 1 phần · muối —')).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Bữa sáng' })).toBeChecked();
+  fireEvent.press(screen.getByRole('radio', { name: 'Bữa trưa' }));
   client.setQueryData(['advice', 1], 'old');
   fireEvent.press(await again());
   fireEvent.press(await again());
@@ -328,15 +329,12 @@ test('does not call a gateway error a failure when the day does not tell', async
 test('takes another meal after an error as a new request, and going back as the old one', async () => {
   answerCopy = async () => { throw lostReply(); };
   await open();
-  const choose = (from: string, to: string) => {
-    fireEvent.press(screen.getByRole('button', { name: `Chọn bữa: ${from}` }));
-    fireEvent.press(screen.getByRole('button', { name: to }));
-  };
+  const choose = (meal: string) => fireEvent.press(screen.getByRole('radio', { name: meal }));
   await tap();
   expect(await screen.findByText('Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.')).toBeOnTheScreen();
-  choose('Bữa sáng', 'Bữa trưa');
+  choose('Bữa trưa');
   await tap();
-  choose('Bữa trưa', 'Bữa sáng');
+  choose('Bữa sáng');
   await tap();
   expect(copies().map(({ meal, requestId }) => [meal, requestId])).toEqual([
     ['breakfast', 'request-1'], ['lunch', 'request-2'], ['breakfast', 'request-1'],

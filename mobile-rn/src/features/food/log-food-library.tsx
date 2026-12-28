@@ -1,23 +1,19 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
-import { colors, IconAction, Loading, Message, Text } from '../../components/ui';
+import { Action, Card, colors, IconAction, Loading, Message, Text } from '../../components/ui';
 import { uiCopy } from '../../components/ui-copy';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
-import type { Meal } from '../diary/api';
+import { knownSaltG, type Meal } from '../diary/api';
 import { isRefusal, isReusedId } from '../diary/confirm-save';
 import { unlessRemoved, useSendOnce } from '../diary/send-once';
 import { todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
 import { foodCopy, foodNumber } from './food-copy';
-import { FoodRow, FoodSearchField, FoodTile } from './log-food-controls';
-
-export const logFoodTabs = ['All', 'Mine'] as const;
-export type LogFoodTab = (typeof logFoodTabs)[number];
+import { AddMark, Columns, FoodRow, FoodSearchField, rowText, RowTexts } from './log-food-controls';
 
 type Entry = { kind: 'food'; name: string; item: FoodDetails } | { kind: 'meal'; name: string; item: SavedMeal };
 
@@ -25,8 +21,8 @@ const keyOf = ({ kind, item }: Entry) => kind + '-' + item.id;
 const titleOf = (entry: Entry) => entry.kind === 'food' ? foodTitle(entry.item) : entry.name;
 
 /** The person's own foods and saved meals in one list. */
-export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood, onAddMeal }: {
-  meal: Meal; disabled: boolean; addedId?: number;
+export function LogFoodLibrary({ meal, disabled, addedId, saltLimitG, onOpenFood, onAddFood, onAddMeal }: {
+  meal: Meal; disabled: boolean; addedId?: number; saltLimitG?: number;
   onOpenFood(food: FoodDetails): void; onAddFood(food: FoodDetails): void; onAddMeal(meal: SavedMeal): void;
 }) {
   const { api } = useSession();
@@ -106,6 +102,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
     ...(savedMeals.data?.items ?? []).filter((item) => matches(item.name))
       .map((item) => ({ kind: 'meal' as const, name: item.name, item })),
   ].sort((first, second) => first.name.localeCompare(second.name));
+  const nothing = foods.data && savedMeals.data && !entries.length;
   const busy = disabled || remove.isPending;
   let error: string | undefined;
   if (deleteError) error = isRefusal(deleteError) ? today.removeFailed : today.removeUnknown;
@@ -123,54 +120,53 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   }
 
   return <>
-    <View style={styles.tiles}>
-      <FoodTile title={t.createFood} icon="add-circle-outline" onPress={() => openFood('new')} />
-      <FoodTile title={t.createMeal} icon="restaurant" onPress={() => openMeal('new')} />
-      <FoodTile title={t.copyPrevious} icon="history" disabled={copy.isPending}
-        onPress={copyOnce} />
-    </View>
     <FoodSearchField value={filter} change={setFilter} placeholder={t.placeholder} />
+    <Columns least={150}>
+      <Action title={t.createFood} icon="add" variant="soft" onPress={() => openFood('new')} />
+      <Action title={t.createMeal} icon="add" variant="soft" onPress={() => openMeal('new')} />
+    </Columns>
     {(foods.isPending || savedMeals.isPending) && <Loading />}
     <Message error={foods.isError && t.foodsFailed} retry={() => void foods.refetch()} />
     <Message error={savedMeals.isError && t.mealsFailed} retry={() => void savedMeals.refetch()} />
     <Message error={error} />
     {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{copy.data.isNew ? t.copied : t.copiedBefore}</Text>}
-    {foods.data && savedMeals.data && !entries.length && <Text style={styles.empty}>
-      {needle ? foodCopy[language].search.empty : t.empty}</Text>}
+    {nothing && (needle ? <Text style={styles.empty}>{foodCopy[language].search.empty}</Text> : <Card>
+      <View style={styles.emptyCard}>
+        <Text style={styles.emptyTitle}>{t.empty}</Text>
+        <Text style={styles.emptyHint}>{t.emptyHint}</Text>
+      </View>
+    </Card>)}
+    <Action title={t.copyPrevious} variant="text" disabled={copy.isPending} onPress={copyOnce} />
     <View>
-      {entries.map((entry) => entry.kind === 'food'
-        ? <FoodRow key={keyOf(entry)} food={entry.item} labelled busy={busy} added={addedId === entry.item.id}
+      {entries.map((entry, index) => entry.kind === 'food'
+        ? <FoodRow key={keyOf(entry)} food={entry.item} first={!index} saltLimitG={saltLimitG} labelled busy={busy}
+          added={addedId === entry.item.id}
           onOpen={() => onOpenFood(entry.item)} onAdd={() => onAddFood(entry.item)}>{buttons(entry)}</FoodRow>
-        : <MealRow key={keyOf(entry)} meal={entry.item} busy={busy} onOpen={() => openMeal(String(entry.item.id))}
-          onAdd={() => onAddMeal(entry.item)}>{buttons(entry)}</MealRow>)}
+        : <MealRow key={keyOf(entry)} meal={entry.item} first={!index} saltLimitG={saltLimitG} busy={busy}
+          onOpen={() => openMeal(String(entry.item.id))} onAdd={() => onAddMeal(entry.item)}>{buttons(entry)}</MealRow>)}
     </View>
   </>;
 }
 
-function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
-  meal: SavedMeal; busy: boolean; onOpen(): void; onAdd(): void;
+function MealRow({ meal, first, saltLimitG, busy, onOpen, onAdd, children }: PropsWithChildren<{
+  meal: SavedMeal; first: boolean; saltLimitG?: number; busy: boolean; onOpen(): void; onAdd(): void;
 }>) {
   const { language } = useLabelLanguage();
   const { kinds, unknownEnergy } = foodCopy[language].mine;
-  const calories = meal.nutritionSummary?.calories;
-  const energy = calories == null ? undefined : foodNumber(language, calories) + ' kcal';
-  return <View style={styles.block}>
+  const { calories: energy, sodium } = meal.nutritionSummary ?? {};
+  const calories = energy == null ? undefined : foodNumber(language, energy);
+  const text = rowText(language, { calories, saltGrams: knownSaltG(sodium) }, saltLimitG);
+  return <View style={!first && styles.line}>
     <View style={styles.item}>
-      <Pressable accessibilityRole="button" accessibilityLabel={[meal.name, kinds.meal.label, energy ?? unknownEnergy].join(', ')}
-        style={styles.itemMain} disabled={busy} onPress={onOpen}>
-        <View style={styles.thumb}>
-          {meal.imageUrl ? <Image source={{ uri: meal.imageUrl }} style={styles.image} /> :
-            <MaterialIcons name="restaurant" size={24} color={colors.action} />}
-        </View>
-        <View style={styles.itemText}>
-          <Text style={styles.itemTitle}>{meal.name}</Text>
-          <Text style={styles.kind}>{kinds.meal.label}</Text>
-          <Text style={styles.meta}>{energy ?? '—'}</Text>
-        </View>
+      <Pressable accessibilityRole="button" accessibilityValue={{ text: text.spoken }}
+        accessibilityLabel={[meal.name, kinds.meal.label, calories ? calories + ' kcal' : unknownEnergy].join(', ')}
+        style={({ pressed }) => [styles.itemMain, pressed && styles.dimmed]} disabled={busy} onPress={onOpen}>
+        {meal.imageUrl && <Image source={{ uri: meal.imageUrl }} style={styles.image} />}
+        <RowTexts name={meal.name} kind={kinds.meal.label} text={text} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={kinds.meal.add(meal.name)} disabled={busy}
-        onPress={onAdd} hitSlop={5} style={styles.add}>
-        <MaterialIcons name="add" size={22} color={colors.onAction} />
+        onPress={onAdd} style={({ pressed }) => (pressed || busy) && styles.dimmed}>
+        <AddMark />
       </Pressable>
     </View>
     {children}
@@ -178,18 +174,16 @@ function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: 'row', gap: 12 },
-  buttons: { flexDirection: 'row' },
-  block: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, gap: 12 },
-  itemMain: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  itemText: { flex: 1, gap: 3 },
-  thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface,
-    alignItems: 'center', justifyContent: 'center' },
-  image: { width: '100%', height: '100%' },
-  itemTitle: { fontSize: 16, color: colors.ink, fontWeight: '500' },
-  kind: { fontSize: 12, fontWeight: '600', color: colors.carbs },
-  meta: { fontSize: 13, color: colors.muted },
-  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
-  empty: { textAlign: 'center', color: colors.muted, fontSize: 14, paddingVertical: 24 },
+  // The icons start where the texts above them do.
+  buttons: { flexDirection: 'row', gap: 8, marginLeft: -10, marginTop: -6, paddingBottom: 6 },
+  line: { borderTopWidth: 1, borderColor: colors.line },
+  item: { flexDirection: 'row', alignItems: 'center', minHeight: 68, gap: 8 },
+  itemMain: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  image: { width: 44, height: 44, borderRadius: 12 },
+  dimmed: { opacity: 0.65 },
+  meta: { fontSize: 14, lineHeight: 21, color: colors.muted },
+  empty: { textAlign: 'center', color: colors.muted, fontSize: 15, lineHeight: 22, paddingVertical: 24 },
+  emptyCard: { gap: 12, paddingVertical: 16 },
+  emptyTitle: { fontSize: 17, lineHeight: 25, fontWeight: '600', textAlign: 'center' },
+  emptyHint: { fontSize: 15, lineHeight: 22, color: colors.muted, textAlign: 'center' },
 });

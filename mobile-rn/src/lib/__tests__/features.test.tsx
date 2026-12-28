@@ -25,6 +25,7 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => ({}),
 }));
 jest.mock('../../features/account/session', () => ({
@@ -86,7 +87,7 @@ test('food search has no nutrient filters, recipes tab or community switch', asy
   show(<SearchFood />);
   await act(async () => undefined);
   expectNothingHidden();
-  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
   expect(await screen.findByText('No saved foods or meals.')).toBeOnTheScreen();
   expect(screen.queryByRole('switch')).toBeNull();
   expectNothingHidden();

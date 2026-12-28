@@ -13,7 +13,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
+  Stack: { Screen: () => null },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: {} }) }));
@@ -22,6 +23,7 @@ jest.mock('../api', () => ({
   createDiaryApi: () => ({
     searchFoods: async () => ({ items: [] }),
     recentEntries: async () => [],
+    getDashboard: async () => ({}),
   }),
 }));
 
@@ -66,20 +68,20 @@ test('the add sheet keeps the day it was opened for, also past midnight', async 
 
 test('food search takes the meal from the time only when none was given', async () => {
   await show(<SearchFood />, { date: '2026-11-21' });
-  expect(screen.getByRole('button', { name: 'Select meal: Dinner' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Dinner' })).toBeChecked();
   screen.unmount();
   await show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
-  expect(screen.getByRole('button', { name: 'Select meal: Lunch' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Lunch' })).toBeChecked();
   // Before the lists answer.
   screen.unmount();
 });
 
 test('quick add takes the meal from the time only when none was given', async () => {
   await show(<QuickAdd />, { date: '2026-11-21' });
-  expect(screen.getByRole('button', { name: 'Select meal: Dinner' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Dinner' })).toBeChecked();
   screen.unmount();
   await show(<QuickAdd />, { date: '2026-11-21', meal: 'snack' });
-  expect(screen.getByRole('button', { name: 'Select meal: Snacks' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Snacks' })).toBeChecked();
 });
 
 test.each([
