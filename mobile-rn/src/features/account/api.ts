@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient, type Session, type SessionStore } from '../../lib/api-client';
+import type { LabelLanguage } from '../labels/language';
 
 export type MealSplits = {
   breakfast: number;
@@ -77,8 +78,8 @@ export function createAccountApi(api: ApiClient, store: SessionStore, isCurrent?
         body: { ...credentials, email: credentials.email.trim(), displayName: displayName.trim() || undefined },
       }));
     },
-    forgot: (email: string) => api.request<{ success: boolean; resetToken?: string }>('auth/forgot-password', {
-      method: 'POST', public: true, body: { email: email.trim() },
+    forgot: (email: string, language: LabelLanguage) => api.request<{ success: boolean; resetToken?: string }>('auth/forgot-password', {
+      method: 'POST', public: true, body: { email: email.trim(), language },
     }),
     reset: (token: string, newPassword: string) => api.request<{ success: boolean }>('auth/reset-password', {
       method: 'POST', public: true, body: { token: token.trim(), newPassword },
