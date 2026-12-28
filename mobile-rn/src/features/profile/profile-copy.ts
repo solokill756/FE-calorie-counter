@@ -1,8 +1,12 @@
+import { ApiError } from '../../lib/api-client';
 import type { LabelLanguage } from '../labels/language';
 
 type NutrientName = 'fiber' | 'sugars' | 'saturatedfat' | 'cholesterol' | 'potassium' | 'calcium' | 'iron' | 'magnesium'
   | 'phosphorus' | 'zinc' | 'vitamina' | 'vitaminc' | 'vitamind' | 'vitamine' | 'vitamink' | 'vitaminb6' | 'vitaminb12'
   | 'folatedfe';
+
+type Refusal = 'weightLossUnder18' | 'weightLossUnderweight' | 'goalWeightUnder18' | 'goalWeightUnderweight'
+  | 'customCaloriesUnder18';
 
 type ProfileCopy = {
   title: string;
@@ -12,6 +16,8 @@ type ProfileCopy = {
   leaveBody: string;
   leaveSaving: string;
   rejected: string;
+  /** Why the server refuses a goal, a goal weight or own calories. The names are the ends of its keys. */
+  refusals: Record<Refusal, string>;
   stay: string;
   leave: string;
   account: {
@@ -20,7 +26,7 @@ type ProfileCopy = {
     photo: string;
     choosePhoto: string;
     photoError: string;
-    shortName: string;
+    noName: string;
     shortPassword: string;
     emailTaken: string;
     passwordChanged: string;
@@ -87,6 +93,13 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     leaveBody: 'Bạn có thay đổi chưa lưu. Nếu rời đi, các thay đổi đó sẽ mất.',
     leaveSaving: 'Đang lưu. Nếu rời đi bây giờ, bạn sẽ không thấy kết quả lưu.',
     rejected: 'Máy chủ không nhận thay đổi này. Hãy kiểm tra lại các mục bạn vừa sửa.',
+    refusals: {
+      weightLossUnder18: 'Ở tuổi của bạn, app không đặt mục tiêu giảm cân. Hãy chọn mục tiêu khác. Nếu bạn lo về cân nặng, hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng.',
+      weightLossUnderweight: 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy chọn mục tiêu khác. Nếu bạn muốn giảm cân, hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng trước.',
+      goalWeightUnder18: 'Ở tuổi của bạn, cân nặng mục tiêu không được thấp hơn cân nặng hiện tại. Hãy sửa hoặc để trống mục này. Nếu bạn lo về cân nặng, hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng.',
+      goalWeightUnderweight: 'Cân nặng của bạn đang dưới mức khuyên dùng, nên cân nặng mục tiêu không được thấp hơn cân nặng hiện tại. Hãy sửa hoặc để trống mục này. Nếu bạn muốn giảm cân, hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng trước.',
+      customCaloriesUnder18: 'Ở tuổi của bạn, app tự tính calo mỗi ngày. Hãy chọn “Để app tính” rồi lưu lại. Nếu có thắc mắc, hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng.',
+    },
     stay: 'Ở lại',
     leave: 'Rời đi',
     account: {
@@ -95,7 +108,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       photo: 'Ảnh hồ sơ',
       choosePhoto: 'Chọn ảnh',
       photoError: 'Không mở được ảnh. Hãy thử lại.',
-      shortName: 'Tên cần ít nhất 2 ký tự.',
+      noName: 'Hãy nhập tên.',
       shortPassword: 'Mật khẩu cần ít nhất 8 ký tự.',
       emailTaken: 'Email này đã có tài khoản khác.',
       passwordChanged: 'Đã đổi mật khẩu.',
@@ -168,6 +181,13 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     leaveBody: '保存していない変更があります。閉じると、その変更は失われます。',
     leaveSaving: '保存中です。今閉じると、保存の結果は表示されません。',
     rejected: 'サーバーがこの変更を受け付けませんでした。変更した項目を確認してください。',
+    refusals: {
+      weightLossUnder18: '現在の年齢では、減量の目標は設定できません。別の目標を選んでください。体重が気になる場合は、医師か管理栄養士にご相談ください。',
+      weightLossUnderweight: '今の体重は推奨される範囲を下回っているため、減量の目標は設定できません。別の目標を選んでください。減量したい場合は、先に医師か管理栄養士にご相談ください。',
+      goalWeightUnder18: '現在の年齢では、今の体重より低い目標体重は設定できません。目標体重を直すか、空欄にしてください。体重が気になる場合は、医師か管理栄養士にご相談ください。',
+      goalWeightUnderweight: '今の体重は推奨される範囲を下回っているため、それより低い目標体重は設定できません。目標体重を直すか、空欄にしてください。減量したい場合は、先に医師か管理栄養士にご相談ください。',
+      customCaloriesUnder18: '現在の年齢では、毎日のカロリーはアプリが計算します。「アプリで計算する」を選んで、もう一度保存してください。気になることがあれば、医師か管理栄養士にご相談ください。',
+    },
     stay: '編集を続ける',
     leave: '閉じる',
     account: {
@@ -176,7 +196,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       photo: 'プロフィール写真',
       choosePhoto: '写真を選ぶ',
       photoError: '写真を開けませんでした。もう一度お試しください。',
-      shortName: '名前は2文字以上で入力してください。',
+      noName: '名前を入力してください。',
       shortPassword: 'パスワードは8文字以上で入力してください。',
       emailTaken: 'このメールアドレスは別のアカウントで使われています。',
       passwordChanged: 'パスワードを変更しました。',
@@ -249,6 +269,13 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     leaveBody: 'You have changes that are not saved. They are lost if you leave.',
     leaveSaving: 'Saving. If you leave now, you will not see whether it was saved.',
     rejected: 'The server did not accept this change. Check what you just edited.',
+    refusals: {
+      weightLossUnder18: 'At your age, the app sets no weight-loss goal. Please choose another goal. If your weight worries you, please ask a doctor or dietitian.',
+      weightLossUnderweight: 'Your weight is below the recommended range, so the app sets no weight-loss goal. Please choose another goal. If you want to lose weight, please ask a doctor or dietitian first.',
+      goalWeightUnder18: 'At your age, the goal weight cannot be below your current weight. Please change it or leave it empty. If your weight worries you, please ask a doctor or dietitian.',
+      goalWeightUnderweight: 'Your weight is below the recommended range, so the goal weight cannot be below your current weight. Please change it or leave it empty. If you want to lose weight, please ask a doctor or dietitian first.',
+      customCaloriesUnder18: 'At your age, the app works out your daily calories. Please choose “Let the app work it out”, then save again. If you have questions, please ask a doctor or dietitian.',
+    },
     stay: 'Stay',
     leave: 'Leave',
     account: {
@@ -257,7 +284,7 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       photo: 'Profile photo',
       choosePhoto: 'Choose photo',
       photoError: 'The photo could not be opened. Please try again.',
-      shortName: 'Your name needs at least 2 characters.',
+      noName: 'Enter your name.',
       shortPassword: 'Your password needs at least 8 characters.',
       emailTaken: 'Another account already uses this email.',
       passwordChanged: 'Your password was changed.',
@@ -323,3 +350,10 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
     appSettings: 'App settings',
   },
 };
+
+/** The reason of a refusal, when it is one of the above. */
+export function refusalText(language: LabelLanguage, error: unknown) {
+  const reason = error instanceof ApiError && error.key?.replace('users.errors.', '');
+  const refusals: Partial<Record<string, string>> = profileCopy[language].refusals;
+  return reason ? refusals[reason] : undefined;
+}

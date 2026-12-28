@@ -49,7 +49,7 @@ export function AccountSection({ profile, report }: SectionProps) {
   const changed = Object.keys(patch).length > 0 || Boolean(edits.image);
   useReportPending('account', changed, save.saving, report);
   const problems = [
-    { name: 'name', wrong: patch.displayName !== undefined && patch.displayName.length < 2, text: copy.shortName },
+    { name: 'name', wrong: patch.displayName === '', text: copy.noName },
     { name: 'email', wrong: patch.email !== undefined && !/^\S+@\S+\.\S+$/.test(patch.email), text: recover.invalidEmail },
     { name: 'password', wrong: Boolean(password) && password.length < 8, text: copy.shortPassword },
   ].filter(({ wrong }) => wrong);
