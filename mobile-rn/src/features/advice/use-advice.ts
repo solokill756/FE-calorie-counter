@@ -67,9 +67,11 @@ export function useDailyAdvice() {
       current?.consent === true && queryClient.isMutating({ mutationKey: consentKey(userId) }) === 0;
     void createAdviceApi(api).generate(view.language).then(async (next) => {
       if (!mayShow(queryClient.getQueryData(queryKey))) return;
+      // The choice changed somewhere else, or this answer is older than the last choice.
+      if (next.consent !== true) return queryClient.invalidateQueries({ queryKey, exact: true });
       // An older answer still on its way must not replace this one.
       await queryClient.cancelQueries({ queryKey, exact: true });
-      queryClient.setQueryData<AdviceView>(queryKey, (current) => (mayShow(current) ? { ...next, consent: true } : current));
+      queryClient.setQueryData<AdviceView>(queryKey, (current) => (mayShow(current) ? next : current));
     }).catch(() => undefined);
   }, [api, isAnswering, isError, isFetching, queryClient, queryKey, userId, view]);
 
@@ -112,6 +114,8 @@ export function useAdviceConsent(view?: AdviceView) {
   const { mutate, variables, isError } = useMutation({
     mutationKey,
     scope: { id: 'advice-consent' },
+    // Never waits in silence for a connection.
+    networkMode: 'always',
     mutationFn: (allowed: boolean) => createAdviceApi(api).setConsent(allowed),
     onSuccess: async (_saved, allowed) => {
       // What was read before this moment may still hold the old choice.
