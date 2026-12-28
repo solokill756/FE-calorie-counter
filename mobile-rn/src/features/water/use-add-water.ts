@@ -14,9 +14,7 @@ function isCounted(error: Error | null, glass: Glass | undefined, total: number 
   return Boolean(error && !isRefusal(error) && glass?.before !== undefined && total === glass.before + glass.amountMl);
 }
 
-/**
- * Adds water to a day, once also when it is sent again after a lost reply. `before` is the total on screen, when it is known.
- */
+/** Adds water to a day, once also when it is sent again after a lost reply. `before` is the total on screen, when it is known. */
 export function useAddWater() {
   const { api } = useSession();
   const { sendOnce, forget } = useSendOnce();

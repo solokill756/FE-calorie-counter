@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { randomUUID } from 'expo-crypto';
-import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Modal } from 'react-native';
 import Today from '../../../app/(tabs)/index';
 import { colors } from '../../../components/ui';
 import { uiCopy } from '../../../components/ui-copy';
@@ -394,7 +394,8 @@ describe('editing an entry', () => {
     expect(screen.getByLabelText(labels[0]).props.value).toBe(typed);
     expect(screen.getByLabelText(labels[1]).props.value).toBe('100');
     expect(screen.getByLabelText(t.meal)).toBeOnTheScreen();
-    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.accessibilityViewIsModal).toBe(true);
+    const sheet = screen.UNSAFE_getByType(Modal).findByType(KeyboardAvoidingView);
+    expect(sheet.props.accessibilityViewIsModal).toBe(true);
     fireEvent.press(button(t.close));
     expect(screen.queryByLabelText(labels[0])).toBeNull();
   });

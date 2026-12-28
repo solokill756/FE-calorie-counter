@@ -215,8 +215,8 @@ const styles = StyleSheet.create({
   stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   step: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
   // In a browser a field is as wide as twenty letters unless it is told how wide to be.
-  amount: { flexShrink: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.inputBorder,
-    backgroundColor: colors.background, color: colors.ink, fontSize: 20, fontWeight: '600', textAlign: 'center' },
+  amount: { flexShrink: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1,
+    borderColor: colors.inputBorder, backgroundColor: colors.background, color: colors.ink, fontSize: 20, fontWeight: '600', textAlign: 'center' },
   sheetTitle: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
   page: { flex: 1, backgroundColor: colors.background },
   form: { padding: 16, paddingBottom: 24, gap: 14 },
