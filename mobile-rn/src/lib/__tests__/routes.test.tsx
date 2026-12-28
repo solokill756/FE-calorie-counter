@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderHook, renderRouter, screen } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 import { usePreventRemove } from '@react-navigation/native';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
+import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import * as AuthLayout from '../../app/(auth)/_layout';
 import * as TabLayout from '../../app/(tabs)/_layout';
 import * as NotFound from '../../app/+not-found';
@@ -186,6 +187,11 @@ test('the tab bar has Today, This week and More in the chosen language', async (
   settle();
   const bar = screen.getAllByRole('button').map((item) => item.props.accessibilityLabel as string);
   expect(bar.map((label) => label.split(',')[0])).toEqual(['Hôm nay', 'Thêm', 'Tuần này', 'Thêm nữa']);
+  const familyOf = (text: string) => StyleSheet.flatten(screen.getAllByText(text)[0].props.style).fontFamily;
+  expect([familyOf('Hôm nay'), familyOf('Tuần này')]).toEqual(['BeVietnamPro_700Bold', 'BeVietnamPro_500Medium']);
+  act(() => router.navigate('/progress'));
+  settle();
+  expect(familyOf('Hôm nay')).toBe('BeVietnamPro_500Medium');
   await AsyncStorage.clear();
   resetLanguageForTests();
 });
@@ -218,6 +224,49 @@ test('a reminder tapped outside act, with real timers, reaches home every time',
   } finally {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
   }
+});
+
+describe('the font of the app', () => {
+  const titleStyles = () => screen.UNSAFE_getAllByProps({ title: 'Water history' }).map(({ props }) => props.titleFontFamily).filter(Boolean);
+  afterEach(() => { jest.mocked(useFonts).mockImplementation(() => [true, null]); });
+
+  test('nothing is written before it is there', () => {
+    let arrive = () => {};
+    jest.mocked(useFonts).mockImplementation(() => {
+      const [loaded, setLoaded] = useState(false);
+      arrive = () => setLoaded(true);
+      return [loaded, null];
+    });
+    open('/water');
+    expect(screen.queryByText('screen water')).toBeNull();
+    expect(screen.getByText('CALORIE COUNTER')).toHaveStyle({ opacity: 0 });
+    expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
+
+    act(() => arrive());
+    settle();
+    expect(screen.getByText('screen water')).toBeOnTheScreen();
+    expect(titleStyles()).toContain('BeVietnamPro_600SemiBold');
+  });
+
+  test('the app starts in the font of the phone when it cannot be loaded', () => {
+    jest.mocked(useFonts).mockImplementation(() => [false, new Error('no such file')]);
+    open('/water');
+    expect(screen.getByText('screen water')).toBeOnTheScreen();
+    expect(titleStyles().join()).not.toMatch(/BeVietnam/);
+  });
+
+  test('Japanese is written in the font of the phone', async () => {
+    await AsyncStorage.setItem('label-language', 'ja');
+    resetLanguageForTests();
+    open('/');
+    await act(async () => undefined);
+    settle();
+    const { fontFamily, fontWeight } = StyleSheet.flatten(screen.getAllByText('今日')[0].props.style);
+    expect(fontFamily).not.toMatch(/BeVietnam/);
+    expect(fontWeight).toBe('700');
+    await AsyncStorage.clear();
+    resetLanguageForTests();
+  });
 });
 
 describe.each([

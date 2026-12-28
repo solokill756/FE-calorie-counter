@@ -1,8 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { Action, Card, colors, Field, IconAction } from '../../components/ui';
+import { Image, StyleSheet, View } from 'react-native';
+import { Action, Card, colors, Field, IconAction, Text } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { pickImage, uploadImage } from '../../lib/media-upload';
 import { accountCopy } from '../account/account-copy';
@@ -86,7 +86,7 @@ export function AccountSection({ profile, report }: SectionProps) {
         </View>
       </View>
       {open ? <>
-        <Action title={copy.choosePhoto} icon="camera-alt" variant="outline" disabled={save.saving} onPress={choosePhoto} />
+        <Action title={copy.choosePhoto} icon="camera-alt" variant="soft" disabled={save.saving} onPress={choosePhoto} />
         <Field label={setup.name} value={name} onChangeText={(value) => edit({ name: value })} maxLength={120} {...watch('name')}
           autoComplete="name" editable={!save.saving} />
         <Field label={recover.email} value={email} onChangeText={(value) => edit({ email: value })} autoCapitalize="none"
@@ -103,7 +103,7 @@ export function AccountSection({ profile, report }: SectionProps) {
         <Action title={setup.cancel} variant="text" disabled={save.saving} onPress={() => { save.reset(); close(); }} />
       </> : <>
         {done && <Note>{done}</Note>}
-        <Action title={copy.edit} variant="outline" onPress={() => { save.reset(); setDone(undefined); setOpen(true); }} />
+        <Action title={copy.edit} variant="soft" onPress={() => { save.reset(); setDone(undefined); setOpen(true); }} />
       </>}
     </Card>
   );
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
   identity: { flex: 1, gap: 4 },
   name: { fontSize: 18, color: colors.ink, fontWeight: '600' },
   email: { fontSize: 14, color: colors.muted },
-  avatar: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: colors.actionContainer,
+  avatar: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: colors.control,
     alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
 });

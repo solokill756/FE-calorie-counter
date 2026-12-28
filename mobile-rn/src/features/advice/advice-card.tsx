@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, Card, colors, SectionTitle } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Action, Body, Card, colors, SectionTitle, Text } from '../../components/ui';
 import { ConsentQuestion } from './consent';
 import { adviceCopy } from './copy';
 import type { AdviceFeedback, AdviceView } from './types';
@@ -49,7 +49,7 @@ export function AdviceCard() {
           return <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected }}
             disabled={feedback.isPending} onPress={() => { if (!selected) feedback.send({ id, value }); }}
             style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
-            <Text style={styles.choiceText}>{label}</Text>
+            <Text style={[styles.choiceText, selected && styles.selectedText]}>{label}</Text>
           </Pressable>;
         })}
       </View>}
@@ -64,8 +64,9 @@ const styles = StyleSheet.create({
   action: { color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   note: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  choice: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.line },
-  selected: { backgroundColor: colors.actionContainer, borderColor: colors.action },
+  choice: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 24, backgroundColor: colors.control },
+  selected: { backgroundColor: colors.action },
   pressed: { opacity: 0.65 },
-  choiceText: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  choiceText: { fontSize: 15, fontWeight: '600' },
+  selectedText: { color: colors.onAction },
 });

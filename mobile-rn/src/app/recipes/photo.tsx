@@ -3,8 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Action, Body, colors, IconAction, Loading, Message, Screen, SectionTitle, Text } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { mealLabels, meals, type Meal } from '../../features/diary/api';
 import { useRecipeJob } from '../../features/recipes/jobs';
@@ -48,8 +48,8 @@ export default function PhotoRecipe() {
   }
 
   return (
-    <Screen white>
-      <Stack.Screen options={{ title: 'AI recipe from photo', headerStyle: { backgroundColor: colors.surface } }} />
+    <Screen>
+      <Stack.Screen options={{ title: 'AI recipe from photo' }} />
       <View style={styles.preview}>
         {image ? (
           <Image accessibilityLabel="Selected ingredients" source={{ uri: image.uri }} style={styles.image} />
@@ -57,11 +57,11 @@ export default function PhotoRecipe() {
       </View>
       <View style={styles.photoActions}>
         <View style={styles.flex}>
-          <Action title="Gallery" icon="photo-library" variant="outline" disabled={recognize.isPending}
+          <Action title="Gallery" icon="photo-library" variant="soft" disabled={recognize.isPending}
             onPress={() => choose('library')} />
         </View>
         <View style={styles.flex}>
-          <Action title="Camera" icon="photo-camera" variant="outline" disabled={recognize.isPending}
+          <Action title="Camera" icon="photo-camera" variant="soft" disabled={recognize.isPending}
             onPress={() => choose('camera')} />
         </View>
       </View>
@@ -109,7 +109,7 @@ export default function PhotoRecipe() {
             {meals.map((value) => (
               <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === meal }}
                 onPress={() => setMeal(value)} style={[styles.chip, value === meal && styles.selectedChip]}>
-                {value === meal && <MaterialIcons name="check" color={colors.action} size={16} />}
+                {value === meal && <MaterialIcons name="check" color={colors.onAction} size={16} />}
                 <Text style={[styles.chipText, value === meal && styles.selectedText]}>{mealLabels[value]}</Text>
               </Pressable>
             ))}
@@ -120,17 +120,17 @@ export default function PhotoRecipe() {
       </>}
       {job.ready && <Body>Saved · {job.ready}</Body>}
       <Message error={job.error} />
-      {job.draft && !job.busy && <Action title="Retry saving recipe" variant="outline" onPress={job.retryDraft} />}
+      {job.draft && !job.busy && <Action title="Retry saving recipe" variant="soft" onPress={job.retryDraft} />}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  preview: { aspectRatio: 1.6, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.track, overflow: 'hidden' },
+  preview: { aspectRatio: 1.6, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.track, overflow: 'hidden' },
   image: { width: '100%', height: '100%' },
   photoActions: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
-  card: { borderWidth: 1, borderRadius: 8, borderColor: colors.line, gap: 8, padding: 12, backgroundColor: colors.surface },
+  card: { borderRadius: 8, gap: 8, padding: 12, backgroundColor: colors.surface },
   ingredientHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ingredientName: { flex: 1, fontSize: 15, color: colors.ink, fontWeight: '600' },
   noMatch: { fontSize: 13, color: colors.error },
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
   brand: { color: colors.muted, fontSize: 12 },
   optionsTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 36, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  selectedChip: { backgroundColor: colors.actionContainer, borderColor: colors.actionContainer },
+  chip: { minHeight: 36, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.control, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  selectedChip: { backgroundColor: colors.action },
   chipText: { fontSize: 13, color: colors.ink },
-  selectedText: { color: colors.action, fontWeight: '600' },
+  selectedText: { color: colors.onAction, fontWeight: '600' },
 });

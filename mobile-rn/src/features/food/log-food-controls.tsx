@@ -1,14 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, type MaterialIconName } from '../../components/ui';
+import { colors, Text, TextInput, type MaterialIconName } from '../../components/ui';
 import { foodTitle, type FoodDetails } from './api';
 import { showNumber, todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { foodCopy, foodNumber, sizeText } from './food-copy';
-
-export const foodBlue = '#1E88E5';
 
 export function FoodSearchField({ value, change, placeholder, submit }: {
   value: string; change(value: string): void; placeholder?: string; submit?(): void;
@@ -17,8 +15,8 @@ export function FoodSearchField({ value, change, placeholder, submit }: {
   const t = foodCopy[language].search;
   const label = placeholder ?? t.placeholder;
   return <View style={styles.search}>
-    <MaterialIcons name="search" size={23} color="#757575" />
-    <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={colors.muted}
+    <MaterialIcons name="search" size={23} color={colors.muted} />
+    <TextInput accessibilityLabel={label} placeholder={label}
       value={value} onChangeText={change} onSubmitEditing={submit} returnKeyType="search"
       autoCorrect={false} style={styles.searchInput} />
     {Boolean(value) && <Pressable accessibilityRole="button" accessibilityLabel={t.clear} hitSlop={8}
@@ -33,7 +31,7 @@ export function FoodTile({ title, icon, onPress, disabled = false }: {
 }) {
   return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.tile, (pressed || disabled) && styles.pressed]}>
-    <MaterialIcons name={icon} size={28} color={foodBlue} />
+    <MaterialIcons name={icon} size={28} color={colors.action} />
     <Text style={styles.tileText}>{title}</Text>
   </Pressable>;
 }
@@ -83,8 +81,8 @@ export function FoodRow({ food, labelled = false, added = false, busy, onOpen, o
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onAdd}
         accessibilityLabel={kind ? kind.add(foodTitle(food)) : copy.search.add(food.description)}
-        disabled={busy} hitSlop={5} style={[styles.add, added && styles.added, busy && styles.pressed]}>
-        <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.surface} />
+        disabled={busy} hitSlop={5} style={[styles.add, busy && styles.pressed]}>
+        <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.onAction} />
       </Pressable>
     </View>
     {children}
@@ -93,26 +91,25 @@ export function FoodRow({ food, labelled = false, added = false, busy, onOpen, o
 
 const styles = StyleSheet.create({
   search: { minHeight: 48, paddingLeft: 14, paddingRight: 8, gap: 10, flexDirection: 'row', alignItems: 'center',
-    borderWidth: 1, borderColor: '#BBDEFB', borderRadius: 12, backgroundColor: '#F5F5F5' },
+    borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 24, backgroundColor: colors.background },
   searchInput: { flex: 1, minHeight: 48, color: colors.ink, fontSize: 16 },
   clear: { minWidth: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
-  tile: { flex: 1, minHeight: 84, borderRadius: 12, padding: 6, gap: 5, alignItems: 'center',
-    justifyContent: 'center', backgroundColor: '#E3F2FD' },
-  tileText: { color: foodBlue, fontSize: 14, fontWeight: '500', textAlign: 'center' },
+  tile: { flex: 1, minHeight: 84, borderRadius: 24, padding: 6, gap: 5, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: colors.surface },
+  tileText: { color: colors.action, fontSize: 14, fontWeight: '500', textAlign: 'center' },
   pressed: { opacity: 0.68 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000066' },
-  sheet: { maxHeight: '85%', borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: colors.surface },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
+  sheet: { maxHeight: '85%', borderTopLeftRadius: 32, borderTopRightRadius: 32, backgroundColor: colors.surface },
   sheetContent: { padding: 20, gap: 12 },
-  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D4D4D4', alignSelf: 'center', marginBottom: 6 },
+  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.inputBorder, alignSelf: 'center', marginBottom: 6 },
   sheetTitle: { color: colors.ink, fontSize: 18, fontWeight: '600' },
-  block: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#DDDDDD' },
+  block: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   details: { flex: 1, paddingVertical: 12, gap: 3 },
   foodName: { fontSize: 16, fontWeight: '500', color: colors.ink },
-  kind: { fontSize: 12, fontWeight: '600', color: colors.tertiary },
-  brand: { fontSize: 13, color: '#616161' },
-  serving: { fontSize: 14, color: '#545454' },
-  macros: { fontSize: 12, color: '#696969' },
-  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: foodBlue, alignItems: 'center', justifyContent: 'center' },
-  added: { backgroundColor: '#2E7D32' },
+  kind: { fontSize: 12, fontWeight: '600', color: colors.action },
+  brand: { fontSize: 13, color: colors.muted },
+  serving: { fontSize: 14, color: colors.muted },
+  macros: { fontSize: 12, color: colors.muted },
+  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
 });

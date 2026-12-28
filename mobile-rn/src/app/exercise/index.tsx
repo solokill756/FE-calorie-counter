@@ -2,8 +2,10 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, Card, ChoiceTabs, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { Alert, StyleSheet, View } from 'react-native';
+import {
+  Action, Body, Card, ChoiceTabs, colors, Field, IconAction, Loading, Message, Screen, SectionTitle, Text,
+} from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, refreshDiaryViews } from '../../features/diary/api';
 import { useSendOnce } from '../../features/diary/send-once';
@@ -60,9 +62,9 @@ export default function ExerciseCatalog() {
         <Text style={styles.muted}>{summary.data.exercise.minutes} min · {summary.data.exercise.workoutCount} logs</Text>
       </Card>}
       <View style={styles.actions}>
-        <View style={styles.action}><Action title="Workout history" icon="history" variant="outline"
+        <View style={styles.action}><Action title="Workout history" icon="history" variant="soft"
           onPress={() => router.push('/exercise/history')} /></View>
-        <View style={styles.action}><Action title="Create exercise" icon="add" variant="outline"
+        <View style={styles.action}><Action title="Create exercise" icon="add" variant="soft"
           onPress={() => setEditing('new')} /></View>
       </View>
       {editing && <ExerciseEditor key={editing === 'new' ? 'new' : editing.id}
@@ -98,7 +100,7 @@ export default function ExerciseCatalog() {
           </View>
         </View>
         {entry.notes && <Body>{entry.notes}</Body>}
-        <Action title="Log workout" icon="add" variant="outline" onPress={() => setSelection(entry)} />
+        <Action title="Log workout" icon="add" variant="soft" onPress={() => setSelection(entry)} />
         {entry.isOwned && <View style={styles.actions}>
           <View style={styles.action}><Action title="Edit exercise" variant="text" onPress={() => setEditing(entry)} /></View>
           <View style={styles.action}><Action title="Delete exercise" variant="text" disabled={remove.isPending} onPress={() => {
@@ -158,7 +160,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   action: { flex: 1, minWidth: 125 },
   exercise: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  exerciseIcon: { width: 41, height: 41, borderRadius: 12, backgroundColor: colors.actionContainer,
+  exerciseIcon: { width: 41, height: 41, borderRadius: 12, backgroundColor: colors.control,
     alignItems: 'center', justifyContent: 'center' },
   exerciseText: { flex: 1, gap: 3 },
   name: { color: colors.ink, fontSize: 16, fontWeight: '600' },

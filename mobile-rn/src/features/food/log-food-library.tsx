@@ -2,8 +2,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useRef, useState, type PropsWithChildren } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, IconAction, Loading, Message } from '../../components/ui';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { colors, IconAction, Loading, Message, Text } from '../../components/ui';
 import { uiCopy } from '../../components/ui-copy';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
@@ -14,7 +14,7 @@ import { todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
 import { foodCopy, foodNumber } from './food-copy';
-import { foodBlue, FoodRow, FoodSearchField, FoodTile } from './log-food-controls';
+import { FoodRow, FoodSearchField, FoodTile } from './log-food-controls';
 
 export const logFoodTabs = ['All', 'Mine'] as const;
 export type LogFoodTab = (typeof logFoodTabs)[number];
@@ -160,7 +160,7 @@ function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
         style={styles.itemMain} disabled={busy} onPress={onOpen}>
         <View style={styles.thumb}>
           {meal.imageUrl ? <Image source={{ uri: meal.imageUrl }} style={styles.image} /> :
-            <MaterialIcons name="restaurant" size={24} color={foodBlue} />}
+            <MaterialIcons name="restaurant" size={24} color={colors.action} />}
         </View>
         <View style={styles.itemText}>
           <Text style={styles.itemTitle}>{meal.name}</Text>
@@ -170,7 +170,7 @@ function MealRow({ meal, busy, onOpen, onAdd, children }: PropsWithChildren<{
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={kinds.meal.add(meal.name)} disabled={busy}
         onPress={onAdd} hitSlop={5} style={styles.add}>
-        <MaterialIcons name="add" size={22} color={colors.surface} />
+        <MaterialIcons name="add" size={22} color={colors.onAction} />
       </Pressable>
     </View>
     {children}
@@ -184,12 +184,12 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, gap: 12 },
   itemMain: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
   itemText: { flex: 1, gap: 3 },
-  thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: '#E3F2FD',
+  thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface,
     alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
   itemTitle: { fontSize: 16, color: colors.ink, fontWeight: '500' },
-  kind: { fontSize: 12, fontWeight: '600', color: '#6A1B9A' },
+  kind: { fontSize: 12, fontWeight: '600', color: colors.carbs },
   meta: { fontSize: 13, color: colors.muted },
-  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: foodBlue, alignItems: 'center', justifyContent: 'center' },
+  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
   empty: { textAlign: 'center', color: colors.muted, fontSize: 14, paddingVertical: 24 },
 });

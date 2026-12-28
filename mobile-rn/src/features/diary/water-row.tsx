@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Body, Card, colors, Message } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Body, Card, colors, Message, Text } from '../../components/ui';
 import { useSession } from '../account/session';
 import type { LabelLanguage } from '../labels/language';
 import { hasCondition } from '../nutrition/own-levels';
@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
   amount: { flex: 1, minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
   title: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   value: { color: colors.ink, fontSize: 16, fontVariant: ['tabular-nums'] },
-  add: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.line },
-  addText: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  add: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 24, backgroundColor: colors.waterButton },
+  addText: { color: colors.onWaterButton, fontSize: 15, fontWeight: '600' },
   dimmed: { opacity: 0.65 },
 });

@@ -2,10 +2,10 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
+import { Action, Card, colors, Field, IconAction, Loading, Message, Screen, Text, TextInput } from '../../components/ui';
 import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import {
@@ -21,7 +21,7 @@ import type { Outcome } from '../../features/diary/request-ids';
 import { mealPlace, showNumber, todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodCopy, foodNumber } from '../../features/food/food-copy';
-import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
+import { FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
 import { LogFoodLibrary, logFoodTabs, type LogFoodTab } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
@@ -62,7 +62,7 @@ export default function SearchFood() {
   const { language } = useLabelLanguage();
   const day = date ? parseLocalDate(date) : new Date();
   const slot = meals.find((value) => value === (meal === 'snacks' ? 'snack' : meal)) ?? mealForTime(new Date());
-  if (!day) return <Screen white><Message error={foodCopy[language].search.badDay} /></Screen>;
+  if (!day) return <Screen><Message error={foodCopy[language].search.badDay} /></Screen>;
   return <FoodPicker date={day} initialMeal={slot} />;
 }
 
@@ -223,9 +223,9 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       headerTitle: () => <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[meal])} accessibilityValue={{ text: otherDay }}
         disabled={save.isPending} onPress={() => { Keyboard.dismiss(); setChoosingMeal(true); }} style={styles.mealTitle}>
         <View><Text style={styles.mealTitleText}>{t.meals[meal]}</Text>{otherDay && <Text style={styles.day}>{otherDay}</Text>}</View>
-        <MaterialIcons name="keyboard-arrow-down" size={21} color={foodBlue} />
+        <MaterialIcons name="keyboard-arrow-down" size={21} color={colors.action} />
       </Pressable>,
-      headerStyle: { backgroundColor: colors.surface }, headerTitleAlign: 'center',
+      headerTitleAlign: 'center',
     }} />
     <View accessibilityRole="tablist" style={styles.tabs}>
       {logFoodTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
@@ -240,7 +240,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       {features.nutrientFilters && <Pressable accessibilityRole="button" accessibilityLabel={copy.filters.title}
         accessibilityValue={filterCount ? { text: copy.filters.active(filterCount) } : undefined}
         onPress={() => { Keyboard.dismiss(); setEditingFilters(true); }} style={styles.filterButton}>
-        <MaterialIcons name="tune" size={20} color={foodBlue} />
+        <MaterialIcons name="tune" size={20} color={colors.action} />
         <Text style={styles.activeLabel}>{copy.filters.title}{filterCount ? ` (${filterCount})` : ''}</Text>
       </Pressable>}
     </View>}
@@ -259,7 +259,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
             {results.map(renderFood)}
           </>}
         </View>
-        {!awaitingSearch && foods.hasNextPage && <Action title={copy.search.more} variant="outline"
+        {!awaitingSearch && foods.hasNextPage && <Action title={copy.search.more} variant="soft"
           disabled={foods.isFetchingNextPage} onPress={() => void foods.fetchNextPage()} />}
       </> : <LogFoodLibrary meal={meal} addedId={addedId} disabled={save.isPending}
         onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} />}
@@ -275,7 +275,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       {meals.map((slot) => <Pressable key={slot} accessibilityRole="button" accessibilityState={{ selected: slot === meal }}
         style={styles.mealRow} onPress={() => { setMeal(slot); setChoosingMeal(false); }}>
         <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{t.meals[slot]}</Text>
-        {slot === meal && <MaterialIcons name="check" size={20} color={foodBlue} />}
+        {slot === meal && <MaterialIcons name="check" size={20} color={colors.action} />}
       </Pressable>)}
     </LogFoodSheet>
     <LogFoodSheet title={mealDetail?.name ?? t.servings} open={Boolean(mealDetail)}
@@ -313,7 +313,7 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
         <IconAction label={copy.portion.add} icon="check" disabled={busy || !amount || !servingSize}
           onPress={() => { Keyboard.dismiss(); save(amount, servingSize); }} />
       </View>
-      <Screen white padded>
+      <Screen>
         <View style={styles.foodHeading}>
           <Text accessibilityRole="header" style={styles.foodTitle}>{food.description}</Text>
           {food.brandName && <Text style={styles.brandText}>{food.brandName}</Text>}
@@ -334,9 +334,9 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
         <View style={styles.portionRow}>
           <Text style={styles.portionLabel}>{t.meal}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={copy.search.chosenMeal(t.meals[meal])} disabled={busy}
-            onPress={() => { Keyboard.dismiss(); setChoosingMeal((open) => !open); }} style={styles.servingPill}>
+            onPress={() => { Keyboard.dismiss(); setChoosingMeal((open) => !open); }} style={[styles.servingPill, styles.mealPill]}>
             <Text style={styles.pillText}>{t.meals[meal]}</Text>
-            <MaterialIcons name="keyboard-arrow-down" size={18} color={foodBlue} />
+            <MaterialIcons name="keyboard-arrow-down" size={18} color={colors.action} />
           </Pressable>
         </View>
         {choosingMeal && <Card>
@@ -344,7 +344,7 @@ function PortionEditor({ food, meal, onMealChange, busy, error, close, save }: {
             accessibilityState={{ selected: slot === meal }} style={styles.mealRow}
             onPress={() => { onMealChange(slot); setChoosingMeal(false); }}>
             <Text style={[styles.mealOption, slot === meal && styles.activeLabel]}>{t.meals[slot]}</Text>
-            {slot === meal && <MaterialIcons name="check" size={20} color={foodBlue} />}
+            {slot === meal && <MaterialIcons name="check" size={20} color={colors.action} />}
           </Pressable>)}
         </Card>}
         <PortionMacros food={food} scale={scale} />
@@ -370,9 +370,9 @@ function PortionMacros({ food, scale }: { food: FoodDetails; scale: number }) {
   const { language } = useLabelLanguage();
   const t = todayCopy[language];
   const macros = [
-    { label: t.carbs, grams: (Number(food.totalCarbohydratesG) || 0) * scale, factor: 4, color: '#E65100' },
-    { label: t.fat, grams: (Number(food.totalFatG) || 0) * scale, factor: 9, color: '#6A1B9A' },
-    { label: t.protein, grams: (Number(food.proteinG) || 0) * scale, factor: 4, color: '#1565C0' },
+    { label: t.carbs, grams: (Number(food.totalCarbohydratesG) || 0) * scale, factor: 4, color: colors.carbs },
+    { label: t.fat, grams: (Number(food.totalFatG) || 0) * scale, factor: 9, color: colors.fat },
+    { label: t.protein, grams: (Number(food.proteinG) || 0) * scale, factor: 4, color: colors.protein },
   ];
   const length = 2 * Math.PI * 43;
   const macroCalories = macros.reduce((sum, macro) => sum + Math.max(0, macro.grams) * macro.factor, 0);
@@ -411,17 +411,17 @@ function PortionMacros({ food, scale }: { food: FoodDetails; scale: number }) {
 
 const styles = StyleSheet.create({
   filterButton: { minHeight: 44, flexDirection: 'row', gap: 8, alignSelf: 'flex-start',
-    alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  screen: { flex: 1, backgroundColor: colors.surface },
+    alignItems: 'center', paddingHorizontal: 12, borderRadius: 22, backgroundColor: colors.control },
+  screen: { flex: 1, backgroundColor: colors.background },
   mealTitle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   day: { color: colors.muted, fontSize: 12, textAlign: 'center' },
-  mealTitleText: { color: foodBlue, fontSize: 18, fontWeight: '600' },
+  mealTitleText: { color: colors.action, fontSize: 18, fontWeight: '600' },
   tabs: { flexDirection: 'row', marginHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   tab: { flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
     borderBottomWidth: 2, borderColor: 'transparent' },
-  activeTab: { borderBottomColor: foodBlue },
-  tabLabel: { fontSize: 12, color: '#616161', textAlign: 'center' },
-  activeLabel: { color: foodBlue, fontWeight: '600' },
+  activeTab: { borderBottomColor: colors.action },
+  tabLabel: { fontSize: 12, color: colors.muted, textAlign: 'center' },
+  activeLabel: { color: colors.action, fontWeight: '600' },
   searchHeader: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 24 },
   quick: { flexDirection: 'row', marginRight: 16 },
   content: { paddingHorizontal: 20, paddingTop: 7, paddingBottom: 40, gap: 20 },
@@ -429,22 +429,23 @@ const styles = StyleSheet.create({
   mealRow: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   mealOption: { fontSize: 16, color: colors.ink },
-  success: { color: '#216237', backgroundColor: '#EDF7EF', paddingHorizontal: 20, paddingVertical: 9, fontSize: 14 },
+  success: { color: colors.action, backgroundColor: colors.surface, paddingHorizontal: 20, paddingVertical: 9, fontSize: 14 },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
   empty: { paddingVertical: 24, textAlign: 'center', color: colors.muted, fontSize: 15 },
   detailHeader: { minHeight: 49, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  detailTitle: { flex: 1, textAlign: 'center', color: foodBlue },
+  detailTitle: { flex: 1, textAlign: 'center', color: colors.action },
   foodHeading: { gap: 4, marginBottom: 6 },
   foodTitle: { color: colors.ink, fontSize: 24, fontWeight: '600' },
   brandText: { color: colors.muted, fontSize: 13 },
   portionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   portionLabel: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '500' },
-  servingPill: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1,
-    borderColor: '#BBDEFB', backgroundColor: '#E3F2FD', flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pillText: { color: foodBlue, fontSize: 15, fontWeight: '600' },
-  servingInput: { minWidth: 50, minHeight: 42, textAlign: 'center', color: foodBlue, fontWeight: '600', fontSize: 16 },
-  quantityInput: { minWidth: 93, color: foodBlue, textAlign: 'center', fontSize: 16, fontWeight: '600' },
+  servingPill: { minHeight: 44, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1,
+    borderColor: colors.inputBorder, backgroundColor: colors.background, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  mealPill: { borderWidth: 0, backgroundColor: colors.control },
+  pillText: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  servingInput: { minWidth: 50, minHeight: 42, textAlign: 'center', color: colors.action, fontWeight: '600', fontSize: 16 },
+  quantityInput: { minWidth: 93, color: colors.action, textAlign: 'center', fontSize: 16, fontWeight: '600' },
   macroPreview: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   ring: { height: 108, width: 108, alignItems: 'center', justifyContent: 'center' },
   calories: { color: colors.ink, fontWeight: '700', fontSize: 21 },

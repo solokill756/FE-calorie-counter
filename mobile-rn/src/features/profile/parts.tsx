@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, colors, Message } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Action, colors, Message, Text } from '../../components/ui';
 import { onboardingCopy } from '../account/onboarding-copy';
 import { useLabelLanguage } from '../labels/language';
 import { profileCopy } from './profile-copy';
@@ -18,7 +18,7 @@ export function Choice({ label, accessibilityLabel = label, selected, multiple =
     <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.choice, selected && styles.selected, (pressed || disabled) && styles.dimmed]}>
-      {selected && <MaterialIcons name="check" size={17} color={colors.action} />}
+      {selected && <MaterialIcons name="check" size={17} color={colors.onAction} />}
       <Text style={[styles.choiceText, selected && styles.selectedText]}>{label}</Text>
     </Pressable>
   );
@@ -69,11 +69,11 @@ export function SaveRow({ title, problem, error, saving, saved, disabled, onPres
 
 const styles = StyleSheet.create({
   choices: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.line,
-    backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  selected: { borderColor: colors.action, backgroundColor: colors.actionContainer },
+  choice: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8,
+    backgroundColor: colors.control, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  selected: { backgroundColor: colors.action },
   choiceText: { color: colors.ink, fontSize: 14, flexShrink: 1 },
-  selectedText: { color: colors.action, fontWeight: '600' },
+  selectedText: { color: colors.onAction, fontWeight: '600' },
   dimmed: { opacity: 0.62 },
   note: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   hint: { color: colors.muted, fontSize: 14, lineHeight: 20 },

@@ -2,9 +2,11 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Body, Card, colors, Field, type MaterialIconName, Message, Screen, SectionTitle } from '../components/ui';
+import {
+  Action, Body, Card, colors, Field, Message, Screen, SectionTitle, Text, type MaterialIconName,
+} from '../components/ui';
 import {
   choices, formatNumber as format, parseNumber as parse, same, splitTyped, toggled, unique, validAge, validHeight, validKg,
 } from '../features/account/form-values';
@@ -214,7 +216,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         </Card>
         {preview.error && !preview.isFetching && <>
           <Message error={copy.calculateError} />
-          <Action title={copy.retry} variant="outline" onPress={() => void preview.refetch()} />
+          <Action title={copy.retry} variant="soft" onPress={() => void preview.refetch()} />
         </>}
         {save.error && <Message error={refusalText(language, save.error) ?? copy.saveError} />}
         {save.isSuccess && sessionError && <Message error={copy.reloadError} />}
@@ -250,8 +252,6 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safe}>
       <Stack.Screen options={{
         title: step.title,
-        headerStyle: { backgroundColor: colors.surface },
-        headerTitleStyle: { fontSize: 18, fontWeight: '600' },
         headerBackVisible: false,
         headerLeft: stepIndex > 0 ? () => (
           <Pressable accessibilityRole="button" accessibilityLabel={copy.previousStep} disabled={busy}
@@ -270,9 +270,9 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         accessibilityValue={{ min: 0, max: steps.length, now: stepIndex + 1 }}>
         <View style={[styles.progressFill, { width: `${(stepIndex + 1) / steps.length * 100}%` }]} />
       </View>
-      <Screen key={stepIndex} white padded>
+      <Screen key={stepIndex}>
         <View style={styles.intro}>
-          <View style={styles.icon}><MaterialIcons name={step.icon} size={25} color={colors.surface} /></View>
+          <View style={styles.icon}><MaterialIcons name={step.icon} size={25} color={colors.onAction} /></View>
           <Text accessibilityRole="header" style={styles.heading}>{step.heading}</Text>
           {step.description && <Text style={styles.description}>{step.description}</Text>}
         </View>
@@ -309,38 +309,38 @@ function Choice({ label, accessibilityLabel, selected, multiple = false, onPress
       onPress={onPress} style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
       <Text style={[styles.choiceText, selected && styles.selectedText]}>{label}</Text>
       <MaterialIcons name={selected ? 'check-circle' : multiple ? 'check-box-outline-blank' : 'radio-button-unchecked'}
-        color={selected ? colors.action : colors.line} size={22} />
+        color={selected ? colors.onAction : colors.inputBorder} size={22} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.surface },
+  safe: { flex: 1, backgroundColor: colors.background },
   headerButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   progress: { height: 4, marginHorizontal: 24, marginVertical: 12, backgroundColor: colors.track,
     borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: '#4CAF50' },
+  progressFill: { height: '100%', backgroundColor: colors.action },
   intro: { gap: 8 },
   icon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.action,
     alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  heading: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.ink },
+  heading: { fontSize: 26, lineHeight: 34, fontWeight: '700', color: colors.ink },
   description: { fontSize: 15, lineHeight: 21, color: colors.muted },
   fields: { gap: 10, marginTop: 8 },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   rowOption: { flex: 1, minWidth: 110 },
   note: { fontSize: 15, lineHeight: 21, color: colors.ink },
   choice: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16,
-    paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-  selected: { borderColor: colors.action, backgroundColor: colors.background },
+    paddingVertical: 12, borderRadius: 22, backgroundColor: colors.surface },
+  selected: { backgroundColor: colors.action },
   pressed: { opacity: 0.72 },
   choiceText: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.ink },
-  selectedText: { fontWeight: '600', color: colors.action },
+  selectedText: { fontWeight: '600', color: colors.onAction },
   footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16, gap: 12,
-    backgroundColor: colors.surface, borderTopColor: colors.track, borderTopWidth: StyleSheet.hairlineWidth },
+    backgroundColor: colors.background },
   footerRow: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   footerBack: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.track },
-  primaryButton: { flex: 1, borderRadius: 24, overflow: 'hidden' },
+    backgroundColor: colors.control },
+  primaryButton: { flex: 1 },
   planLabel: { color: colors.muted, fontSize: 15, textAlign: 'center' },
   planValue: { color: colors.action, fontSize: 36, fontWeight: '700', textAlign: 'center' },
 });

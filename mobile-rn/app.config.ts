@@ -13,7 +13,10 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   scheme: 'calorie-counter-rn',
   icon: './assets/icon.png',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'dark',
+  // `colors.background` of the app: what is behind it, and what a phone shows before it has started.
+  backgroundColor: '#1B211F',
+  splash: { backgroundColor: '#1B211F' },
   // The questions an iPhone asks before the camera and the photos. Android writes its own, in the language of the phone.
   locales: { en: './languages/en.json', vi: './languages/vi.json', ja: './languages/ja.json' },
   extra: {

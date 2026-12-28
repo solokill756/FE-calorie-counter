@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline } from 'react-native-svg';
-import { Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, type MaterialIconName } from '../../components/ui';
+import {
+  Action, Body, Card, ChoiceTabs, colors, Loading, Message, Screen, SectionTitle, Text, type MaterialIconName,
+} from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { keyDay, showNumber, todayCopy } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
@@ -117,10 +119,10 @@ export default function Progress() {
             format={(value) => showNumber(language, value)}
             empty={t.noData}
             data={days.map((day) => ({ date: day.date, value: day.loggedItems > 0 ? day.caloriesIn : null }))} />
-          <TrendCard title={t.saltChart} icon="grain" unit="g" color={colors.tertiary} startAtZero format={salt}
+          <TrendCard title={t.saltChart} icon="grain" unit="g" color={colors.salt} startAtZero format={salt}
             empty={t.noData}
             data={days.map((day) => ({ date: day.date, value: day.sodiumMg > 0 ? saltG(day.sodiumMg) : null }))} />
-          <TrendCard title={t.weightChart} icon="monitor-weight" unit="kg" color={colors.secondary} format={number}
+          <TrendCard title={t.weightChart} icon="monitor-weight" unit="kg" color={colors.protein} format={number}
             empty={t.noData}
             data={days.map((day) => ({ date: day.date, value: day.weightKg }))} />
         </>}
@@ -134,10 +136,10 @@ export default function Progress() {
           format={number} empty={t.noData} />}
         {all.map((item) => <Card key={item.id}>
           <Body>{keyDay(language, localDateKey(new Date(item.recordedAt)))} · {number(item.weightKg)} kg</Body>
-          <Action title={t.edit} icon="edit" variant="outline"
+          <Action title={t.edit} icon="edit" variant="soft"
             onPress={() => router.push({ pathname: '/weight/form', params: { id: String(item.id) } })} />
         </Card>)}
-        {weights.hasNextPage && <Action title={t.loadMore} variant="outline" disabled={weights.isFetchingNextPage}
+        {weights.hasNextPage && <Action title={t.loadMore} variant="soft" disabled={weights.isFetchingNextPage}
           onPress={() => void weights.fetchNextPage()} />}
       </>}
     </Screen>

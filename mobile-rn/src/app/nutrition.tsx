@@ -2,9 +2,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
+import {
+  Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle, Text,
+} from '../components/ui';
 import { useSession } from '../features/account/session';
 import { knownTotals, type Diary } from '../features/diary/api';
 import { keyDay, showNumber, todayCopy, weekday } from '../features/diary/today-copy';
@@ -21,9 +23,9 @@ import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
 const sections = ['calories', 'nutrients', 'macros'] as const;
 const macroRows = [
-  { label: 'protein', key: 'totalProtein', targetKey: 'proteinG', color: '#1565C0', energyPerGram: 4 },
-  { label: 'carbs', key: 'totalCarbs', targetKey: 'carbsG', color: '#E65100', energyPerGram: 4 },
-  { label: 'fat', key: 'totalFat', targetKey: 'fatG', color: '#6A1B9A', energyPerGram: 9 },
+  { label: 'protein', key: 'totalProtein', targetKey: 'proteinG', color: colors.protein, energyPerGram: 4 },
+  { label: 'carbs', key: 'totalCarbs', targetKey: 'carbsG', color: colors.carbs, energyPerGram: 4 },
+  { label: 'fat', key: 'totalFat', targetKey: 'fatG', color: colors.fat, energyPerGram: 9 },
 ] as const;
 type TotalKey = (typeof nutrientFields)[number][1];
 const thresholdNames: Partial<Record<TotalKey, string>> = {

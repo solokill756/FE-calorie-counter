@@ -1,5 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Action, colors } from '../../components/ui';
+import { StyleSheet, View } from 'react-native';
+import { Action, colors, Text } from '../../components/ui';
 import type { AdviceCopy } from './copy';
 
 /** Asks once, inside the card, whether AI may write the advice. */
@@ -12,7 +12,7 @@ export function ConsentQuestion({ copy, failed, disabled, onAnswer }: {
     {failed && <Text accessibilityLiveRegion="polite" style={styles.body}>{copy.aiSwitchError}</Text>}
     <View style={styles.answers}>
       <Action title={copy.consentYes} disabled={disabled} onPress={() => onAnswer(true)} />
-      <Action title={copy.consentNo} variant="outline" disabled={disabled} onPress={() => onAnswer(false)} />
+      <Action title={copy.consentNo} variant="soft" disabled={disabled} onPress={() => onAnswer(false)} />
     </View>
   </View>;
 }

@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { isRunningInExpoGo } from 'expo';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { appleToken, googleToken } from '../../features/account/social';
-import { Action, colors, Field, Message, Screen } from '../../components/ui';
+import { Action, colors, Field, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { authCopy, providerErrorText, signInErrorText } from '../../features/account/auth-copy';
 import { useSession } from '../../features/account/session';
@@ -55,7 +55,7 @@ export default function SignIn() {
   }
 
   return (
-    <Screen white padded>
+    <Screen>
       <Field label={shared.email} value={email} onChangeText={setEmail} autoCapitalize="none"
         keyboardType="email-address" autoComplete="email" autoCorrect={false} />
       <Field label={copy.password} value={password} onChangeText={setPassword} secureTextEntry={!passwordVisible}
@@ -74,9 +74,9 @@ export default function SignIn() {
       {(showGoogle || showApple) && <View style={styles.separator}>
         <View style={styles.line} /><Text style={styles.or}>{t.or}</Text><View style={styles.line} />
       </View>}
-      {showGoogle && <Action title={t.continueWith(providerNames.google)} variant="outline"
+      {showGoogle && <Action title={t.continueWith(providerNames.google)} variant="soft"
         disabled={busy} onPress={() => void socialSignIn('google')} />}
-      {showApple && <Action title={t.continueWith(providerNames.apple)} variant="outline"
+      {showApple && <Action title={t.continueWith(providerNames.apple)} variant="soft"
         disabled={busy} onPress={() => void socialSignIn('apple')} />}
       <Action title={copy.register.title} variant="text" disabled={busy} onPress={() => router.push('/register')} />
     </Screen>

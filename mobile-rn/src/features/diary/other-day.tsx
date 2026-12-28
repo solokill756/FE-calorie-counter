@@ -1,5 +1,5 @@
-import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
-import { colors } from '../../components/ui';
+import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { colors, Text } from '../../components/ui';
 import { parseLocalDate } from '../../lib/local-date';
 import { useTodayKey } from '../../lib/use-today';
 import { useLabelLanguage } from '../labels/language';

@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { Linking, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, Card, colors, Loading, Screen, SectionTitle } from '../components/ui';
+import { Linking, StyleSheet, View } from 'react-native';
+import { Action, Body, Card, colors, Loading, Screen, SectionTitle, Text } from '../components/ui';
 import { AdviceText } from '../features/advice/advice-card';
 import { type AdviceCopy, adviceCopy } from '../features/advice/copy';
 import type { AdviceFood, AdviceView } from '../features/advice/types';

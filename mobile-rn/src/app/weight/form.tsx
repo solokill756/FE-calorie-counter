@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { AppState, Image, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { AppState, Image, StyleSheet, View } from 'react-native';
+import {
+  Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle, Text,
+} from '../../components/ui';
 import { formatNumber, parseNumber, validKg } from '../../features/account/form-values';
 import { useSession } from '../../features/account/session';
 import { OtherDay } from '../../features/diary/other-day';
@@ -149,9 +151,9 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
               <Text style={styles.optional}>{t.optional}</Text>
             </View>}
           <View style={styles.options}>
-            <View style={styles.option}><Action title={t.camera} icon="photo-camera" variant="outline"
+            <View style={styles.option}><Action title={t.camera} icon="photo-camera" variant="soft"
               onPress={() => select('camera')} /></View>
-            <View style={styles.option}><Action title={t.library} icon="photo-library" variant="outline"
+            <View style={styles.option}><Action title={t.library} icon="photo-library" variant="soft"
               onPress={() => select('library')} /></View>
           </View>
         </Card>
@@ -166,8 +168,8 @@ const styles = StyleSheet.create({
   day: { textAlign: 'left' },
   number: { fontSize: 27, fontWeight: '600', paddingVertical: 8, minHeight: 62 },
   unit: { paddingHorizontal: 12, color: colors.muted, fontSize: 17 },
-  photo: { height: 190, borderRadius: 12, backgroundColor: colors.background },
-  placeholder: { height: 118, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line,
+  photo: { height: 190, borderRadius: 16, backgroundColor: colors.background },
+  placeholder: { height: 118, borderRadius: 16,
     backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: 6 },
   optional: { color: colors.muted, fontSize: 14 },
   options: { flexDirection: 'row', gap: 8 },

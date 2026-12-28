@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import { Action, Body, Card, colors, Field, Message, SectionTitle } from '../../components/ui';
+import { Action, Body, Card, Field, Message, SectionTitle, switchColors } from '../../components/ui';
 import { useLabelLanguage } from '../labels/language';
 import { useReminder } from '../notifications/reminder-settings';
 import { Note, SaveRow } from './parts';
@@ -46,12 +46,12 @@ export function ReminderSection({ report }: { report: ReportPending }) {
       <View style={styles.row}>
         <View style={styles.grow}><Body>{copy.toggle}</Body></View>
         <Switch accessibilityRole="switch" accessibilityLabel={copy.toggle} value={settings.enabled} disabled={!ready || busy}
-          trackColor={{ true: colors.action }}
+          {...switchColors(settings.enabled)}
           onValueChange={(enabled) => store(invalid ? { ...settings, enabled } : { enabled, hour, minute })} />
       </View>
       {blocked && <>
         <Note>{copy.blocked}</Note>
-        <Action title={copy.openSettings} variant="outline" onPress={() => settingsPage.mutate()} />
+        <Action title={copy.openSettings} variant="soft" onPress={() => settingsPage.mutate()} />
         <Message error={settingsPage.isError && copy.settingsError} />
       </>}
       <View style={styles.row}>

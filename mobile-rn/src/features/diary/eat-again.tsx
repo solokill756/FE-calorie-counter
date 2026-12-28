@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useQuery } from '@tanstack/react-query';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, colors, Loading, Message } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Action, colors, Loading, Message, Text } from '../../components/ui';
 import { useSession } from '../account/session';
 import { useLabelLanguage } from '../labels/language';
 import { createDiaryApi, type RecentEntry } from './api';
@@ -21,7 +21,7 @@ export function EatAgain({ until, busy, addedKey, onAdd }: {
     {recent.isPending && <Loading label={t.loading} />}
     {recent.isError && <View style={styles.failed}>
       <Message error={t.loadFailed} />
-      <Action title={t.retry} variant="outline" onPress={() => void recent.refetch()} />
+      <Action title={t.retry} variant="soft" onPress={() => void recent.refetch()} />
     </View>}
     {recent.data?.length === 0 && <Text style={styles.empty}>{t.againEmpty}</Text>}
     {recent.data?.map((entry) => {

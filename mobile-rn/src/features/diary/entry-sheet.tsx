@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, colors, Field, Message } from '../../components/ui';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Action, Body, colors, Field, Message, Text } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import { LogFoodSheet } from '../food/log-food-controls';
@@ -136,7 +136,7 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
     <Message error={save.isError && (gone ? t.entryGone : failureText(language, save.error))} />
     <Action title={save.isPending ? t.saving : t.save} onPress={submit}
       disabled={!valid || !Object.keys(changes).length || save.isPending || gone} />
-    <Action title={t.remove} variant="outline" icon="delete-outline" disabled={save.isPending || removing || gone}
+    <Action title={t.remove} variant="danger" icon="delete-outline" disabled={save.isPending || removing || gone}
       onPress={() => onRemove(name)} />
     <Action title={t.cancel} variant="text" disabled={save.isPending} onPress={close} />
   </LogFoodSheet>;
@@ -145,9 +145,9 @@ export function EntrySheet({ entry, meal: savedMeal, day, removing, onRemove, on
 const styles = StyleSheet.create({
   day: { textAlign: 'left' },
   meals: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  meal: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: colors.line },
-  chosen: { borderColor: colors.action, backgroundColor: colors.actionContainer },
+  meal: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 22, backgroundColor: colors.control },
+  chosen: { backgroundColor: colors.action },
   mealText: { color: colors.ink, fontSize: 15 },
-  chosenText: { fontWeight: '600' },
+  chosenText: { color: colors.onAction, fontWeight: '600' },
   figures: { color: colors.ink, fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

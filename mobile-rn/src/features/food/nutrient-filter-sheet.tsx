@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, colors, Field } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Action, colors, Field, Text } from '../../components/ui';
 import { useLabelLanguage } from '../labels/language';
 import { nutrientNames } from '../nutrition/nutrient-names';
 import { foodCopy } from './food-copy';
@@ -53,9 +53,9 @@ const styles = StyleSheet.create({
   hint: { color: colors.muted },
   nutrients: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22,
-    borderWidth: 1, borderColor: colors.line },
-  selected: { backgroundColor: colors.action, borderColor: colors.action },
+    backgroundColor: colors.control },
+  selected: { backgroundColor: colors.action },
   optionText: { color: colors.ink },
-  selectedText: { color: colors.surface },
+  selectedText: { color: colors.onAction },
   error: { color: colors.error },
 });

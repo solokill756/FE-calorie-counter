@@ -2,8 +2,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useRef, type ComponentProps } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, colors, Message, Screen } from '../../components/ui';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Card, colors, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
 import { isRefusal } from '../../features/diary/confirm-save';
@@ -27,7 +27,7 @@ function MenuRow({ label, icon, onPress, destructive = false, disabled = false }
   const accent = destructive ? colors.error : colors.action;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.menuRow, (pressed || disabled) && styles.pressed]}>
-    <View style={[styles.menuIcon, destructive && styles.destructiveIcon]}>
+    <View style={styles.menuIcon}>
       <MaterialIcons name={icon} size={21} color={accent} />
     </View>
     <Text style={[styles.menuText, destructive && styles.destructiveText]}>{label}</Text>
@@ -109,18 +109,17 @@ const styles = StyleSheet.create({
   avatar: { width: 58, height: 58, borderRadius: 29, overflow: 'hidden', backgroundColor: colors.action,
     alignItems: 'center', justifyContent: 'center' },
   avatarImage: { width: '100%', height: '100%' },
-  initial: { color: colors.surface, fontSize: 22, fontWeight: '700' },
+  initial: { color: colors.onAction, fontSize: 22, fontWeight: '700' },
   identity: { flex: 1, gap: 4 },
   name: { color: colors.ink, fontSize: 18, fontWeight: '600' },
   email: { color: colors.muted, fontSize: 14 },
-  menu: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.line,
+  menu: { backgroundColor: colors.surface, borderRadius: 24,
     overflow: 'hidden', gap: StyleSheet.hairlineWidth },
   menuRow: { minHeight: 57, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
     paddingVertical: 8, gap: 12, borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.55 },
-  menuIcon: { borderRadius: 10, width: 38, height: 38, backgroundColor: colors.actionContainer,
+  menuIcon: { borderRadius: 10, width: 38, height: 38, backgroundColor: colors.control,
     alignItems: 'center', justifyContent: 'center' },
-  destructiveIcon: { backgroundColor: '#F9DEDC' },
   menuText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '500' },
   destructiveText: { color: colors.error },
 });

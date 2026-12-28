@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import { Action, colors, IconAction, Loading, Message, SectionTitle, Text, TextInput } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy, typedNumber } from '../../features/diary/today-copy';
@@ -152,7 +152,6 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     <>
       <Stack.Screen options={{
         title: saved ? t.edit : t.create,
-        headerStyle: { backgroundColor: colors.surface },
         headerBackVisible: false,
         headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink}
           disabled={save.isPending} onPress={close} />,
@@ -189,17 +188,16 @@ function FormRow({ label, value, onChangeText, numeric, placeholder }: {
     <View style={styles.fieldRow}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
-        keyboardType={numeric ? 'decimal-pad' : 'default'} placeholder={placeholder}
-        placeholderTextColor={colors.muted} style={styles.fieldInput} />
+        keyboardType={numeric ? 'decimal-pad' : 'default'} placeholder={placeholder} style={styles.fieldInput} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 40, gap: 16 },
   note: { color: colors.muted, fontSize: 14 },
-  fieldGroup: { borderColor: colors.line, borderWidth: 1, borderRadius: 12 },
+  fieldGroup: { backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 6 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, marginHorizontal: 12, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   fieldLabel: { flex: 2, color: colors.ink, fontSize: 15, fontWeight: '500' },
   fieldInput: { flex: 3, minHeight: 48, color: colors.ink, textAlign: 'right', fontSize: 15 },

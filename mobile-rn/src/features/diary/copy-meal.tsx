@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, Message } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { colors, Message, Text } from '../../components/ui';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 import { useSession } from '../account/session';
 import { agreeOnce } from '../food/warning-dialog';

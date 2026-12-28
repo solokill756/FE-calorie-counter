@@ -1,5 +1,5 @@
-import { StyleSheet, Switch, Text, View } from 'react-native';
-import { Action, Body, colors } from '../../components/ui';
+import { StyleSheet, Switch, View } from 'react-native';
+import { Action, Body, colors, switchColors, Text } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { useLabelLanguage } from '../labels/language';
 import { adviceCopy } from './copy';
@@ -17,7 +17,7 @@ export function AdviceSwitch() {
     if (!query.isError || (query.error instanceof ApiError && query.error.status === 404)) return null;
     return <View style={styles.block}>
       <Text accessibilityRole="alert" style={styles.error}>{copy.loadError}</Text>
-      <Action title={copy.retry} variant="outline" onPress={() => void query.refetch()} />
+      <Action title={copy.retry} variant="soft" onPress={() => void query.refetch()} />
     </View>;
   }
 
@@ -25,7 +25,7 @@ export function AdviceSwitch() {
     <View style={styles.row}>
       <View style={styles.label}><Body>{copy.aiSwitch}</Body></View>
       <Switch accessibilityRole="switch" accessibilityLabel={copy.aiSwitch} value={consent.allowed === true}
-        disabled={consent.isSaving} trackColor={{ true: colors.action }} onValueChange={consent.choose} />
+        disabled={consent.isSaving} {...switchColors(consent.allowed === true)} onValueChange={consent.choose} />
     </View>
     {!query.data.aiAvailable && <Text style={styles.note}>{copy.aiUnavailable}</Text>}
     <Text style={styles.note}>{copy.consentBody}</Text>

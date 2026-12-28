@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { resetLanguageForTests } from '../../features/labels/language';
 import { ApiError } from '../../lib/api-client';
-import { Loading, Message } from '../ui';
+import { Action, Card, ChoiceTabs, colors, Field, Loading, Message, PickRow, Sheet, Text } from '../ui';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -66,3 +67,78 @@ it.each([['vi', 'Thử lại', 'Đang tải'], ['ja', 'もう一度試す', '読
     expect(screen.getByRole('button', { name: retry })).toBeOnTheScreen();
     expect(screen.getByLabelText(loading)).toBeOnTheScreen();
   });
+
+const styleOf = (item: { props: { style?: StyleProp<ViewStyle> } }) => StyleSheet.flatten(item.props.style);
+
+it.each([
+  ['filled', colors.action, colors.onAction], ['soft', colors.control, colors.ink],
+  ['text', 'transparent', colors.action], ['danger', 'transparent', colors.error],
+] as const)('draws a %s button without a frame', (variant, backgroundColor, color) => {
+  render(<Action title="Lưu" variant={variant} onPress={jest.fn()} />);
+  expect(styleOf(screen.getByRole('button'))).toMatchObject({ backgroundColor, minHeight: 52 });
+  expect(styleOf(screen.getByRole('button')).borderWidth).toBeUndefined();
+  expect(screen.getByText('Lưu')).toHaveStyle({ color });
+});
+
+it('shows which row is picked, and tells it', () => {
+  const pick = jest.fn();
+  render(<>
+    <PickRow label="Giảm cân" detail="0,5 kg mỗi tuần" selected onPress={jest.fn()} />
+    <PickRow label="Giữ cân" selected={false} onPress={pick} />
+    <PickRow label="Sữa" role="checkbox" selected onPress={jest.fn()} />
+  </>);
+  expect(screen.getByRole('radio', { name: 'Giảm cân, 0,5 kg mỗi tuần', checked: true })).toHaveStyle({ backgroundColor: colors.action });
+  expect(screen.getByText('0,5 kg mỗi tuần')).toHaveStyle({ color: colors.onAction });
+  expect(screen.getByRole('checkbox', { name: 'Sữa', checked: true })).toBeOnTheScreen();
+  const other = screen.getByRole('radio', { name: 'Giữ cân', checked: false });
+  expect(other).toHaveStyle({ backgroundColor: colors.surface });
+  fireEvent.press(other);
+  expect(pick).toHaveBeenCalledTimes(1);
+});
+
+it('keeps pills and rows apart from the card or sheet they are on', () => {
+  const parts = <>
+    <ChoiceTabs options={['Ngày', 'Tuần']} value="Ngày" onChange={jest.fn()} />
+    <PickRow label="Giữ cân" selected={false} onPress={jest.fn()} />
+  </>;
+  render(parts);
+  const others = () => [screen.getByRole('tab', { name: 'Tuần' }), screen.getByRole('radio')].map((item) => styleOf(item).backgroundColor);
+  expect(others()).toEqual([colors.surface, colors.surface]);
+  expect(screen.getByRole('tab', { selected: true })).toHaveStyle({ backgroundColor: colors.action });
+  screen.rerender(<Card>{parts}</Card>);
+  expect(others()).toEqual([colors.control, colors.control]);
+  screen.rerender(<Sheet onClose={jest.fn()} closeLabel="Đóng">{parts}</Sheet>);
+  expect(others()).toEqual([colors.control, colors.control]);
+});
+
+it('shows the hint under a field and says it with the field', () => {
+  render(<Field label="Tên" hint="Không bắt buộc" />);
+  expect(screen.getByText('Không bắt buộc')).toHaveStyle({ color: colors.muted });
+  const input = screen.getByLabelText('Tên');
+  expect(input.props.accessibilityHint).toBe('Không bắt buộc');
+  expect(input).toHaveStyle({ borderColor: colors.inputBorder, borderWidth: 1 });
+  fireEvent(input, 'focus');
+  expect(input).toHaveStyle({ borderColor: colors.action, borderWidth: 2 });
+});
+
+it('closes the sheet by what is behind it and by the back button, but not while it may not close', () => {
+  const close = jest.fn();
+  const sheet = (closable?: boolean) => <Sheet onClose={close} closeLabel="Đóng" closable={closable}><Text>nội dung</Text></Sheet>;
+  render(sheet());
+  expect(screen.getByText('nội dung')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng' }));
+  act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+  expect(close).toHaveBeenCalledTimes(2);
+
+  screen.rerender(sheet(false));
+  expect(screen.getByRole('button', { name: 'Đóng' })).toBeDisabled();
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng' }));
+  act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('gives a card the background of what it holds', () => {
+  render(<><Card><Text>a</Text></Card><Card tone="advice"><Text>b</Text></Card></>);
+  const cards = screen.toJSON() as unknown as { props: { style: StyleProp<ViewStyle> } }[];
+  expect(cards.map((card) => styleOf(card))).toMatchObject([{ backgroundColor: colors.surface }, { backgroundColor: colors.advice }]);
+});

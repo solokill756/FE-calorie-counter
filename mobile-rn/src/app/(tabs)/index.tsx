@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Body, Card, colors, Field, IconAction, Loading, Message } from '../../components/ui';
+import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Text } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { AdviceCard } from '../../features/advice/advice-card';
 import {
@@ -168,13 +168,14 @@ export default function Today() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.action} colors={[colors.action]}
+          progressBackgroundColor={colors.surface}
           onRefresh={() => void refresh()} />}>
         {diary.isPending && <Loading label={t.loading} />}
         {failures.filter(({ day }) => day !== date).map(({ of, day, text }) =>
           <Message key={of} error={`${t.day(parseLocalDate(day)!)}: ${text}`} />)}
         {(diary.isError || dashboard.isError) && <Card>
           <Message error={t.loadFailed} />
-          <Action title={t.retry} variant="outline" onPress={() => void load()} />
+          <Action title={t.retry} variant="soft" onPress={() => void load()} />
         </Card>}
         {data && <Figures diary={{ ...data, date }} limits={dashboard.data} language={language} />}
         {isToday && <AdviceCard />}
@@ -208,7 +209,7 @@ export default function Today() {
           <Card>
             <Field label={t.notes} value={note} multiline maxLength={2000}
               onChangeText={(text) => setDrafts((all) => ({ ...all, [date]: text }))} />
-            <Action title={t.saveNote} variant="outline" disabled={saveNote.isPending || note.trim() === savedNote}
+            <Action title={t.saveNote} variant="soft" disabled={saveNote.isPending || note.trim() === savedNote}
               onPress={() => saveNote.mutate({ day: date, text: note })} />
             <Message error={failureOf('note')} />
           </Card>

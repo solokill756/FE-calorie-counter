@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../../components/ui';
+import { colors, Text } from '../../components/ui';
 import { authCopy } from '../../features/account/auth-copy';
 import { languageNames, onboardingCopy } from '../../features/account/onboarding-copy';
 import { showNumber, todayCopy } from '../../features/diary/today-copy';
@@ -12,17 +12,17 @@ import { type LabelLanguage, useLabelLanguage } from '../../features/labels/lang
 import { weekCopy } from '../../features/progress/week-copy';
 
 const macroExamples = [
-  { macro: 'protein', grams: 32, color: '#FFC078' },
-  { macro: 'fat', grams: 20, color: '#DAA6FA' },
-  { macro: 'carbs', grams: 57, color: '#79E3CC' },
+  { macro: 'protein', grams: 32, color: colors.protein },
+  { macro: 'fat', grams: 20, color: colors.fat },
+  { macro: 'carbs', grams: 57, color: colors.carbs },
 ] as const;
 
 type PreviewProps = { language: LabelLanguage };
 
 function ProteinPreview({ language }: PreviewProps) {
   return (
-    <LinearGradient colors={['#64B5F6', '#1976D2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
-      <MaterialIcons name="person" size={200} color="rgba(255,255,255,0.30)" />
+    <LinearGradient colors={[colors.advice, colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
+      <MaterialIcons name="person" size={200} color={colors.control} />
       <View style={styles.proteinPanel}>
         <Text style={styles.artTitle}>{todayCopy[language].protein}</Text>
         <Text style={styles.artSubtitle}>{weekCopy[language].thisWeek}</Text>
@@ -42,10 +42,10 @@ function ProteinPreview({ language }: PreviewProps) {
 function DashboardPreview({ language }: PreviewProps) {
   const t = authCopy[language].welcome;
   return (
-    <LinearGradient colors={['#FF7770', '#FFE66D', '#4ECDC4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
+    <LinearGradient colors={[colors.advice, colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.art}>
       <View style={styles.phone}>
         <View style={styles.phoneHeader}>
-          <View style={styles.phoneAvatar}><MaterialIcons name="person" size={15} color={colors.surface} /></View>
+          <View style={styles.phoneAvatar}><MaterialIcons name="person" size={15} color={colors.onAction} /></View>
           <Text style={styles.phoneBrand}>Calorie Counter</Text>
         </View>
         <Text style={styles.phoneToday}>{todayCopy[language].tabs.today}</Text>
@@ -159,64 +159,61 @@ export default function Welcome() {
   );
 }
 
-const welcomeBlue = '#1976D2';
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.surface },
+  safe: { flex: 1, backgroundColor: colors.background },
   page: { flexGrow: 1, width: '100%', maxWidth: 540, alignSelf: 'center' },
   languages: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 4,
     paddingHorizontal: 12, paddingTop: 4 },
   language: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
   languageName: { fontSize: 15, color: colors.muted },
-  chosenLanguage: { fontWeight: '700', color: welcomeBlue, textDecorationLine: 'underline' },
+  chosenLanguage: { fontWeight: '700', color: colors.action, textDecorationLine: 'underline' },
   intro: { alignItems: 'center', gap: 2, paddingTop: 6, paddingBottom: 20 },
   welcome: { fontSize: 20, color: colors.muted },
-  title: { fontSize: 24, fontWeight: '700', color: welcomeBlue },
+  title: { fontSize: 24, fontWeight: '700', color: colors.action },
   slide: { paddingHorizontal: 20, gap: 14 },
-  artFrame: { borderRadius: 20, backgroundColor: '#64B5F6', elevation: 5,
-    shadowColor: '#18273B', shadowOpacity: 0.16, shadowOffset: { width: 0, height: 6 }, shadowRadius: 12 },
+  artFrame: { borderRadius: 20, backgroundColor: colors.surface },
   art: { flex: 1, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  description: { fontSize: 20, fontWeight: '700', color: colors.ink, lineHeight: 25, textAlign: 'center',
-    minHeight: 50, paddingHorizontal: 12, textAlignVertical: 'center' },
+  description: { fontSize: 20, fontWeight: '700', color: colors.ink, lineHeight: 28, textAlign: 'center',
+    minHeight: 56, paddingHorizontal: 12, textAlignVertical: 'center' },
   pagination: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 44 },
   pageButton: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.line },
-  activeDot: { width: 21, backgroundColor: welcomeBlue },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.inputBorder },
+  activeDot: { width: 21, backgroundColor: colors.action },
   actions: { marginTop: 'auto', paddingHorizontal: 24, paddingTop: 6, paddingBottom: 24, gap: 14 },
-  button: { minHeight: 48, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2,
-    borderColor: welcomeBlue, paddingVertical: 8, paddingHorizontal: 14 },
-  login: { backgroundColor: welcomeBlue },
-  loginLabel: { fontSize: 17, fontWeight: '700', color: colors.surface },
-  registerLabel: { fontSize: 17, fontWeight: '700', color: welcomeBlue },
+  button: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control,
+    paddingVertical: 8, paddingHorizontal: 14 },
+  login: { backgroundColor: colors.action },
+  loginLabel: { fontSize: 17, fontWeight: '700', color: colors.onAction },
+  registerLabel: { fontSize: 17, fontWeight: '700' },
   pressed: { opacity: 0.68 },
   proteinPanel: { position: 'absolute', left: '9%', bottom: '13%', padding: 15, borderRadius: 12,
-    backgroundColor: 'rgba(9, 31, 66, 0.82)' },
-  artTitle: { fontSize: 18, fontWeight: '700', color: colors.surface },
-  artSubtitle: { fontSize: 12, color: '#D5E6F8' },
+    backgroundColor: colors.background },
+  artTitle: { fontSize: 18, fontWeight: '700' },
+  artSubtitle: { fontSize: 12, color: colors.muted },
   bars: { marginTop: 8, flexDirection: 'row', alignItems: 'flex-end', gap: 5 },
   barColumn: { alignItems: 'center', gap: 4 },
-  bar: { width: 9, borderRadius: 2, backgroundColor: '#FFB352' },
-  barLabel: { fontSize: 10, color: colors.surface },
-  phone: { width: '72%', maxWidth: 220, borderRadius: 20, padding: 14, gap: 10, backgroundColor: colors.surface,
-    elevation: 4, shadowColor: '#1F232B', shadowOpacity: 0.25, shadowOffset: { width: 0, height: 6 }, shadowRadius: 10 },
+  bar: { width: 9, borderRadius: 2, backgroundColor: colors.protein },
+  barLabel: { fontSize: 10 },
+  phone: { width: '72%', maxWidth: 220, borderRadius: 20, padding: 14, gap: 10, backgroundColor: colors.background },
   phoneHeader: { flexDirection: 'row', gap: 5, alignItems: 'center' },
-  phoneAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: welcomeBlue,
+  phoneAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.action,
     alignItems: 'center', justifyContent: 'center' },
   phoneBrand: { flex: 1, fontSize: 11, fontWeight: '700', color: colors.ink },
   phoneToday: { color: colors.ink, fontSize: 15, fontWeight: '700' },
-  calorieRing: { width: 78, height: 78, borderRadius: 39, borderWidth: 6, borderColor: welcomeBlue, borderLeftColor: colors.track,
+  calorieRing: { width: 78, height: 78, borderRadius: 39, borderWidth: 6, borderColor: colors.action, borderLeftColor: colors.track,
     alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   calorieValue: { fontSize: 15, fontWeight: '700', color: colors.ink },
   stats: { flexDirection: 'row', justifyContent: 'space-around', gap: 5 },
   stat: { alignItems: 'center' },
   statLabel: { color: colors.muted, fontSize: 9 },
   statValue: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  nutritionArt: { backgroundColor: '#E8F5E8' },
+  nutritionArt: { backgroundColor: colors.surface },
   // The upper part of the picture has English words in it, so it stays outside the frame.
   nutritionImage: { position: 'absolute', top: '-80%', width: '100%', height: '180%' },
   macroPanel: { position: 'absolute', left: '9%', top: '14%', padding: 14, gap: 8, borderRadius: 12,
-    backgroundColor: 'rgba(22, 35, 34, 0.84)' },
+    backgroundColor: colors.background },
   macro: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   macroRing: { width: 29, height: 29, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  macroLabel: { fontSize: 13, fontWeight: '600', color: colors.surface },
-  macroValue: { fontSize: 10, fontWeight: '700', color: colors.surface },
+  macroLabel: { fontSize: 13, fontWeight: '600' },
+  macroValue: { fontSize: 10, fontWeight: '700' },
 });

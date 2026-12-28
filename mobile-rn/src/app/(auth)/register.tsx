@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, colors, Field, Message, Screen } from '../../components/ui';
+import { Action, colors, Field, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { authCopy, registerErrorText } from '../../features/account/auth-copy';
 import { useSession } from '../../features/account/session';
@@ -25,7 +25,7 @@ export default function Register() {
 
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safe}>
-      <Screen white padded>
+      <Screen>
         <Text accessibilityRole="header" style={styles.heading}>
           {t.register.heading}
         </Text>
@@ -58,7 +58,7 @@ export default function Register() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.surface },
+  safe: { flex: 1, backgroundColor: colors.background },
   heading: { color: colors.ink, fontSize: 24, fontWeight: '700', lineHeight: 31, textAlign: 'center',
     marginTop: 32, marginBottom: 20 },
   fields: { gap: 20, marginBottom: 8 },

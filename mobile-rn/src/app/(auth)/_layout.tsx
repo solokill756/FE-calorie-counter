@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { colors } from '../../components/ui';
+import { useFont } from '../../components/font';
 import { uiCopy } from '../../components/ui-copy';
 import { accountCopy } from '../../features/account/account-copy';
 import { authCopy } from '../../features/account/auth-copy';
@@ -9,15 +10,16 @@ export const unstable_settings = { initialRouteName: 'welcome' };
 
 export default function AuthLayout() {
   const { language } = useLabelLanguage();
+  const font = useFont();
   const t = authCopy[language];
   const { recover } = accountCopy[language];
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: colors.surface },
+      headerStyle: { backgroundColor: colors.background },
       headerTintColor: colors.ink,
       headerShadowVisible: false,
       headerTitleAlign: 'center',
-      headerTitleStyle: { fontWeight: '600', fontSize: 18 },
+      headerTitleStyle: font({ fontSize: 19, fontWeight: '600' }),
       headerBackTitle: uiCopy[language].back,
       // Without this an iPhone may write its own "Back", in the language it takes the app to be in.
       headerBackButtonDisplayMode: 'minimal',

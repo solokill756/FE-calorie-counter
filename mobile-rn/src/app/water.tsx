@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle } from '../components/ui';
+import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTitle, Text } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { confirmSave, refreshAfterSave } from '../features/diary/confirm-save';
@@ -103,7 +103,7 @@ export default function Water() {
         {history.isSuccess && !entries.length && <Card><Body>{t.noHistory}</Body></Card>}
         {entries.map((item) => <Card key={item.date}>
           <View style={styles.row}>
-            <MaterialIcons name="water-drop" size={26} color={colors.tertiary} />
+            <MaterialIcons name="water-drop" size={26} color={colors.water} />
             <Text style={styles.day}>{keyDay(language, item.date)}</Text>
             <Text style={styles.amount}>{ml(item.amountMl)} ml</Text>
           </View>
@@ -112,7 +112,7 @@ export default function Water() {
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
         <Pressable accessibilityRole="button" onPress={openEntry} disabled={save.isPending}
           style={({ pressed }) => [styles.log, (pressed || save.isPending) && styles.pressed]}>
-          <MaterialIcons name="water-drop" color={colors.surface} size={21} />
+          <MaterialIcons name="water-drop" color={colors.onWaterButton} size={21} />
           <Text style={styles.logText}>{t.log}</Text>
         </Pressable>
       </SafeAreaView>
@@ -125,7 +125,7 @@ export default function Water() {
             <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
               <View style={styles.grabber} />
               <SectionTitle>{t.add + (formDay ? ' · ' + formDay : '')}</SectionTitle>
-              {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${ml(volume)} ml`} variant="outline"
+              {[250, 500, 1000].map((volume) => <Action key={volume} title={`+${ml(volume)} ml`} variant="soft"
                 disabled={save.isPending} onPress={() => submit('add', volume)} />)}
               {!custom && <Action title={t.custom} variant="text" onPress={() => setCustom(true)} />}
               {custom && <>
@@ -133,7 +133,7 @@ export default function Water() {
                 <Body>{words.waterRange}</Body>
                 <Action title={t.addAmount} disabled={!valid || value < 50 || value > 3000 || save.isPending}
                   onPress={() => submit('add', value)} />
-                <Action title={t.setTotal} variant="outline" disabled={!valid || save.isPending}
+                <Action title={t.setTotal} variant="soft" disabled={!valid || save.isPending}
                   onPress={() => submit('set', value)} />
               </>}
               {counted || save.data === 'there'
@@ -149,18 +149,18 @@ export default function Water() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  total: { color: colors.tertiary, fontSize: 29, fontWeight: '700' },
+  total: { color: colors.water, fontSize: 29, fontWeight: '700' },
   totalLabel: { color: colors.muted, fontSize: 15, fontWeight: '500' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   day: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },
   amount: { color: colors.muted, fontSize: 15, fontWeight: '600' },
   footer: { alignItems: 'flex-end', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
-  log: { minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: colors.tertiary,
+  log: { minHeight: 52, paddingHorizontal: 18, borderRadius: 26, backgroundColor: colors.waterButton,
     flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logText: { color: colors.surface, fontSize: 15, fontWeight: '600' },
+  logText: { color: colors.onWaterButton, fontSize: 15, fontWeight: '600' },
   pressed: { opacity: 0.75 },
-  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000065' },
-  sheet: { maxHeight: '90%', borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: colors.surface },
+  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
+  sheet: { maxHeight: '90%', borderTopLeftRadius: 32, borderTopRightRadius: 32, backgroundColor: colors.surface },
   sheetContent: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, gap: 10 },
-  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 8 },
+  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.inputBorder, alignSelf: 'center', marginBottom: 8 },
 });

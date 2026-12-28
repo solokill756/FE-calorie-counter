@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useId, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, Message } from '../../components/ui';
+import { colors, Message, Text, TextInput } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { entryKey, hundredths, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
 import { logNew } from '../../features/diary/log-new';
@@ -76,7 +76,6 @@ export default function QuickFood() {
     <View style={styles.screen}>
       <Stack.Screen options={{
         title: copy.quick.title,
-        headerStyle: { backgroundColor: colors.surface },
         headerRight: () => (
           <Pressable accessibilityRole="button" accessibilityLabel={copy.portion.add} disabled={!canSave}
             style={styles.headerAction} onPress={() => {
@@ -86,7 +85,7 @@ export default function QuickFood() {
               save.mutate();
             }}>
             {save.isPending ? <ActivityIndicator color={colors.action} /> :
-              <MaterialIcons name="check" size={25} color={canSave ? colors.action : '#9E9E9E'} />}
+              <MaterialIcons name="check" size={25} color={canSave ? colors.action : colors.muted} />}
           </Pressable>
         ),
       }} />
@@ -143,7 +142,7 @@ function QuickField({ label, hint, value, onChangeText, text }: {
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
       <TextInput accessibilityLabel={label} keyboardType={text ? 'default' : 'decimal-pad'}
-        placeholder={hint} placeholderTextColor="#757575"
+        placeholder={hint}
         value={value} onChangeText={onChangeText} style={styles.input} />
     </View>
   );
@@ -154,19 +153,19 @@ const mealIcons = {
 } as const;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FAFAFA' },
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 28 },
   headerAction: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   row: { backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: 16, gap: 12 },
   mealRow: { minHeight: 52, justifyContent: 'space-between' },
   label: { flex: 2, color: colors.ink, fontSize: 16, fontWeight: '500' },
   selectedMeal: { color: colors.action, fontSize: 16, fontWeight: '500' },
-  fields: { marginTop: 8, gap: StyleSheet.hairlineWidth, backgroundColor: '#EEEEEE' },
+  fields: { marginTop: 8, gap: StyleSheet.hairlineWidth, backgroundColor: colors.line },
   input: { flex: 3, minHeight: 48, textAlign: 'right', fontSize: 16, color: colors.ink },
   feedback: { padding: 16 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000052' },
-  sheet: { paddingTop: 16, backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  handle: { width: 40, height: 4, alignSelf: 'center', borderRadius: 2, backgroundColor: '#BDBDBD' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
+  sheet: { paddingTop: 16, backgroundColor: colors.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
+  handle: { width: 40, height: 4, alignSelf: 'center', borderRadius: 2, backgroundColor: colors.inputBorder },
   sheetTitle: { color: colors.ink, fontSize: 18, fontWeight: '600', textAlign: 'center', marginVertical: 20 },
   mealOption: { paddingHorizontal: 24, paddingVertical: 15, flexDirection: 'row', gap: 16, alignItems: 'center' },
   optionLabel: { flex: 1, fontWeight: '500', fontSize: 16 },

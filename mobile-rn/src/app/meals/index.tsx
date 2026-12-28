@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { Image, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
-import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
+import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle, Text } from '../../components/ui';
 import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi } from '../../features/diary/api';
@@ -146,7 +146,6 @@ function MealForm({ value }: { value?: SavedMeal }) {
     <>
       <Stack.Screen options={{
         title: saved ? t.edit : t.create,
-        headerStyle: { backgroundColor: colors.surface },
         headerBackVisible: false,
         headerLeft: () => <IconAction label={copy.form.back} icon="arrow-back" color={colors.ink} disabled={pending} onPress={close} />,
         headerRight: () => <IconAction label={t.save} icon="check" disabled={!name.trim() || pending}
@@ -165,7 +164,7 @@ function MealForm({ value }: { value?: SavedMeal }) {
       <Card>
         <SectionTitle>{t.photo}</SectionTitle>
         {photo && <Image source={{ uri: photo }} style={styles.photo} />}
-        <Action title={t.choosePhoto} icon="photo-library" variant="outline" disabled={pending} onPress={() => {
+        <Action title={t.choosePhoto} icon="photo-library" variant="soft" disabled={pending} onPress={() => {
           setPhotoFailed(false);
           void pickImage('library').then((asset) => { if (asset) setImage(asset); }).catch(() => setPhotoFailed(true));
         }} />
@@ -186,7 +185,7 @@ function MealForm({ value }: { value?: SavedMeal }) {
         </View>)}
         <Field label={t.find} value={search} onChangeText={setSearch} returnKeyType="search"
           onSubmitEditing={() => setQuery(search.trim())} />
-        <Action title={t.search} icon="search" variant="outline" onPress={() => setQuery(search.trim())} />
+        <Action title={t.search} icon="search" variant="soft" onPress={() => setQuery(search.trim())} />
         {foods.isFetching && <Loading />}
         <Message error={foods.isError && copy.search.loadFailed} />
         {foods.data?.items.map((item) => <View key={item.id} style={styles.row}>
@@ -203,7 +202,7 @@ function MealForm({ value }: { value?: SavedMeal }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 40, gap: 16 },
   photo: { height: 160, borderRadius: 10 },
   directions: { minHeight: 85, textAlignVertical: 'top' },
