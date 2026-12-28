@@ -266,13 +266,15 @@ describe('when the AI could not write', () => {
   });
 
   test('takes two quick taps as one', async () => {
+    const answer = deferred<AdviceView>();
     today.mockResolvedValue(failed);
-    generate.mockReturnValue(deferred<AdviceView>().promise);
+    generate.mockReturnValue(answer.promise);
     render(tree());
     await screen.findByText(notWritten);
     const button = retry();
     await settle(() => { fireEvent.press(button); fireEvent.press(button); });
     expect(generate).toHaveBeenCalledTimes(1);
+    await settle(() => answer.resolve(written));
   });
 
   test('says so too when the server was not reached, and does not ask by itself again', async () => {
