@@ -1,19 +1,15 @@
-import { randomUUID } from 'expo-crypto';
-import { useRef } from 'react';
+import type { Meal } from './api';
 
 /**
- * Ids for `copyEntries`. A change keeps its id until it is known to be saved, so trying again after a lost reply is not a
- * second copy. `change` names what is copied, to which meal and day: with another meal or day it is another change.
+ * A request to copy entries that is not known to have arrived. It keeps its id, so trying again is not a second copy.
+ * `before`: how often the food was in the meal at the first try. `agreed`: the person was asked about a limit and went on.
  */
-export function useRequestIds() {
-  const ids = useRef(new Map<string, string>());
-  return {
-    wasSent: (change: string) => ids.current.has(change),
-    idFor(change: string) {
-      const id = ids.current.get(change) ?? randomUUID();
-      ids.current.set(change, id);
-      return id;
-    },
-    saved: (change: string) => { ids.current.delete(change); },
-  };
+export type SentRequest = { id: string; before?: number; agreed?: boolean };
+
+/** Outside the screens, because a reply can be lost just before one is closed. `useSession` empties it for the next person. */
+export const sentRequests = new Map<string, SentRequest>();
+
+/** Another meal, day or food is another request. */
+export function requestKey(account: number | undefined, day: string, meal: Meal, what: string) {
+  return JSON.stringify([account, day, meal, what]);
 }

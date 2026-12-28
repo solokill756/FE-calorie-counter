@@ -7,6 +7,7 @@ import SearchFood from '../../../app/food/search';
 import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { createDiaryApi } from '../api';
+import { sentRequests } from '../request-ids';
 import { todayCopy } from '../today-copy';
 
 const mockRequest = jest.fn();
@@ -19,7 +20,8 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
   useLocalSearchParams: () => ({ date: '2026-12-26', meal: 'breakfast' }),
 }));
-jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: {} }) }));
+let mockProfile: object;
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
 
 type Log = Record<string, unknown> & { id: number };
 const rice: Log = {
@@ -28,6 +30,9 @@ const rice: Log = {
 const tea: Log = { id: 39, foodId: null, foodName: 'Trà', calories: 90, sodiumMg: 0, numberOfServings: 1, servingSize: null };
 
 let logs: Log[];
+/** Breakfast of the day on screen, and whether that day can be read. */
+let eaten: Log[];
+let dayFails: boolean;
 let answerCopy: () => Promise<unknown>;
 let client: QueryClient;
 
@@ -52,6 +57,10 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   resetLanguageForTests();
   logs = [rice, tea];
+  eaten = [];
+  dayFails = false;
+  mockProfile = { id: 1 };
+  sentRequests.clear();
   answerCopy = async () => ({ ids: [50] });
   mockRequest.mockReset();
   mockRequest.mockImplementation(async (path: string, options?: { query?: { page: number; pageSize: number } }) => {
@@ -61,7 +70,8 @@ beforeEach(async () => {
       return { items: logs.slice((page - 1) * pageSize, page * pageSize), total: logs.length };
     }
     if (path === 'api/Food') return { items: [] };
-    return { totalCalories: 0, mealGroups: [] };
+    if (path.startsWith('api/Diary/') && dayFails) throw lostReply();
+    return { totalCalories: 0, mealGroups: [{ mealType: 'breakfast', logs: eaten }] };
   });
 });
 
@@ -119,44 +129,100 @@ test('logs with one tap to the day and meal chosen, once for a double tap', asyn
   expect(client.getQueryState(['advice', 1])?.isInvalidated).toBe(true);
 });
 
-test('repeats a lost request with the same id, even when the list now shows the copy, and a later tap is new', async () => {
-  answerCopy = async () => {
-    // The copy did arrive: it is now the newest entry of this food.
-    logs = [{ ...rice, id: 50 }, ...logs];
-    throw lostReply();
-  };
+const unsure = 'Mất kết nối, chưa rõ đã thêm Cơm nắm vào bữa sáng (T7 26/12) hay chưa. Thử lại cũng chỉ thêm một lần.';
+const failed = 'Chưa thêm được Cơm nắm vào bữa sáng (T7 26/12). Hãy thử lại.';
+const done = 'Đã thêm Cơm nắm vào bữa sáng (T7 26/12).';
+const requestIds = () => copies().map(({ requestId }) => requestId);
+/** The copy reaches the diary and, as its newest entry, the list. */
+function arrive() {
+  const copy = { ...rice, id: 50 + eaten.length };
+  eaten = [...eaten, copy];
+  logs = [copy, ...logs];
+}
+async function tap() {
+  const count = copies().length;
+  await ready();
+  fireEvent.press(await again());
+  await waitFor(() => expect(copies()).toHaveLength(count + 1));
+  await ready();
+}
+
+test('settles a lost reply at once, so a second portion on purpose is a second entry', async () => {
+  // Eaten before in this meal: that one is not the copy.
+  eaten = [rice];
+  answerCopy = async () => { arrive(); throw lostReply(); };
   await open();
-  fireEvent.press(await again());
-  expect(await screen.findByText('Mất kết nối, chưa rõ đã thêm Cơm nắm vào bữa sáng (T7 26/12) hay chưa. Thử lại cũng chỉ thêm một lần.'))
-    .toBeOnTheScreen();
-  expect(screen.queryByText('Network request failed')).toBeNull();
-  answerCopy = async () => ({ ids: [50] });
-  await ready();
-  fireEvent.press(await again());
-  expect(await screen.findByText('Đã thêm Cơm nắm vào bữa sáng (T7 26/12).')).toBeOnTheScreen();
-  await ready();
-  fireEvent.press(await again());
-  await waitFor(() => expect(copies()).toHaveLength(3));
-  expect(copies().map(({ requestId }) => requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  await tap();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await tap();
+  expect(requestIds()).toEqual(['request-1', 'request-2']);
+  expect(eaten).toHaveLength(3);
 });
 
-test('does not call a gateway error a failure', async () => {
-  answerCopy = async () => { throw new ApiError(504, 'Gateway timeout'); };
+test('says that it failed when the day does not have it, and keeps the id', async () => {
+  eaten = [rice];
+  answerCopy = async () => { throw lostReply(); };
   await open();
+  await tap();
+  expect(await screen.findByText(failed)).toBeOnTheScreen();
+  expect(screen.queryByText('Network request failed')).toBeNull();
+  answerCopy = async () => ({ ids: [50] });
+  await tap();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  await tap();
+  expect(requestIds()).toEqual(['request-1', 'request-1', 'request-2']);
+});
+
+test('keeps the id of an unknown outcome when the screen is left and opened again', async () => {
+  answerCopy = async () => { arrive(); dayFails = true; throw lostReply(); };
+  await open();
+  await tap();
+  expect(await screen.findByText(unsure)).toBeOnTheScreen();
+  screen.unmount();
+  answerCopy = async () => ({ ids: [50] });
+  await open();
+  await tap();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-1']);
+  await tap();
+  expect(requestIds()).toEqual(['request-1', 'request-1', 'request-2']);
+});
+
+test('sends nothing for a retry when the day now shows that the first try arrived', async () => {
+  answerCopy = async () => { arrive(); dayFails = true; throw lostReply(); };
+  await open();
+  await tap();
+  screen.unmount();
+  dayFails = false;
+  await open();
+  await ready();
   fireEvent.press(await again());
-  expect(await screen.findByText(/^Mất kết nối, chưa rõ đã thêm Cơm nắm/)).toBeOnTheScreen();
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(copies()).toHaveLength(1);
+});
+
+test('does not take the ids of another person', async () => {
+  answerCopy = async () => { dayFails = true; throw lostReply(); };
+  await open();
+  await tap();
+  screen.unmount();
+  mockProfile = { id: 2 };
+  await open();
+  await tap();
+  expect(requestIds()).toEqual(['request-1', 'request-2']);
+});
+
+test('does not call a gateway error a failure when the day does not tell', async () => {
+  answerCopy = async () => { dayFails = true; throw new ApiError(504, 'Gateway timeout'); };
+  await open();
+  await tap();
+  expect(await screen.findByText(unsure)).toBeOnTheScreen();
 });
 
 test('takes another meal after an error as a new request, and going back as the old one', async () => {
   answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
   await open();
-  const tap = async () => {
-    const count = copies().length;
-    await ready();
-    fireEvent.press(await again());
-    await waitFor(() => expect(copies()).toHaveLength(count + 1));
-    await ready();
-  };
   const choose = (from: string, to: string) => {
     fireEvent.press(screen.getByRole('button', { name: `Select meal: ${from}` }));
     fireEvent.press(screen.getByRole('button', { name: to }));
@@ -190,6 +256,37 @@ test('asks before going over a limit, but not again for a retry', async () => {
   fireEvent.press(await again());
   await waitFor(() => expect(copies()).toHaveLength(2));
   expect(alert).toHaveBeenCalledTimes(2);
+});
+
+test('asks on the next try when the day has filled up since the first one', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  answerCopy = async () => { throw lostReply(); };
+  await open();
+  await tap();
+  expect(alert).not.toHaveBeenCalled();
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: object) =>
+    path.startsWith('api/Diary/') ? { totalSodiumMg: 4000, mealGroups: [] } : answer(path, options));
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  expect(copies()).toHaveLength(1);
+});
+
+test('still asks on the next try when the day could not be read the first time', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  logs = [{ ...rice, sodiumMg: 4000 }];
+  dayFails = true;
+  answerCopy = async () => { throw lostReply(); };
+  await open();
+  await tap();
+  expect(alert).not.toHaveBeenCalled();
+  dayFails = false;
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  expect(copies()).toHaveLength(1);
+  act(() => alert.mock.calls[0][2]![1].onPress!());
+  await waitFor(() => expect(copies()).toHaveLength(2));
+  expect(requestIds()).toEqual(['request-1', 'request-1']);
 });
 
 test.each<LabelLanguage>(['vi', 'ja', 'en'])('says in %s when there is nothing or it cannot be loaded', async (language) => {

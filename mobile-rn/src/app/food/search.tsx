@@ -10,11 +10,11 @@ import { useSession } from '../../features/account/session';
 import {
   createDiaryApi, logFoodAndRefresh, mealLabels, meals, refreshDiaryViews, type Meal, type RecentEntry,
 } from '../../features/diary/api';
-import { isRefusal } from '../../features/diary/confirm-save';
+import { UnknownOutcomeError } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
+import { logAgain } from '../../features/diary/log-again';
 import { mealForTime } from '../../features/diary/meal-for-time';
 import { useOtherDay } from '../../features/diary/other-day';
-import { useRequestIds } from '../../features/diary/request-ids';
 import { mealPlace, todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile, LogFoodSheet } from '../../features/food/log-food-controls';
@@ -67,7 +67,6 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const otherDay = useOtherDay(dateKey);
   const { language } = useLabelLanguage();
   const t = todayCopy[language];
-  const requests = useRequestIds();
   const [meal, setMeal] = useState(initialMeal);
   const [tab, setTab] = useState<LogFoodTab>('All');
   const [choosingMeal, setChoosingMeal] = useState(false);
@@ -114,14 +113,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
         await foodApi.logMeal(dateKey, entry.meal, item, entry.amount);
         await refreshDiaryViews(client, dateKey);
       } else if (entry.kind === 'again') {
-        const { id, key, nutrients } = entry.item;
-        // Not the id of the entry: after a lost reply the list shows the copy, which has another one.
-        const change = JSON.stringify([dateKey, entry.meal, key]);
-        // A retry was agreed to before, and its food may already be in the diary.
-        const agreed = requests.wasSent(change) || await confirmNutritionLog(() => diary.getDiary(dateKey), nutrients, profile);
-        if (!agreed) return false;
-        await diary.copyEntries({ ids: [id], date: dateKey, meal: entry.meal, requestId: requests.idFor(change) });
-        requests.saved(change);
+        if (!(await logAgain({ api, profile, day: dateKey, meal: entry.meal, item: entry.item }))) return false;
         await refreshDiaryViews(client, dateKey);
       } else {
         const multiplier = entry.amount * entry.size / defaultServing(entry.item);
@@ -193,8 +185,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   let error: unknown = save.error;
   if (save.isError && save.variables.kind === 'again') {
     const { item, meal: place } = save.variables;
-    // Only an answer of the server says that it was not added.
-    const describe = isRefusal(save.error) ? t.addFailed : t.addUnknown;
+    const describe = save.error instanceof UnknownOutcomeError ? t.addUnknown : t.addFailed;
     error = describe(item.name || t.unnamed, mealPlace(language, place, otherDay));
   }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];

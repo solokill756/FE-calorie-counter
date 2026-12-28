@@ -4,8 +4,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { randomUUID } from 'expo-crypto';
 import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
 import Today from '../../../app/(tabs)/index';
-import { ApiError } from '../../../lib/api-client';
+import { ApiError, createApiClient } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
+import { sentRequests } from '../request-ids';
 import { todayCopy } from '../today-copy';
 
 const mockRequest = jest.fn();
@@ -52,6 +53,7 @@ beforeEach(async () => {
   jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   await AsyncStorage.clear();
   resetLanguageForTests();
+  sentRequests.clear();
   days = { [TODAY]: { breakfast: [rice] } };
   readsFail = false;
   answerSave = async () => undefined;
@@ -106,7 +108,7 @@ describe('editing an entry', () => {
     fireEvent.press(button('Lưu'));
     fireEvent.press(button('Lưu'));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()).toEqual([['api/LogFood/5', { method: 'PATCH', body: { numberOfServings: 1.5 } }]]);
+    expect(writes()).toEqual([['api/LogFood/5', { method: 'PATCH', body: { numberOfServings: 1.5, servingSize: 100 } }]]);
     days[TODAY] = { breakfast: [{ ...rice, calories: 300, numberOfServings: 1.5 }] };
     await act(async () => { finish(); });
     expect(await screen.findByRole('button', { name: 'Cơm nắm, 300 kcal' })).toBeOnTheScreen();
@@ -176,6 +178,53 @@ describe('editing an entry', () => {
     mockRequest.mockImplementation(answer);
     fireEvent.press(button('Lưu'));
     await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+  });
+
+  test('can be closed again after a save that never gets an answer', async () => {
+    await openRice();
+    const store = { read: async () => null, write: async () => undefined, clear: async () => undefined, replace: async () => true };
+    const silent = createApiClient('https://example.test', store, () => new Promise(() => undefined));
+    mockRequest.mockImplementation(silent.request);
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(button('Huỷ')).toBeDisabled());
+    await act(async () => { await jest.advanceTimersByTimeAsync(41_000); });
+    expect(screen.getByText('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.')).toBeOnTheScreen();
+    fireEvent.press(button('Huỷ'));
+    expect(screen.queryByLabelText('Số phần')).toBeNull();
+  });
+
+  test('follows a change made elsewhere without touching what is being typed', async () => {
+    await openRice();
+    fireEvent.changeText(servings(), '2');
+    days[TODAY] = { lunch: [{ ...rice, calories: 100, sodiumMg: 250, servingSize: 50 }] };
+    await act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
+    await waitFor(() => expect(size().props.value).toBe('50'));
+    expect(servings().props.value).toBe('2');
+    expect(screen.getByRole('radio', { name: 'Bữa trưa' })).toBeChecked();
+    expect(screen.getByText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()[0][1].body).toEqual({ numberOfServings: 2, servingSize: 50 }));
+  });
+
+  test('finds a changed amount also when the entry was moved to another meal elsewhere', async () => {
+    answerSave = async () => {
+      days[TODAY] = { dinner: [{ ...rice, calories: 300, numberOfServings: 1.5 }] };
+      throw lostReply();
+    };
+    await openRice();
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('announces the new figures and names an unnamed quick entry in the current language', async () => {
+    days[TODAY] = { breakfast: [{ id: 7, foodName: 'Quick add', calories: 90, numberOfServings: 1, servingSize: null }] };
+    await open();
+    fireEvent.press(button('Món không tên, 90 kcal'));
+    expect(screen.getByRole('header', { name: 'Món không tên' })).toBeOnTheScreen();
+    expect(screen.getByText('90 kcal · Muối —').props.accessibilityLiveRegion).toBe('polite');
   });
 
   test('says that the entry is gone instead of asking to try again', async () => {
@@ -301,6 +350,31 @@ describe('copying a meal from the day before', () => {
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
     await waitFor(() => expect(writes()).toHaveLength(3));
     expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('forgets the id once the diary shows food in the meal', async () => {
+    answerSave = async () => { throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await screen.findByText('Chưa chép được. Hãy thử lại.');
+    const reload = () => act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
+    days[TODAY] = { breakfast: [rice], lunch: noodles };
+    await reload();
+    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    days[TODAY] = { breakfast: [rice] };
+    await reload();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-2']);
+  });
+
+  test.each<LabelLanguage>(['vi', 'ja', 'en'])('says in %s that nothing is left to copy', async (language) => {
+    const t = todayCopy[language];
+    answerSave = async () => { days[YESTERDAY] = {}; throw new ApiError(404, 'Log entry not found'); };
+    await open(language);
+    fireEvent.press(await screen.findByRole('button', { name: `${t.meals.lunch}: ${t.copyYesterday}` }));
+    expect(await screen.findByText(t.copyNothing)).toBeOnTheScreen();
+    expect(screen.queryByText(t.copyYesterday)).toBeNull();
   });
 
   test('shows the copied food without an error when only the reply was lost', async () => {
