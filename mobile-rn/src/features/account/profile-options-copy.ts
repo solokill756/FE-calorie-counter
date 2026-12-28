@@ -82,32 +82,36 @@ export const profileOptionsCopy: Record<LabelLanguage, OptionsCopy> = {
   },
 };
 
-// Width, case, accents and the two kana scripts do not change which food is named.
+// Width, case, how an accent is composed and the two kana scripts do not change which food is named. Accents do.
 const plain = (value: string) => value.normalize('NFKC').trim().toLowerCase()
   .replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
 
-// Names no label lists. A word covering several groups, such as "hải sản", is left as typed.
+// Names no label lists.
 const synonyms: [string, (typeof allergyNames)[number]][] = [
   ['蕎麦', 'Buckwheat (soba)'], ['たまご', 'Eggs'], ['玉子', 'Eggs'], ['egg', 'Eggs'], ['牛乳', 'Milk or lactose'],
-  ['くるみ', 'Tree nuts'], ['peanut', 'Peanuts'], ['lạc', 'Peanuts'],
+  ['くるみ', 'Tree nuts'], ['peanut', 'Peanuts'], ['lạc', 'Peanuts'], ['落花生', 'Peanuts'], ['ピーナツ', 'Peanuts'],
+  ['胡麻', 'Sesame'],
 ];
+
+const seafood = ['hải sản', 'đồ biển', 'seafood', 'シーフード', '魚介', '魚介類', '海鮮'];
 
 /** A label, what stands before and inside its brackets, and each of the names it lists. */
 const namesIn = (label: string) =>
   [label, ...label.split(/[()（）,、・…]| or | hoặc /)].map(plain).filter(Boolean);
 
-const allergyValues = new Map<string, string>([
+const allergyValues = new Map<string, readonly string[]>([
   ...Object.values(profileOptionsCopy).flatMap(({ allergies }) => Object.entries(allergies).flatMap(([value, label]) =>
-    [...namesIn(value), ...namesIn(label)].map((name) => [name, value] as const))),
-  ...synonyms.map(([name, value]) => [plain(name), value] as const),
+    [...namesIn(value), ...namesIn(label)].map((name) => [name, [value]] as const))),
+  ...synonyms.map(([name, value]) => [plain(name), [value]] as const),
+  ...seafood.map((name) => [plain(name), ['Fish', 'Shellfish']] as const),
 ]);
 
 /**
- * The value to store for a typed allergy: the listed one when it is named in any of the three languages, so that the
- * server knows it. Anything else stays as typed.
+ * The values to store for a typed allergy: the listed ones when it is named in any of the three languages, so that the
+ * server knows them. Anything else stays as typed.
  */
-export function allergyValue(typed: string) {
-  return allergyValues.get(plain(typed)) ?? typed.trim();
+export function allergyValuesOf(typed: string): string[] {
+  return [...(allergyValues.get(plain(typed)) ?? [typed.trim()])];
 }
 
 /** The label of a stored value. A value the app does not offer, such as a typed allergy, is shown as it is. */
