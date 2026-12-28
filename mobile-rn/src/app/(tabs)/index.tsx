@@ -9,7 +9,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { colors, Loading, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, type Dashboard as DashboardData } from '../../features/diary/api';
-import { createNotificationsApi } from '../../features/notifications/api';
+import { mealForTime } from '../../features/diary/meal-for-time';
+import { features } from '../../lib/features';
 import { localDateKey } from '../../lib/local-date';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
@@ -20,6 +21,7 @@ const checklistLabels = [
   ['foodLogged', 'Logged foods / meals'], ['waterLogged', 'Logged water'],
   ['exerciseLogged', 'Logged exercise'], ['weightLogged', 'Added weight'],
 ] as const;
+const visibleChecklist = checklistLabels.filter(([key]) => features.exercise || key !== 'exerciseLogged');
 
 function progress(current: number, target: number) {
   return Math.min(1, Math.max(0, current / Math.max(1, target)));
@@ -79,7 +81,8 @@ function CalorieBudget({ calories }: { calories: DashboardData['calories'] }) {
       </View>
       <View style={styles.calorieMetrics}>
         <Metric label="Consumed" value={calories.consumed + ' kcal'} />
-        <Metric label="Burned" value={calories.burned + ' kcal'} />
+        {/* Exercise logged on the web still changes what is left, so it stays visible. */}
+        {(features.exercise || calories.burned !== 0) && <Metric label="Burned" value={calories.burned + ' kcal'} />}
         <Metric label="Remaining" value={calories.remaining + ' kcal'} />
         <Metric label="Goal" value={calories.target + ' kcal'} />
       </View>
@@ -100,9 +103,6 @@ export default function Dashboard() {
     queryKey: ['suggestion', date], queryFn: () => createDiaryApi(api).getSuggestion(date),
     enabled: !!data, staleTime: 5 * 60 * 1000,
   });
-  const unread = useQuery({
-    queryKey: ['notifications', 'unread'], queryFn: createNotificationsApi(api).count,
-  });
   const dailySuggestion = suggestion.data?.message ? suggestion.data : data?.aiSuggestion;
 
   const name = profile?.displayName?.trim() || data?.user?.displayName?.trim();
@@ -111,11 +111,11 @@ export default function Dashboard() {
   const dateLabel = new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric' }).format(now);
   const quickActions: { label: string; icon: IconName; color: string; fill: string; open: () => void }[] = [
     { label: 'Food', icon: 'restaurant', color: colors.action, fill: colors.actionContainer,
-      open: () => router.push({ pathname: '/food/search', params: { date, meal: 'breakfast' } }) },
+      open: () => router.push({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } }) },
     { label: 'Water', icon: 'water-drop', color: colors.tertiary, fill: colors.tertiaryContainer,
       open: () => router.push('/water') },
-    { label: 'Exercise', icon: 'fitness-center', color: colors.secondary, fill: colors.secondaryContainer,
-      open: () => router.push('/exercise') },
+    ...(features.exercise ? [{ label: 'Exercise', icon: 'fitness-center' as const, color: colors.secondary,
+      fill: colors.secondaryContainer, open: () => router.push('/exercise') }] : []),
     { label: 'Weight', icon: 'monitor-weight', color: colors.action, fill: colors.actionContainer,
       open: () => router.push('/weight/form') },
   ];
@@ -136,12 +136,6 @@ export default function Dashboard() {
               <Text accessibilityRole="header" style={styles.heading}>{name ? greeting + ', ' + name : greeting}</Text>
               <Text style={styles.date}>TODAY · {dateLabel.toUpperCase()}</Text>
             </View>
-            <Pressable accessibilityRole="button"
-              accessibilityLabel={unread.data ? 'Notifications (' + unread.data + ' unread)' : 'Notifications'}
-              style={styles.bell} onPress={() => router.push('/notifications')}>
-              <MaterialIcons name="notifications-none" size={26} color={colors.ink} />
-              {Boolean(unread.data) && <Text style={styles.badge}>{Math.min(unread.data ?? 0, 99)}</Text>}
-            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Profile"
               style={styles.avatar} onPress={() => router.push('/profile')}>
               {avatar ? <Image source={{ uri: avatar }} style={styles.avatarImage} />
@@ -171,7 +165,7 @@ export default function Dashboard() {
               ))}
             </View>
           </View>
-          {data?.exercise && <Panel title="Exercise" icon="fitness-center" onPress={() => router.push('/exercise')}>
+          {features.exercise && data?.exercise && <Panel title="Exercise" icon="fitness-center" onPress={() => router.push('/exercise')}>
             <Metric label="Duration" value={data.exercise.minutes + ' min'} />
             <Metric label="Burned" value={data.exercise.caloriesBurned + ' kcal'} />
           </Panel>}
@@ -204,7 +198,7 @@ export default function Dashboard() {
             {dailySuggestion?.message ? <Text style={styles.muted}>{dailySuggestion.message}</Text> : <Loading />}
           </Panel>}
           {data?.checklist && <Panel title="Daily checklist" icon="checklist">
-            {checklistLabels.map(([key, label]) => {
+            {visibleChecklist.map(([key, label]) => {
               const checked = data.checklist?.[key] === true;
               return <View key={key} accessible accessibilityLabel={label + (checked ? ', complete' : ', incomplete')}
                 style={styles.checkRow}>
@@ -227,9 +221,6 @@ const styles = StyleSheet.create({
   greeting: { flex: 1, gap: 6 },
   heading: { fontSize: 22, fontWeight: '600', color: colors.ink },
   date: { fontSize: 11, letterSpacing: 0.6, fontWeight: '600', color: colors.muted },
-  bell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: 0, right: 2, minWidth: 17, paddingHorizontal: 3, textAlign: 'center',
-    borderRadius: 9, backgroundColor: colors.error, color: colors.surface, fontSize: 11, fontWeight: '700' },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.action, overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },

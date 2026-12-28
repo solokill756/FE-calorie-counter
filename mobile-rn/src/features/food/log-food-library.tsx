@@ -10,6 +10,7 @@ import { createRecipeApi } from '../recipes/api';
 import { createFoodApi, type FoodDetails, type SavedMeal } from './api';
 import { foodBlue, FoodRow, FoodSearchField, FoodTile } from './log-food-controls';
 import { formatDisplayNumber } from '../../lib/format-display-number';
+import { features } from '../../lib/features';
 
 export const logFoodTabs = ['All', 'My Meals', 'My Recipes', 'My Foods'] as const;
 export type LogFoodTab = (typeof logFoodTabs)[number];
@@ -42,18 +43,12 @@ export function LogFoodLibrary({ tab, date, meal, disabled, addedId, onOpenFood,
   const service = createFoodApi(api);
   const recipeService = createRecipeApi(api);
   const [filters, setFilters] = useState<Partial<Record<LibraryTab, string>>>({});
-  const [communityModes, setCommunityModes] = useState<Partial<Record<LibraryTab, boolean>>>({});
-  const community = communityModes[tab] === true;
   const filter = filters[tab] ?? '';
   const needle = filter.trim().toLowerCase();
   const foodList = useQuery({ queryKey: ['foods', 'mine'], queryFn: service.listMyFoods, enabled: tab === 'My Foods' });
-  const mealList = useQuery({
-    queryKey: community ? ['meals', 'community'] : ['meals'],
-    queryFn: community ? service.listCommunityMeals : service.listMeals, enabled: tab === 'My Meals',
-  });
+  const mealList = useQuery({ queryKey: ['meals'], queryFn: service.listMeals, enabled: tab === 'My Meals' });
   const recipes = useQuery({
-    queryKey: community ? ['recipes', 'community'] : ['recipes'],
-    queryFn: community ? recipeService.listCommunity : recipeService.list, enabled: tab === 'My Recipes',
+    queryKey: ['recipes'], queryFn: recipeService.list, enabled: features.cooking && tab === 'My Recipes',
   });
   const convert = useMutation({
     mutationFn: recipeService.convert,
@@ -91,25 +86,20 @@ export function LogFoodLibrary({ tab, date, meal, disabled, addedId, onOpenFood,
     <View style={styles.tools}>
       <View style={styles.searchWrap}>
         <FoodSearchField value={filter} change={(value) => setFilters((previous) => ({ ...previous, [tab]: value }))}
-          placeholder={community ? 'Search community ' + (tab === 'My Meals' ? 'meals' : 'recipes') : 'Search ' + tab.toLowerCase()} />
+          placeholder={'Search ' + tab.toLowerCase()} />
       </View>
-      {tab !== 'My Foods' && <Pressable accessibilityRole="switch" accessibilityLabel="Community"
-        accessibilityState={{ checked: community }} style={[styles.chip, community && styles.chipActive]}
-        onPress={() => setCommunityModes((previous) => ({ ...previous, [tab]: !community }))}>
-        <Text style={styles.chipText}>{community ? 'Community' : tab}</Text>
-      </Pressable>}
     </View>
     {activeQuery.isPending && <Loading />}
     <Message error={activeQuery.error ?? (tab === 'My Meals' ? copy.error : tab === 'My Recipes' ? convert.error : undefined)}
       retry={activeQuery.error ? () => void activeQuery.refetch() : undefined} />
     {tab === 'My Meals' && copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>Copied previous meal.</Text>}
-    {count === 0 && <Text style={styles.empty}>{needle ? 'No results found' : community ? 'No community items found.' :
+    {count === 0 && <Text style={styles.empty}>{needle ? 'No results found' :
       tab === 'My Foods' ? 'No saved foods.' : tab === 'My Meals' ? 'No saved meals.' : 'No saved recipes.'}</Text>}
     {tab === 'My Foods' && foods?.map((food) => <FoodRow key={food.id} food={food} busy={disabled}
       added={addedId === food.id} onOpen={() => onOpenFood(food)} onAdd={() => onAddFood(food)} />)}
     {tab === 'My Meals' && savedMeals?.map((item) => <LibraryRow key={item.id} name={item.name}
       imageUrl={item.imageUrl} metadata={formatDisplayNumber(item.nutritionSummary?.calories ?? 0) + ' kcal'}
-      onOpen={community ? () => onAddMeal(item) : () => openMeal(String(item.id))}>
+      onOpen={() => openMeal(String(item.id))}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Add ' + item.name} disabled={disabled}
         onPress={() => onAddMeal(item)} hitSlop={5} style={styles.add}>
         <MaterialIcons name="add" size={22} color={colors.surface} />
@@ -118,13 +108,13 @@ export function LogFoodLibrary({ tab, date, meal, disabled, addedId, onOpenFood,
     {tab === 'My Recipes' && savedRecipes?.map((item) => <LibraryRow key={item.id} name={item.name}
       imageUrl={item.imageUrl} metadata={item.servings + ' servings'}
       onOpen={() => router.push({ pathname: '/recipes/[id]', params: { id: String(item.id) } })}>
-      {!community && <Action title="Convert" variant="outline" disabled={convert.isPending}
-        onPress={() => convert.mutate(item.id)} />}
+      <Action title="Convert" variant="outline" disabled={convert.isPending}
+        onPress={() => convert.mutate(item.id)} />
     </LibraryRow>)}
     {tab === 'My Recipes' && convert.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>Meal saved in My Meals.</Text>}
     {tab === 'My Foods' && <Action title="Manage my foods" variant="text" onPress={() => router.push('/food/my')} />}
-    {tab === 'My Meals' && !community && <Action title="Manage my meals" variant="text" onPress={() => openMeal()} />}
-    {tab === 'My Recipes' && !community && <Action title="Manage recipes" variant="text" onPress={() => router.push('/recipes')} />}
+    {tab === 'My Meals' && <Action title="Manage my meals" variant="text" onPress={() => openMeal()} />}
+    {tab === 'My Recipes' && <Action title="Manage recipes" variant="text" onPress={() => router.push('/recipes')} />}
   </>;
 }
 
@@ -132,10 +122,6 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: 12 },
   tools: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   searchWrap: { flex: 1, minWidth: 145 },
-  chip: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 20, paddingHorizontal: 8,
-    borderWidth: 1, borderColor: '#BBDEFB', backgroundColor: colors.surface },
-  chipActive: { backgroundColor: '#E3F2FD' },
-  chipText: { fontSize: 12, color: foodBlue, fontWeight: '600' },
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   itemMain: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },

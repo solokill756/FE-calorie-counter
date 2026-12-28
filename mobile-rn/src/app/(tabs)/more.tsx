@@ -7,13 +7,15 @@ import { Card, colors, Message, Screen } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
 import { useLabelLanguage } from '../../features/labels/language';
+import { clearReminder } from '../../features/notifications/reminder-settings';
+import { features } from '../../lib/features';
 
 const destinations = [
   { label: 'Profile', icon: 'person-outline', href: '/profile' },
   { label: 'Goal', icon: 'flag', href: '/profile/goal' },
-  { label: 'Exercise', icon: 'fitness-center', href: '/exercise' },
-  { label: 'Pantry', icon: 'inventory-2', href: '/pantry' },
-  { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes' },
+  { label: 'Exercise', icon: 'fitness-center', href: '/exercise', hidden: !features.exercise },
+  { label: 'Pantry', icon: 'inventory-2', href: '/pantry', hidden: !features.cooking },
+  { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes', hidden: !features.cooking },
 ] as const;
 
 function MenuRow({ label, icon, onPress, destructive = false, disabled = false }: {
@@ -38,7 +40,8 @@ export default function More() {
   const remove = useMutation({
     mutationFn: async () => {
       await account.deleteAccount();
-      // clearReminder() goes here
+      // Not awaited: the account is gone, whatever happens to the phone's reminder.
+      void clearReminder().catch(() => undefined);
     },
   });
   const secondQuestion = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -80,7 +83,7 @@ export default function More() {
         </Pressable>
       </Card>
       <View style={styles.menu}>
-        {destinations.map(({ label, icon, href }) =>
+        {destinations.filter((item) => !('hidden' in item && item.hidden)).map(({ label, icon, href }) =>
           <MenuRow key={href} label={(t.destinations as Partial<Record<string, string>>)[href] ?? label} icon={icon}
             onPress={() => router.push(href)} />)}
       </View>

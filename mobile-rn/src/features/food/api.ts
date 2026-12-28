@@ -56,9 +56,6 @@ export function createFoodApi(api: ApiClient) {
     listMeals: () => api.request<{ items: SavedMeal[] }>('api/Meal', {
       query: { page: 1, pageSize: 100 },
     }),
-    listCommunityMeals: () => api.request<{ items: SavedMeal[] }>('api/Meal', {
-      query: { page: 1, pageSize: 100, includeCommunity: true },
-    }),
     copyPreviousMeal: (name: string) => api.request<SavedMeal>('api/Meal/copy-previous', {
       method: 'POST', body: { name },
     }),

@@ -6,7 +6,6 @@ import { createNutritionApi } from '../../features/nutrition/api';
 import { createProgressApi } from '../../features/progress/api';
 import { createDiaryApi } from '../../features/diary/api';
 import { createFoodApi } from '../../features/food/api';
-import { createNotificationsApi } from '../../features/notifications/api';
 import { createProfileApi } from '../../features/profile/api';
 import { createRecipeApi } from '../../features/recipes/api';
 import { createWaterApi } from '../../features/water/api';
@@ -126,8 +125,6 @@ smoke('a disposable account can onboard, log food and reload dashboard through t
     await recipes.delete(updated.id);
     await diary.complete(date);
     expect((await diary.getDiary(day)).isCompleted).toBe(true);
-
-    expect(Array.isArray((await createNotificationsApi(api).list()).items)).toBe(true);
   } finally {
     if (!session) await account.signIn(credentials);
     try {

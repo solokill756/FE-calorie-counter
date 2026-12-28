@@ -2,6 +2,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, type MaterialIconName } from '../components/ui';
+import { mealForTime } from '../features/diary/meal-for-time';
+import { features } from '../lib/features';
 import { localDateKey } from '../lib/local-date';
 
 function AddOption({ title, icon, color, compact = false, onPress }: {
@@ -23,19 +25,19 @@ export default function Add() {
     <Screen>
       <View style={styles.row}>
         <AddOption title="Log Food" icon="restaurant" color={colors.action} onPress={() =>
-          router.replace({ pathname: '/food/search', params: { date, meal: 'breakfast' } })} />
+          router.replace({ pathname: '/food/search', params: { date, meal: mealForTime(new Date()) } })} />
         <AddOption title="Log Water" icon="water-drop" color={colors.tertiary} onPress={() => router.replace('/water')} />
       </View>
-      <View style={styles.row}>
+      {features.cooking && <View style={styles.row}>
         <AddOption title="AI Suggest Recipe" icon="auto-awesome" color={colors.secondary}
           onPress={() => router.replace({ pathname: '/recipes', params: { suggest: '1' } })} />
         <AddOption title="AI Photo Recipe" icon="image-search" color={colors.action}
           onPress={() => router.replace('/recipes/photo')} />
-      </View>
+      </View>}
       <AddOption title="Weight" icon="monitor-weight" color={colors.secondary} compact
         onPress={() => router.replace('/weight/form')} />
-      <AddOption title="Exercise" icon="fitness-center" color="#C4471F" compact
-        onPress={() => router.replace('/exercise')} />
+      {features.exercise && <AddOption title="Exercise" icon="fitness-center" color="#C4471F" compact
+        onPress={() => router.replace('/exercise')} />}
     </Screen>
   );
 }

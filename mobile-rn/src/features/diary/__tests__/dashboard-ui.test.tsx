@@ -9,10 +9,8 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('../../account/session', () => ({
   useSession: () => ({ api: {}, profile: { displayName: 'Sam' } }),
 }));
-jest.mock('../../notifications/api', () => ({
-  createNotificationsApi: () => ({ count: jest.fn().mockResolvedValue(2) }),
-}));
 jest.mock('../api', () => ({ createDiaryApi: jest.fn() }));
+jest.mock('../meal-for-time', () => ({ mealForTime: () => 'lunch' }));
 
 test('presents the calorie budget and opens the food search from quick actions', async () => {
   jest.mocked(createDiaryApi).mockReturnValue({
@@ -38,6 +36,6 @@ test('presents the calorie budget and opens the food search from quick actions',
   fireEvent.press(screen.getByRole('button', { name: 'Food' }));
   expect(router.push).toHaveBeenCalledWith({
     pathname: '/food/search',
-    params: { date: expect.any(String), meal: 'breakfast' },
+    params: { date: expect.any(String), meal: 'lunch' },
   });
 });

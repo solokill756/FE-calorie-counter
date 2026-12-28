@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, Message } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, mealLabels, meals, refreshDiaryViews, type Meal } from '../../features/diary/api';
+import { mealForTime } from '../../features/diary/meal-for-time';
 import { createFoodApi } from '../../features/food/api';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -16,7 +17,7 @@ export default function QuickFood() {
   const { api, profile } = useSession();
   const client = useQueryClient();
   const { date = '', meal } = useLocalSearchParams<{ date?: string; meal?: string }>();
-  const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? 'breakfast');
+  const [selectedMeal, setSelectedMeal] = useState<Meal>(() => meals.find((value) => value === meal) ?? mealForTime(new Date()));
   const [showMeals, setShowMeals] = useState(false);
   const [name, setName] = useState('');
   const [calories, setCalories] = useState('');

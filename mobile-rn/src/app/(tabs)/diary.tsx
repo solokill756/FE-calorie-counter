@@ -7,6 +7,7 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen } from '../
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, entriesForMeal, entryName, mealLabels, meals, refreshDiaryViews } from '../../features/diary/api';
 import { formatDisplayNumber } from '../../lib/format-display-number';
+import { features } from '../../lib/features';
 import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
 
 const mealIcons = { breakfast: 'free-breakfast', lunch: 'lunch-dining', dinner: 'dinner-dining', snack: 'cookie' } as const;
@@ -98,14 +99,14 @@ export default function Diary() {
           <Body>Water · {data.waterLog?.amountMl ?? 0} ml</Body>
           <Action title="Open water log" onPress={() => router.push('/water')} />
         </Card>
-        <Card>
+        {features.exercise && <Card>
           <Body>Exercise</Body>
           {!data.exercises?.length && <Body>No workout logged.</Body>}
           {data.exercises?.map((item) => <Body key={item.id}>
             {item.name} · {item.duration} min · {item.caloriesBurned} kcal
           </Body>)}
           <Action title="Open exercise log" onPress={() => router.push('/exercise')} />
-        </Card>
+        </Card>}
         <DiaryNote key={date} initial={data.note ?? ''} disabled={Boolean(data.isCompleted) || update.isPending}
           save={(note) => update.mutate({ dateKey: date, note })} />
         <Action title={data.isCompleted ? 'Diary completed' : 'Complete diary'}

@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { createContext, type PropsWithChildren, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSession } from '../account/session';
+import { features } from '../../lib/features';
 import type { Meal } from '../diary/api';
 import { notifyRecipeStatus } from '../notifications/native';
 import { createRecipeApi, type RecipeDraft, recipeFromGeneration } from './api';
@@ -15,7 +16,8 @@ const drafts = createDraftStore(AsyncStorage);
 
 function useRecipeJobValue() {
   const { api, profile } = useSession();
-  const owner = profile?.id;
+  // With cooking set aside there is no job to recover, start or announce.
+  const owner = features.cooking ? profile?.id : undefined;
   const client = useQueryClient();
   const [record, setRecord] = useState<DraftState | null | undefined>(owner ? undefined : null);
   const [recoveryError, setRecoveryError] = useState<unknown>();
