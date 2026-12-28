@@ -1,13 +1,13 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import type { PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Body, colors, SectionTitle, Text } from '../../components/ui';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Action, Body, colors, SectionTitle, Text } from '../../components/ui';
 import { AdviceArt, artWidth } from './advice-art';
 import { ConsentQuestion } from './consent';
-import { adviceCopy } from './copy';
+import { type AdviceCopy, adviceCopy } from './copy';
 import type { AdviceView } from './types';
-import { useAdviceConsent, useDailyAdvice } from './use-advice';
+import { type AiStatus, useAdviceConsent, useDailyAdvice } from './use-advice';
 
 const PADDING = 20;
 const GAP = 10;
@@ -29,20 +29,18 @@ export function AdvicePanel({ view, page = false, onWhy, children }: PropsWithCh
 }>) {
   const { origin, topic, observation, action, figures, daysNeeded } = view;
   const copy = adviceCopy[view.language];
-  const isAdvice = origin === 'ai' || origin === 'fixed';
+  const isAdvice = origin === 'ai';
   const heading = page ? styles.pageAction : styles.action;
   const beside = useRoomBeside(action ?? '', heading.fontSize);
   const notes = [
-    view.askDoctor && copy.askDoctor, view.hasAllergies && copy.allergyNote, origin === 'ai' && copy.aiNote,
+    view.askDoctor && copy.askDoctor, view.hasAllergies && copy.allergyNote, isAdvice && copy.aiNote,
   ].filter((note) => note !== false);
   const shownNotes = notes.map((note) => <Text key={note} style={[styles.note, !isAdvice && styles.plainNote]}>{note}</Text>);
 
   if (!isAdvice) return <View testID="advice" style={[styles.card, styles.plain]}>
-    <SectionTitle>{origin === 'figures_only' ? copy.figuresTitle : copy.adviceTitle}</SectionTitle>
-    {origin === 'not_enough_data' && <Body>{copy.daysNeeded(daysNeeded)}</Body>}
-    {origin === 'figures_only' && (figures.length > 0
-      ? figures.map(({ kind, text }) => <Body key={kind}>{text}</Body>)
-      : <Body>{copy.noFigures}</Body>)}
+    <SectionTitle>{origin === 'not_enough_data' ? copy.adviceTitle : copy.figuresTitle}</SectionTitle>
+    {origin === 'not_enough_data' ? <Body>{copy.daysNeeded(daysNeeded)}</Body>
+      : figures.length > 0 ? figures.map(({ kind, text }) => <Body key={kind}>{text}</Body>) : <Body>{copy.noFigures}</Body>}
     {shownNotes}
     {children}
   </View>;
@@ -52,7 +50,7 @@ export function AdvicePanel({ view, page = false, onWhy, children }: PropsWithCh
     <View style={styles.top}>
       <View style={styles.words}>
         {!page && <View style={styles.label}>
-          {origin === 'ai' && <MaterialIcons name="auto-awesome" size={16} color={colors.adviceNote} />}
+          <MaterialIcons name="auto-awesome" size={16} color={colors.adviceNote} />
           <Text style={styles.labelText}>{copy.adviceTitle}</Text>
         </View>}
         {action && <Text accessibilityRole="header" textBreakStrategy="balanced" style={heading}>{action}</Text>}
@@ -72,15 +70,32 @@ export function AdvicePanel({ view, page = false, onWhy, children }: PropsWithCh
   </View>;
 }
 
+/** Below the figures, while there is no advice: what the AI does, or how to get advice. */
+function AiLine({ copy, status, isOff, onRetry }: { copy: AdviceCopy; status: AiStatus; isOff: boolean; onRetry(): void }) {
+  if (isOff) return <Text style={[styles.note, styles.plainNote]}>{copy.aiOff}</Text>;
+  if (!status) return null;
+  const text = { writing: copy.aiWriting, failed: copy.aiFailed, used_up: copy.aiUsedUp }[status];
+  return <View style={styles.ai}>
+    <View style={styles.aiLine}>
+      {/* The words beside it say the same. */}
+      {status === 'writing' && <ActivityIndicator size="small" color={colors.action} aria-hidden />}
+      <Text accessibilityLiveRegion="polite" style={styles.aiText}>{text}</Text>
+    </View>
+    {status === 'failed' && <Action title={copy.retry} variant="soft" onPress={onRetry} />}
+  </View>;
+}
+
 /** Shows nothing while there is nothing to say, also when the server cannot be reached. */
 export function AdviceCard() {
-  const view = useDailyAdvice();
+  const { view, status, retry } = useDailyAdvice();
   const consent = useAdviceConsent(view);
   if (!view) return null;
+  const copy = adviceCopy[view.language];
 
   return (
     <AdvicePanel view={view} onWhy={() => router.push('/advice')}>
-      {consent.allowed === null && view.aiAvailable && <ConsentQuestion copy={adviceCopy[view.language]} failed={consent.failed}
+      {view.origin !== 'ai' && <AiLine copy={copy} status={status} isOff={consent.allowed === false && view.aiAvailable} onRetry={retry} />}
+      {consent.allowed === null && view.aiAvailable && <ConsentQuestion copy={copy} failed={consent.failed}
         disabled={consent.isSaving} onAnswer={consent.choose} />}
     </AdvicePanel>
   );
@@ -101,6 +116,9 @@ const styles = StyleSheet.create({
   notes: { gap: 6 },
   note: { color: colors.adviceNote, fontSize: 13, lineHeight: 19 },
   plainNote: { color: colors.muted },
+  ai: { gap: 10 },
+  aiLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  aiText: { flexShrink: 1, color: colors.ink, fontSize: 15, lineHeight: 22 },
   foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: GAP },
   why: { minHeight: 46, paddingLeft: 22, paddingRight: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 4,
     borderRadius: 23, backgroundColor: colors.ink },

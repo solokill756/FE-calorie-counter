@@ -102,7 +102,7 @@ function Reasons({ view }: { view: AdviceView }) {
   const compared = comparison(view);
   const foods = [...view.foods].sort((a, b) => (mainAmount(b, topic) ?? -1) - (mainAmount(a, topic) ?? -1));
   // Without advice the figures are already in the panel.
-  const figures = origin === 'figures_only' ? [] : view.figures.filter(({ kind }) => !compared?.kinds.includes(kind));
+  const figures = origin === 'ai' ? view.figures.filter(({ kind }) => !compared?.kinds.includes(kind)) : [];
   const limitLabel = compared?.of === 'energy' ? copy.target : limitSource === 'custom' ? copy.ownLimit : copy.limit;
 
   return <>

@@ -30,7 +30,7 @@ const advice: AdviceView = {
     { title: 'Tài liệu lạ', url: 'javascript:alert(1)' },
     { title: 'Không có link', url: null },
   ],
-  daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: true, aiAvailable: true, canGenerate: true,
+  daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: true, aiAvailable: true, aiState: null,
 };
 
 function open(view: AdviceView | Error) {
@@ -134,9 +134,9 @@ test('shows a figure it cannot read as the sentence of the server', async () => 
 });
 
 test('leaves out what the server does not know', async () => {
-  open({ ...advice, origin: 'fixed', topic: 'habit', coverage: null, limitSource: null, sources: [], figures: [], foods: [] });
+  open({ ...advice, topic: 'habit', coverage: null, limitSource: null, sources: [], figures: [], foods: [] });
   expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
-  for (const text of [/%/, 'Nguồn mức khuyên', 'Tài liệu AI đã dùng', 'Món đã ghi', 'Số liệu của bạn', /^AI viết/]) {
+  for (const text of [/%/, 'Nguồn mức khuyên', 'Tài liệu AI đã dùng', 'Món đã ghi', 'Số liệu của bạn']) {
     expect(screen.queryByText(text)).toBeNull();
   }
 });

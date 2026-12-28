@@ -6,9 +6,9 @@ export type AdviceFood = { name: string; saltG: number | null; saturatedFatG: nu
 
 /** What the server answers for today. The sentences and figures are ready to show, in `language`. */
 export type AdviceView = {
-  /** null when this advice was not saved. */
   id: number | null;
-  origin: 'ai' | 'fixed' | 'figures_only' | 'not_enough_data';
+  /** Only `ai` has advice. */
+  origin: 'ai' | 'figures_only' | 'not_enough_data';
   language: LabelLanguage;
   dateKey: string;
   topic: 'salt' | 'saturated_fat' | 'energy' | 'weight' | 'water' | 'habit' | null;
@@ -28,5 +28,9 @@ export type AdviceView = {
   /** null: not asked yet. */
   consent: boolean | null;
   aiAvailable: boolean;
-  canGenerate: boolean;
+  /**
+   * Where the AI stands with the advice of today. null: it is there, or the AI is not to be asked. `due`: the app asks by
+   * itself. `running`: it is being written. `failed`: only the person may ask again. `used_up`: no turn is left today.
+   */
+  aiState: 'due' | 'running' | 'failed' | 'used_up' | null;
 };

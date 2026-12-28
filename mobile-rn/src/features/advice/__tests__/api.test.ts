@@ -7,7 +7,7 @@ function setup(answer: unknown = undefined) {
 }
 
 it("reads today's advice in the chosen language", async () => {
-  const view = { id: 4, origin: 'fixed' };
+  const view = { id: 4, origin: 'figures_only' };
   const { request, advice } = setup(view);
   await expect(advice.today('ja')).resolves.toBe(view);
   expect(request).toHaveBeenCalledWith('api/advice/today', { query: { language: 'ja' } });

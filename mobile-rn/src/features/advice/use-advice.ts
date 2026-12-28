@@ -3,9 +3,12 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useTodayKey } from '../../lib/use-today';
 import { useSession } from '../account/session';
-import { useLabelLanguage } from '../labels/language';
+import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { createAdviceApi } from './api';
 import type { AdviceView } from './types';
+
+const RUNNING_INTERVAL_MS = 5_000;
+const DAY_BEFORE_INTERVAL_MS = 60_000;
 
 const consentKey = (userId?: number) => ['advice-consent', userId] as const;
 
@@ -14,19 +17,25 @@ export function useAdvice() {
   const { api, profile } = useSession();
   const { language, ready } = useLabelLanguage();
   const userId = profile?.id;
-  const queryKey = ['advice', userId, useTodayKey(), language] as const;
+  const today = useTodayKey();
+  const queryKey = ['advice', userId, today, language] as const;
   const query = useQuery({
     queryKey,
     queryFn: () => createAdviceApi(api).today(language),
     // Another language than the saved one would use up one of the few AI answers of the day.
     enabled: ready && userId !== undefined,
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.aiState === 'running') return RUNNING_INTERVAL_MS;
+      // At midnight the clock of the server may still be a little behind.
+      return data && data.dateKey < today ? DAY_BEFORE_INTERVAL_MS : false;
+    },
   });
   return { query, queryKey };
 }
 
 /** Kept until the app is closed. */
 type Memory = {
-  /** What the AI was already asked for. */
+  /** What the AI was asked for and has not written yet. The app does not ask for it by itself again. */
   asked: Set<string>;
   /** People whose last answer was no, while the server could not be told. */
   refused: Set<number | undefined>;
@@ -39,7 +48,10 @@ function memoryOf(queryClient: QueryClient): Memory {
   return memory;
 }
 
-/** Today's advice, replaced by new advice of the AI when the server says it is due. */
+/** What the card says about the AI. null: nothing. */
+export type AiStatus = 'writing' | 'failed' | 'used_up' | null;
+
+/** Today's advice. When the server says that it is due, the AI is asked for it, once. After that only `retry` asks again. */
 export function useDailyAdvice() {
   const { api, profile } = useSession();
   const queryClient = useQueryClient();
@@ -47,6 +59,33 @@ export function useDailyAdvice() {
   const { data: view, isFetching, isError } = query;
   const userId = profile?.id;
   const isAnswering = useIsMutating({ mutationKey: consentKey(userId) }) > 0;
+  const { asked, refused } = memoryOf(queryClient);
+  const requestOf = (of?: AdviceView) => JSON.stringify([userId, of?.language, of?.dateKey]);
+  const request = requestOf(view);
+
+  // Nothing is shown for a cleared cache (another person signed in) or after a no.
+  const mayShow = (current?: AdviceView) =>
+    current?.consent === true && queryClient.isMutating({ mutationKey: consentKey(userId) }) === 0;
+  const mutationKey = ['advice-writing', ...queryKey.slice(1)];
+  const { mutate } = useMutation({
+    mutationKey,
+    // Never waits in silence for a connection.
+    networkMode: 'always',
+    mutationFn: (language: LabelLanguage) => createAdviceApi(api).generate(language),
+    onSuccess: async (next) => {
+      // Also when the card is not on screen.
+      if (next.origin === 'ai') asked.delete(requestOf(next));
+      if (!mayShow(queryClient.getQueryData(queryKey))) return;
+      // The choice changed somewhere else, or this answer is older than the last choice.
+      if (next.consent !== true) return queryClient.invalidateQueries({ queryKey, exact: true });
+      // An older answer still on its way must not replace this one.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<AdviceView>(queryKey, (current) => (mayShow(current) ? next : current));
+    },
+    // The server may have written it although no answer came.
+    onError: () => { void queryClient.invalidateQueries({ queryKey, exact: true }); },
+  });
+  const isWriting = useIsMutating({ mutationKey }) > 0;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -55,27 +94,31 @@ export function useDailyAdvice() {
     return () => subscription.remove();
   }, [queryClient]);
 
+  const mayAsk = view?.consent === true && !isAnswering && !refused.has(userId);
+  const isNew = view?.aiState === 'due' && !asked.has(request);
+
   useEffect(() => {
-    if (!view?.canGenerate || view.consent !== true || isFetching || isError || isAnswering) return;
-    const { asked, refused } = memoryOf(queryClient);
-    const request = JSON.stringify([userId, view.language, view.id ?? view.dateKey]);
-    if (refused.has(userId) || asked.has(request)) return;
+    // Seen: if it stops being right later today, the AI may be asked again.
+    if (view?.origin === 'ai') asked.delete(request);
+    if (!view || !mayAsk || !isNew || isFetching || isError) return;
     asked.add(request);
+    mutate(view.language);
+  }, [asked, isError, isFetching, isNew, mayAsk, mutate, request, view]);
 
-    // Nothing is shown for a cleared cache (another person signed in) or after a no.
-    const mayShow = (current?: AdviceView) =>
-      current?.consent === true && queryClient.isMutating({ mutationKey: consentKey(userId) }) === 0;
-    void createAdviceApi(api).generate(view.language).then(async (next) => {
-      if (!mayShow(queryClient.getQueryData(queryKey))) return;
-      // The choice changed somewhere else, or this answer is older than the last choice.
-      if (next.consent !== true) return queryClient.invalidateQueries({ queryKey, exact: true });
-      // An older answer still on its way must not replace this one.
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      queryClient.setQueryData<AdviceView>(queryKey, (current) => (mayShow(current) ? next : current));
-    }).catch(() => undefined);
-  }, [api, isAnswering, isError, isFetching, queryClient, queryKey, userId, view]);
+  function status(): AiStatus {
+    if (!mayAsk || !view.aiState) return null;
+    if (isWriting) return 'writing';
+    if (view.aiState === 'used_up') return 'used_up';
+    return (view.aiState === 'running' || isNew) && !isError ? 'writing' : 'failed';
+  }
 
-  return view;
+  function retry() {
+    if (!view || queryClient.isMutating({ mutationKey }) > 0) return;
+    asked.add(request);
+    mutate(view.language);
+  }
+
+  return { view, status: status(), retry };
 }
 
 /**
@@ -99,7 +142,7 @@ export function useAdviceConsent(view?: AdviceView) {
       // What was read before this moment may still hold the old choice.
       await queryClient.cancelQueries({ queryKey });
       // Whether the AI may be asked now is for the server to say.
-      queryClient.setQueriesData<AdviceView>({ queryKey }, (current) => current && { ...current, consent: allowed, canGenerate: false });
+      queryClient.setQueriesData<AdviceView>({ queryKey }, (current) => current && { ...current, consent: allowed, aiState: null });
     },
     onSettled: (_saved, error, allowed) => {
       // This answer still counts as being saved here.

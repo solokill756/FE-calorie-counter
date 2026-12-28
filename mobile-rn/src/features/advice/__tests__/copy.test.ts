@@ -41,6 +41,11 @@ it('uses the agreed words', () => {
     askDoctor: 'Hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng về mức phù hợp với bạn.',
     allergyNote: 'Luôn kiểm tra nhãn nếu bạn bị dị ứng.',
     why: 'Vì sao?',
+    aiWriting: 'AI đang viết lời khuyên hôm nay…',
+    aiFailed: 'AI chưa viết được lời khuyên.',
+    aiUsedUp: 'Ngày mai sẽ có lời khuyên mới.',
+    aiOff: 'Bật lời khuyên từ AI trong Hồ sơ.',
+    retry: 'Thử lại',
   });
   expect(adviceCopy.vi.daysNeeded(2)).toBe('Ghi thêm 2 ngày để có lời khuyên đầu tiên.');
   expect(adviceCopy.ja).toMatchObject({
@@ -48,6 +53,11 @@ it('uses the agreed words', () => {
     askDoctor: 'ご自身に合った目安は、医師または管理栄養士にご相談ください。',
     allergyNote: 'アレルギーのある方は必ず表示をご確認ください。',
     why: '理由',
+    aiWriting: 'AIが今日のアドバイスを作成しています…',
+    aiFailed: 'AIがアドバイスを作成できませんでした。',
+    aiUsedUp: '新しいアドバイスは明日届きます。',
+    aiOff: 'AIによるアドバイスは、プロフィールでオンにできます。',
+    retry: 'もう一度試す',
   });
   expect(adviceCopy.ja.daysNeeded(2)).toBe('あと2日記録すると、最初のアドバイスが届きます。');
   expect(adviceCopy.en).toMatchObject({
@@ -55,6 +65,11 @@ it('uses the agreed words', () => {
     askDoctor: 'Ask a doctor or dietitian what level suits you.',
     allergyNote: 'Always check the label if you have an allergy.',
     why: 'Why?',
+    aiWriting: "AI is writing today's advice…",
+    aiFailed: 'AI could not write the advice.',
+    aiUsedUp: 'There will be new advice tomorrow.',
+    aiOff: 'You can turn on AI advice in Profile.',
+    retry: 'Try again',
   });
   expect(adviceCopy.en.daysNeeded(2)).toBe('Log 2 more days for your first advice.');
   expect(adviceCopy.en.daysNeeded(1)).toBe('Log 1 more day for your first advice.');
