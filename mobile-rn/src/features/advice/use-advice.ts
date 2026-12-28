@@ -5,7 +5,7 @@ import { useTodayKey } from '../../lib/use-today';
 import { useSession } from '../account/session';
 import { useLabelLanguage } from '../labels/language';
 import { createAdviceApi } from './api';
-import type { AdviceFeedback, AdviceView } from './types';
+import type { AdviceView } from './types';
 
 const consentKey = (userId?: number) => ['advice-consent', userId] as const;
 
@@ -75,29 +75,7 @@ export function useDailyAdvice() {
     }).catch(() => undefined);
   }, [api, isAnswering, isError, isFetching, queryClient, queryKey, userId, view]);
 
-  return { view, queryKey };
-}
-
-/** Shows the choice at once and takes it back when it could not be saved. */
-export function useAdviceFeedback(queryKey: readonly unknown[], view?: AdviceView) {
-  const { api } = useSession();
-  const queryClient = useQueryClient();
-  const show = (id: number, feedback: AdviceFeedback | null) =>
-    queryClient.setQueryData<AdviceView>(queryKey, (current) => (current?.id === id ? { ...current, feedback } : current));
-
-  const { mutate, variables, isPending, isError } = useMutation({
-    mutationKey: ['advice-feedback', ...queryKey],
-    mutationFn: ({ id, value }: { id: number; value: AdviceFeedback }) => createAdviceApi(api).feedback(id, value),
-    onMutate: async ({ id, value }) => {
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      const before = queryClient.getQueryData<AdviceView>(queryKey)?.feedback ?? null;
-      show(id, value);
-      return before;
-    },
-    onError: (_error, { id }, before) => { show(id, before ?? null); },
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey, exact: true }); },
-  });
-  return { send: mutate, isPending, failed: isError && variables.id === view?.id && variables.value !== view?.feedback };
+  return view;
 }
 
 /**

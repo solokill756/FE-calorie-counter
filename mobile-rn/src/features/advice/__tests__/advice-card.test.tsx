@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
+import { colors } from '../../../components/ui';
 import type { RequestOptions } from '../../../lib/api-client';
 import { localDateKey } from '../../../lib/local-date';
 import type { LabelLanguage } from '../../labels/language';
@@ -24,14 +25,13 @@ const fixed: AdviceView = {
   id: 10, origin: 'fixed', language: 'vi', dateKey: '2026-12-28', topic: 'salt', title: 'Muối đang cao',
   observation: 'Bạn ăn ít nhất 11 g muối mỗi ngày.', action: 'Để lại nước dùng.', figures: [], foods: [], coverage: 0.85,
   limitSource: 'japan_2025', sources: [], daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: true,
-  aiAvailable: true, canGenerate: false, feedback: null,
+  aiAvailable: true, canGenerate: false,
 };
 const waiting: AdviceView = { ...fixed, canGenerate: true };
 const written: AdviceView = { ...fixed, id: 11, origin: 'ai', action: 'Chọn mì ít muối.' };
 
 let today: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
 let generate: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
-let feedback: jest.Mock;
 let setConsent: jest.Mock;
 let queryClient: QueryClient;
 
@@ -58,12 +58,12 @@ beforeEach(() => {
   mockLanguage = { language: 'vi', ready: true };
   today = jest.fn().mockResolvedValue(fixed);
   generate = jest.fn().mockResolvedValue(written);
-  feedback = jest.fn().mockResolvedValue({ ok: true });
   setConsent = jest.fn().mockResolvedValue({ ok: true });
   mockRequest.mockImplementation((path: string, options: RequestOptions = {}) => {
     const language = options.query?.language as LabelLanguage;
     if (path === 'api/advice/today') return options.method === 'POST' ? generate(language) : today(language);
-    return path === 'api/advice/consent' ? setConsent(options.body) : feedback(path, options);
+    if (path !== 'api/advice/consent') throw new Error(`Not expected: ${path}`);
+    return setConsent(options.body);
   });
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 15_000, gcTime: Infinity }, mutations: { gcTime: Infinity } },
@@ -74,15 +74,18 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 test('shows the advice of today and opens the reasons', async () => {
   render(tree());
-  expect(await screen.findByText('Muối đang cao')).toBeOnTheScreen();
+  // What to do is the heading; the title of the server would only repeat the sentence below.
+  expect(await screen.findByRole('header', { name: 'Để lại nước dùng.' })).toBeOnTheScreen();
+  expect(screen.getByText('Lời khuyên hôm nay')).toBeOnTheScreen();
   expect(screen.getByText('Bạn ăn ít nhất 11 g muối mỗi ngày.')).toBeOnTheScreen();
-  expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
+  expect(screen.queryByText('Muối đang cao')).toBeNull();
   expect(screen.queryByText('AI viết lời khuyên này. Không thay cho bác sĩ.')).toBeNull();
   expect(screen.queryByText('Luôn kiểm tra nhãn nếu bạn bị dị ứng.')).toBeNull();
+  expect(screen.getByTestId('advice')).toHaveStyle({ backgroundColor: colors.advice });
   await settle();
   expect(generate).not.toHaveBeenCalled();
   // The AI symbol belongs to advice the AI wrote.
-  expect(mockIcon).not.toHaveBeenCalled();
+  expect(mockIcon).not.toHaveBeenCalledWith('auto-awesome');
 
   fireEvent.press(screen.getByRole('button', { name: 'Vì sao?' }));
   expect(router.push).toHaveBeenCalledWith('/advice');
@@ -281,6 +284,12 @@ describe('the question about AI', () => {
 });
 
 describe('without advice', () => {
+  // Only advice has the green card and the drawing.
+  const plain = () => {
+    expect(screen.getByTestId('advice')).toHaveStyle({ backgroundColor: colors.surface });
+    expect(screen.queryByTestId(/^art-/, { includeHiddenElements: true })).toBeNull();
+  };
+
   test('says how many days are missing', async () => {
     today.mockResolvedValue({
       ...fixed, id: null, origin: 'not_enough_data', topic: null, title: null, observation: null, action: null, daysNeeded: 2,
@@ -288,6 +297,7 @@ describe('without advice', () => {
     render(tree());
     expect(await screen.findByText('Ghi thêm 2 ngày để có lời khuyên đầu tiên.')).toBeOnTheScreen();
     expect(screen.queryByRole('button')).toBeNull();
+    plain();
   });
 
   const figuresOnly: AdviceView = {
@@ -299,6 +309,8 @@ describe('without advice', () => {
     today.mockResolvedValue({ ...figuresOnly, askDoctor: true });
     render(tree());
     expect(await screen.findByText('ít nhất 9 g muối mỗi ngày')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Số liệu của bạn' })).toBeOnTheScreen();
+    plain();
     expect(screen.getByText('Hãy hỏi bác sĩ hoặc chuyên gia dinh dưỡng về mức phù hợp với bạn.')).toBeOnTheScreen();
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -328,41 +340,47 @@ describe('without advice', () => {
   });
 });
 
-describe('feedback', () => {
-  test.each([['Hữu ích', 'helpful'], ['Không hợp', 'not_for_me']])('sends %s and shows the choice', async (name, value) => {
+test('asks for no opinion: "Vì sao?" is the only button', async () => {
+  render(tree());
+  await screen.findByText('Để lại nước dùng.');
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Vì sao?' })).toBeOnTheScreen();
+  expect(screen.queryByText(/Hữu ích|Không hợp/)).toBeNull();
+});
+
+describe('the drawing', () => {
+  const phone = (width: number, fontScale: number) => jest.spyOn(jest.requireActual<typeof import('react-native')>('react-native'),
+    'useWindowDimensions').mockReturnValue({ width, height: 800, scale: 2, fontScale });
+  const long = 'Khi mua đồ đóng gói, so dòng 食塩相当量 (muối) tính trên cùng một lượng và chọn gói có số thấp hơn.';
+  const hidden = { includeHiddenElements: true };
+  const json = () => JSON.stringify(screen.toJSON());
+
+  test.each(['salt', 'saturated_fat', 'energy', 'weight', 'water', 'habit'] as const)('follows the topic %s, silently', async (topic) => {
+    today.mockResolvedValue({ ...fixed, topic });
     render(tree());
-    const button = await screen.findByRole('button', { name });
-    expect(button).not.toBeSelected();
-    today.mockResolvedValue({ ...fixed, feedback: value as AdviceView['feedback'] });
-    fireEvent.press(button);
-    await waitFor(() => expect(screen.getByRole('button', { name })).toBeSelected());
-    expect(feedback).toHaveBeenCalledWith('api/advice/10/feedback', { method: 'POST', body: { value } });
-    await settle();
-    expect(screen.getByRole('button', { name })).toBeSelected();
+    await screen.findByText('Để lại nước dùng.');
+    expect(screen.getByTestId(`art-${topic}`, hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId(`art-${topic}`)).toBeNull();
   });
 
-  test('takes the choice back when it could not be saved', async () => {
-    feedback.mockRejectedValue(new Error('Network request failed'));
+  test.each<[string, number, number, string, boolean]>([
+    ['beside a short sentence', 390, 1, 'Khi ăn món nước, để lại phần nước dùng.', true],
+    ['beside a short sentence on a narrow phone', 320, 1, 'Khi ăn món nước, để lại phần nước dùng.', true],
+    ['below a long sentence', 390, 1, long, false],
+    ['below large text', 390, 2, 'Khi ăn món nước, để lại phần nước dùng.', false],
+  ])('stands %s', async (_name, width, fontScale, action, beside) => {
+    phone(width, fontScale);
+    today.mockResolvedValue({ ...fixed, action });
     render(tree());
-    fireEvent.press(await screen.findByRole('button', { name: 'Hữu ích' }));
-    await waitFor(() => expect(feedback).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Hữu ích' })).not.toBeSelected());
-    expect(await screen.findByText('Chưa lưu được đánh giá của bạn. Hãy thử lại.')).toBeOnTheScreen();
-    expect(screen.queryByRole('alert')).toBeNull();
-
-    feedback.mockResolvedValue({ ok: true });
-    today.mockResolvedValue({ ...fixed, feedback: 'helpful' });
-    fireEvent.press(screen.getByRole('button', { name: 'Hữu ích' }));
-    await settle();
-    expect(screen.queryByText(/^Chưa lưu được đánh giá/)).toBeNull();
+    await screen.findByText(action);
+    expect(json().indexOf('art-salt') < json().indexOf('Bạn ăn ít nhất')).toBe(beside);
   });
 
-  test('is not offered for advice without an id', async () => {
-    today.mockResolvedValue({ ...fixed, id: null });
+  test('is left out for a topic this app does not know', async () => {
+    today.mockResolvedValue({ ...fixed, topic: 'sleep' as never });
     render(tree());
-    expect(await screen.findByRole('button', { name: 'Vì sao?' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Hữu ích' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Không hợp' })).toBeNull();
+    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.queryByTestId(/^art-/, hidden)).toBeNull();
   });
 });
 

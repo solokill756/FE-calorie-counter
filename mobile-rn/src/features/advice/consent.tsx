@@ -18,8 +18,8 @@ export function ConsentQuestion({ copy, failed, disabled, onAnswer }: {
 }
 
 const styles = StyleSheet.create({
-  question: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  question: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.inputBorder },
   title: { color: colors.ink, fontSize: 16, fontWeight: '600' },
-  body: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  body: { color: colors.adviceNote, fontSize: 14, lineHeight: 20 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
