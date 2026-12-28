@@ -82,6 +82,11 @@ test('shows the saturated fat of each food when the advice is about it', async (
   expect(screen.getByText('Các món có số chất béo bão hoà chiếm 100% năng lượng đã ghi.')).toBeOnTheScreen();
 });
 
+test('shows the energy of each food when the advice is about it', async () => {
+  open({ ...advice, topic: 'energy', coverage: null, foods: [{ name: 'Cơm chiên', saltG: null, saturatedFatG: null, calories: 1250 }] });
+  expect(await screen.findByText('Muối — · 1.250 kcal')).toBeOnTheScreen();
+});
+
 test('leaves out what the server does not know', async () => {
   open({ ...advice, origin: 'fixed', topic: 'habit', coverage: null, limitSource: null, sources: [], figures: [], foods: [] });
   expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();

@@ -24,7 +24,7 @@ function saltLimitG(profile?: UserProfile | null) {
 }
 
 export function projectedWarnings(totals: Totals, added: Additions, profile?: UserProfile | null) {
-  const calories = profile?.nutritionTargets?.targetCalories || 2220;
+  const calories = profile?.nutritionTargets?.targetCalories || 2300;
   const defaults: Record<string, number | undefined> = {
     calories,
     carbs: profile?.nutritionTargets?.carbsG,
