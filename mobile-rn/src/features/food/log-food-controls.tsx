@@ -51,25 +51,27 @@ export function LogFoodSheet({ title, open, close, children }: PropsWithChildren
   </Modal>;
 }
 
-export function FoodRow({ food, added = false, busy, onOpen, onAdd }: {
-  food: FoodDetails; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
-}) {
+export function FoodRow({ food, kind, added = false, busy, onOpen, onAdd, children }: PropsWithChildren<{
+  food: FoodDetails; kind?: string; added?: boolean; busy: boolean; onOpen(): void; onAdd(): void;
+}>) {
   const serving = [food.servingSize ? formatDisplayNumber(food.servingSize) : '', food.servingUnit].filter(Boolean).join(' ');
   const nutrients = [
     ['C', food.totalCarbohydratesG], ['P', food.proteinG], ['F', food.totalFatG],
   ];
   const macros = nutrients.some(([, value]) => value != null)
-    ? nutrients.map(([label, value]) => label + ': ' + (Number(value) || 0).toFixed(1) + 'g').join(' • ')
+    ? nutrients.map(([label, value]) => label + ': ' + (value == null ? '—' : (Number(value) || 0).toFixed(1) + 'g')).join(' • ')
     : '';
   return <View style={styles.row}>
-    <Pressable accessibilityRole="button" accessibilityLabel={food.description} style={styles.details}
+    <Pressable accessibilityRole="button" accessibilityLabel={kind ? food.description + ', ' + kind : food.description} style={styles.details}
       onPress={onOpen} disabled={busy}>
       <Text style={styles.foodName}>{food.description}</Text>
+      {kind && <Text style={styles.kind}>{kind}</Text>}
       {food.brandName ? <Text numberOfLines={1} style={styles.brand}>{food.brandName}</Text> : null}
       <Text style={styles.serving}>{[serving, food.calories != null ? formatDisplayNumber(food.calories) + ' kcal' : '—']
         .filter(Boolean).join('  ')}</Text>
       {Boolean(macros) && <Text style={styles.macros}>{macros}</Text>}
     </Pressable>
+    {children}
     <Pressable accessibilityRole="button" accessibilityLabel={'Add ' + food.description} onPress={onAdd}
       disabled={busy} hitSlop={5} style={[styles.add, added && styles.added, busy && styles.pressed]}>
       <MaterialIcons name={added ? 'check' : 'add'} size={22} color={colors.surface} />
@@ -95,6 +97,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#DDDDDD' },
   details: { flex: 1, paddingVertical: 12, gap: 3 },
   foodName: { fontSize: 16, fontWeight: '500', color: colors.ink },
+  kind: { fontSize: 12, fontWeight: '600', color: colors.tertiary },
   brand: { fontSize: 13, color: '#616161' },
   serving: { fontSize: 14, color: '#545454' },
   macros: { fontSize: 12, color: '#696969' },

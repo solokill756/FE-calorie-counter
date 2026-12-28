@@ -45,6 +45,8 @@ export default function SavedMeals() {
     queryFn: () => createDiaryApi(api).searchFoods(query, 1),
   });
 
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const update = useMutation({
     mutationFn: async () => {
       const imageUrl = image && profile ? await uploadImage(api, image, 'meal-images', profile.id) : undefined;
@@ -55,6 +57,7 @@ export default function SavedMeals() {
       setImage(undefined);
       await client.invalidateQueries({ queryKey: ['meals'] });
     },
+    onSettled: () => { saving.current = false; },
   });
   const modifyItem = useMutation({
     mutationFn: (operation: () => Promise<SavedMeal>) => operation(),
@@ -118,7 +121,12 @@ export default function SavedMeals() {
         ) : undefined,
         headerRight: editing ? () => (
           <IconAction label="Save meal" icon="check" disabled={!name.trim() || editingPending}
-            onPress={() => { Keyboard.dismiss(); update.mutate(); }} />
+            onPress={() => {
+              if (saving.current) return;
+              saving.current = true;
+              Keyboard.dismiss();
+              update.mutate();
+            }} />
         ) : undefined,
       }} />
       {editing ? <>

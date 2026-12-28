@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import type { ApiClient } from '../../lib/api-client';
 import { parseLocalDate } from '../../lib/local-date';
 import type { Meal } from '../diary/api';
@@ -14,7 +15,7 @@ export type FoodDetails = {
   servingUnit?: string;
   servingSize?: number;
   servingsPerContainer?: number;
-} & Partial<Record<string, string | number>>;
+} & Partial<Record<string, string | number | null>>;
 type FoodInput = Omit<FoodDetails, 'id'> & { category: string };
 
 const mealNutrients = {
@@ -41,6 +42,14 @@ export function scaledMealNutrients(value: SavedMeal, quantity: number) {
   return Object.fromEntries(Object.entries(mealNutrients).map(([field, key]) => [
     field, (value.nutritionSummary?.[key] ?? 0) * quantity,
   ]));
+}
+
+/** After a food or a saved meal was created, changed or deleted. */
+export async function refreshFoods(client: QueryClient) {
+  const keys = [['foods'], ['meals'], ['recent-foods']];
+  // A list asked for before the change must not arrive after it.
+  await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
+  for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 
 export function createFoodApi(api: ApiClient) {
