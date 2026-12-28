@@ -9,7 +9,7 @@ import {
   choices, formatNumber as format, parseNumber as parse, same, splitTyped, toggled, unique, validAge, validHeight, validKg,
 } from '../features/account/form-values';
 import {
-  activityLevels, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
+  activityLevels, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, underweight, type OnboardingData,
 } from '../features/account/onboarding';
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
 import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
@@ -83,9 +83,11 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const invalidNumber = (age.trim() && !ageOk) || (height.trim() && !heightOk) ||
     (weight.trim() && !weightOk) || !goalWeightOk;
   const minor = ageOk && parse(age) < adultAge;
-  const losingAsMinor = minor && chosenGoal === 'weight_loss';
-  const goalType: GoalType = losingAsMinor ? 'maintenance' : chosenGoal;
-  const lowGoalAsMinor = minor && weightOk && parse(goalWeight) < parse(weight);
+  const thin = !minor && heightOk && weightOk && underweight(parse(weight), parse(height));
+  const noLoss = minor || thin;
+  const losing = noLoss && chosenGoal === 'weight_loss';
+  const goalType: GoalType = losing ? 'maintenance' : chosenGoal;
+  const lowGoalWeight = noLoss && weightOk && parse(goalWeight) < parse(weight);
   // Only the sentences wait for the age to be finished ("3" on the way to "35"), what is allowed does not.
   const typingAge = stepIndex === 1 && ageFocused && age.trim().length < 2;
 
@@ -98,7 +100,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     goalWeightKg: goalWeight.trim() ? parse(goalWeight) : undefined,
     goalType, activityLevel, conditionTypes: selectedConditions ?? [], barriers: barriers ?? [],
   };
-  const bodyReady = Boolean(gender && ageOk && heightOk && weightOk && goalWeightOk && !lowGoalAsMinor);
+  const bodyReady = Boolean(gender && ageOk && heightOk && weightOk && goalWeightOk && !lowGoalWeight);
   const healthReady = barriers !== null && selectedConditions !== null;
   const valid = Boolean(data.displayName && bodyReady && activityLevel && healthReady);
 
@@ -120,7 +122,8 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   });
   const estimatedCalories = preview.data?.nutritionPlan?.targetCalories ?? preview.data?.targetCalories;
   const busy = save.isPending;
-  const minorNotice = losingAsMinor && !typingAge && <Text accessibilityRole="alert" style={styles.note}>{copy.minor}</Text>;
+  const notice = minor ? losing && !typingAge && copy.minor : thin && (losing || lowGoalWeight) && copy.underweight;
+  const noLossNotice = notice && <Text accessibilityRole="alert" style={styles.note}>{notice}</Text>;
 
   const steps: (typeof copy.steps.goal & { icon: MaterialIconName; content: ReactNode; ready: boolean })[] = [
     {
@@ -137,10 +140,10 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         <Field label={copy.name} value={name} onChangeText={setName} maxLength={120}
           autoComplete="given-name" autoCapitalize="words" />
         <SectionTitle>{copy.goal}</SectionTitle>
-        {mainGoals.filter((goal) => !(minor && goal === 'weight_loss')).map((goal) => (
+        {mainGoals.filter((goal) => !(noLoss && goal === 'weight_loss')).map((goal) => (
           <Choice key={goal} label={options.goals[goal]} selected={goalType === goal} onPress={() => setGoal(goal)} />
         ))}
-        {minorNotice}
+        {noLossNotice}
       </>,
     },
     {
@@ -159,9 +162,9 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         <Field label={copy.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
         <Field label={copy.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
         <Field label={copy.goalWeight} value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" />
-        {lowGoalAsMinor && !typingAge && <Message error={copy.minorGoalWeight} />}
+        {lowGoalWeight && !typingAge && <Message error={minor ? copy.minorGoalWeight : copy.changeGoalWeight} />}
         {Boolean(invalidNumber) && <Message error={copy.invalidNumber} />}
-        {minorNotice}
+        {noLossNotice}
       </>,
     },
     {
@@ -175,6 +178,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
       ...copy.steps.health, icon: 'medical-services', ready: healthReady,
       content: <>
         <SectionTitle>{copy.allergies}</SectionTitle>
+        <Text style={styles.note}>{copy.allergyNote}</Text>
         <Choice label={copy.none} accessibilityLabel={copy.noAllergies} selected={barriers?.length === 0}
           onPress={() => { setAllergies([]); setOtherAllergy(''); }} />
         {choices(allergyOptions, allergies).map((value) => (
@@ -198,7 +202,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     {
       ...copy.steps.result, icon: 'celebration', ready: valid,
       content: <>
-        {minorNotice}
+        {noLossNotice}
         <Card>
           <Text style={styles.planLabel}>{options.goals[goalType]}</Text>
           <Text style={styles.planLabel}>{copy.dailyCalories}</Text>

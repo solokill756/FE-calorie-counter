@@ -8,6 +8,7 @@ import { Action, Body, Card, colors, Field, Loading, Message, Screen, SectionTit
 import { useSession } from '../features/account/session';
 import { refreshDiaryViews } from '../features/diary/api';
 import { confirmSave, refreshAfterSave } from '../features/diary/confirm-save';
+import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
@@ -15,7 +16,7 @@ import { useTodayKey } from '../lib/use-today';
 const historyDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' });
 
 export default function Water() {
-  const { api } = useSession();
+  const { api, profile } = useSession();
   const client = useQueryClient();
   const service = createWaterApi(api);
   const { date: asked } = useLocalSearchParams<{ date?: string }>();
@@ -80,7 +81,8 @@ export default function Water() {
         <Message error={mealWater.error} retry={() => void mealWater.refetch()} />
         <Card>
           <SectionTitle icon="water-drop">{dayName(date) ?? 'Today'}</SectionTitle>
-          {mealWater.data && <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>/ {mealWater.data.targetMl} ml</Text></Text>}
+          {mealWater.data && <Text style={styles.total}>{mealWater.data.amountMl} <Text style={styles.totalLabel}>
+            {hasCondition(profile) ? 'ml' : `/ ${mealWater.data.targetMl} ml`}</Text></Text>}
         </Card>
         <SectionTitle>Last 14 days</SectionTitle>
         {history.isPending && <Loading />}

@@ -4,9 +4,10 @@ import Water from '../../../app/water';
 
 const mockRequest = jest.fn();
 let mockParams: { date?: string };
+let mockProfile: object | null;
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => mockParams }));
-jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest } }) }));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
 
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
 
@@ -20,6 +21,7 @@ function show(params: { date?: string } = {}) {
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
   mockRequest.mockReset();
+  mockProfile = null;
   mockRequest.mockImplementation(async (path: string) =>
     path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 });
 });
@@ -134,4 +136,14 @@ test('gives the form back when neither the save nor the day gets an answer', asy
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('shows no target to someone with a condition', async () => {
+  show();
+  expect(await screen.findByText('600 / 2000 ml')).toBeOnTheScreen();
+  screen.unmount();
+  mockProfile = { id: 1, conditionTypes: ['heart_disease'] };
+  show();
+  expect(await screen.findByText('600 ml')).toBeOnTheScreen();
+  expect(screen.queryByText(/2000/)).toBeNull();
 });

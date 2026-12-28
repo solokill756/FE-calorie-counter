@@ -89,6 +89,7 @@ export function HealthSection({ profile, report }: SectionProps) {
       {selectedConditions.some((value) => conditionsWithoutLimit.includes(value.toLowerCase())) &&
         <Note>{options.noConditionLimit}</Note>}
       <Body>{setup.allergies}</Body>
+      <Hint>{setup.allergyNote}</Hint>
       {!storedAllergies.length && !edits.allergies && !typed.length && <Hint>{copy.neverAsked}</Hint>}
       <Choices>
         <Choice label={setup.none} accessibilityLabel={setup.noAllergies} selected={!allergies.length}

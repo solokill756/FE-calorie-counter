@@ -28,11 +28,15 @@ type OnboardingCopy = {
   goalWeight: string;
   invalidNumber: string;
   minorGoalWeight: string;
+  underweight: string;
+  /** What to do about a goal weight that `underweight` rules out. */
+  changeGoalWeight: string;
   loadError: string;
   calculateError: string;
   saveError: string;
   reloadError: string;
   allergies: string;
+  allergyNote: string;
   otherAllergy: string;
   noAllergies: string;
   conditions: string;
@@ -78,11 +82,14 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     goalWeight: 'Cân nặng mục tiêu (kg, không bắt buộc)',
     invalidNumber: 'Kiểm tra lại: tuổi là số nguyên từ 1 đến 130, chiều cao từ 1 đến 300 cm, cân nặng từ 20 đến 400 kg.',
     minorGoalWeight: 'Dưới 18 tuổi, app không nhận cân nặng mục tiêu thấp hơn cân nặng hiện tại, hãy sửa hoặc để trống.',
+    underweight: 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy hỏi bác sĩ nếu bạn muốn giảm.',
+    changeGoalWeight: 'Hãy sửa hoặc để trống cân nặng mục tiêu.',
     loadError: 'Chưa tải được phần thiết lập. Kiểm tra kết nối rồi thử lại.',
     calculateError: 'Chưa tính được kết quả. Kiểm tra kết nối rồi thử lại.',
     saveError: 'Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.',
     reloadError: 'Đã lưu nhưng chưa tải lại được hồ sơ. Kiểm tra kết nối rồi thử lại.',
     allergies: 'Dị ứng thực phẩm',
+    allergyNote: 'App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.',
     otherAllergy: 'Dị ứng khác (cách nhau bằng dấu phẩy)',
     noAllergies: 'Không có dị ứng',
     conditions: 'Bệnh đang có',
@@ -124,11 +131,14 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     goalWeight: '目標体重（kg、任意）',
     invalidNumber: '入力を確認してください。年齢は1〜130の整数、身長は1〜300cm、体重は20〜400kgです。',
     minorGoalWeight: '18歳未満の場合、今の体重より低い目標体重は設定できないため、直すか空欄にしてください。',
+    underweight: '今の体重は推奨される範囲を下回っているため、減量の目標は設定しません。減量したい場合は医師に相談してください。',
+    changeGoalWeight: '目標体重を直すか、空欄にしてください。',
     loadError: '設定を読み込めませんでした。接続を確認して、もう一度お試しください。',
     calculateError: '計算できませんでした。接続を確認して、もう一度お試しください。',
     saveError: 'プロフィールを保存できませんでした。接続を確認して、もう一度お試しください。',
     reloadError: '保存しましたが、プロフィールを再読み込みできませんでした。接続を確認して、もう一度お試しください。',
     allergies: '食物アレルギー',
+    allergyNote: 'この項目はアドバイスにだけ使い、記録した食品の確認はしません。必ず食品表示を読んでください。',
     otherAllergy: 'その他のアレルギー（読点で区切る）',
     noAllergies: 'アレルギーなし',
     conditions: '現在の病気',
@@ -170,11 +180,14 @@ export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
     goalWeight: 'Goal weight (kg, optional)',
     invalidNumber: 'Check your numbers: age is a whole number from 1 to 130, height 1 to 300 cm, weight 20 to 400 kg.',
     minorGoalWeight: 'Under 18, the app takes no goal weight below your current weight, so change it or leave it empty.',
+    underweight: 'Your weight is below the recommended range, so the app sets no weight-loss goal. Ask your doctor if you want to lose weight.',
+    changeGoalWeight: 'Change the goal weight or leave it empty.',
     loadError: 'Setup could not be loaded. Check your connection and try again.',
     calculateError: 'Your result could not be calculated. Check your connection and try again.',
     saveError: 'Your profile could not be saved. Check your connection and try again.',
     reloadError: 'Saved, but your profile could not be reloaded. Check your connection and try again.',
     allergies: 'Food allergies',
+    allergyNote: 'The app uses this only for advice and does not check the foods you log. Always read the label.',
     otherAllergy: 'Other allergies (comma-separated)',
     noAllergies: 'None, no allergies',
     conditions: 'Medical conditions',

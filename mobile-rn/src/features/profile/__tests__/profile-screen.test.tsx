@@ -308,6 +308,68 @@ describe('own calories and an age under 18', () => {
   });
 });
 
+describe('underweight', () => {
+  const sentence = 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy hỏi bác sĩ nếu bạn muốn giảm.';
+  const change = 'Hãy sửa hoặc để trống cân nặng mục tiêu.';
+  // 165 cm: a BMI of 18.5 is 50.4 kg.
+  const thin = { currentWeightKg: 49, goalWeightKg: null };
+
+  test('takes no new goal weight below the current weight', async () => {
+    await open(thin);
+    expect(alerts()).toEqual([]);
+    type(goalWeight, '47');
+    expect(alerts()).toEqual([sentence, change]);
+    await press(bodySave);
+    expect(sent()).toEqual([]);
+    type(goalWeight, '52');
+    expect(alerts()).toEqual([]);
+    await press(bodySave);
+    expect(sent()).toEqual([['users/health-profile', { goalWeightKg: 52 }]]);
+  });
+
+  test('is offered no weight loss, and a stored one has to be replaced', async () => {
+    await open({ ...thin, goalType: 'weight_loss' });
+    expect(screen.queryByRole('radio', { name: 'Giảm cân' })).toBeNull();
+    expect(alerts()).toEqual([sentence, 'Hãy chọn mục tiêu trước.']);
+    expect(button(goalSave)).toBeDisabled();
+    choose('Giữ cân');
+    await press(goalSave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance' }]]);
+    expect(alerts()).toEqual([]);
+  });
+
+  test('a stored goal of either kind does not hold up another change of the body or the health', async () => {
+    await open({ currentWeightKg: 49, goalWeightKg: 45, goalType: 'weight_loss' });
+    choose('Vận động nhiều');
+    await press(bodySave);
+    tick('Tiểu đường');
+    await press(healthSave);
+    expect(sent()).toMatchObject([
+      ['users/health-profile', { activityLevel: 'active' }], ['users/health-profile', { conditionTypes: ['legacy_condition', 'diabetes'] }],
+    ]);
+    type(goalWeight, '');
+    await press(bodySave);
+    expect(sent()[2]).toEqual(['users/health-profile', { goalWeightKg: null }]);
+  });
+
+  test('counts the height on screen', async () => {
+    await open({ ...thin, currentWeightKg: 60.5 });
+    type(goalWeight, '58');
+    expect(alerts()).toEqual([]);
+    type('Chiều cao (cm)', '190');
+    expect(alerts()).toEqual([sentence, change]);
+    expect(button(bodySave)).toBeDisabled();
+  });
+
+  test('own calories stay allowed', async () => {
+    await open(thin);
+    choose('Tự đặt');
+    type('Calo tự đặt (kcal)', '2000');
+    await press(goalSave);
+    expect(sent()).toEqual([['users/goal', { goalType: 'maintenance', targetCalories: 2000 }]]);
+  });
+});
+
 describe('goal and calories', () => {
   const calories = 'Calo tự đặt (kcal)';
 
@@ -941,6 +1003,11 @@ test('the goal entry of the menu opens the screen at the goal', async () => {
   const scrollTo = jest.spyOn(list.instance as ScrollView, 'scrollTo').mockImplementation(() => undefined);
   fireEvent(screen.getByRole('radio', { name: 'Tăng cơ' }), 'layout', { nativeEvent: { layout: { y: 640 } } });
   expect(scrollTo).toHaveBeenCalledWith({ y: 640, animated: false });
+});
+
+test('says where the allergies are entered that logged foods are not checked', async () => {
+  await open();
+  expect(screen.getByText('App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
 });
 
 test('groups of one choice are named', async () => {

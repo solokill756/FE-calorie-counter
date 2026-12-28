@@ -3,6 +3,10 @@ import { conditionsWithoutLimit } from '../account/profile-options-copy';
 
 export const nutrientKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/** Any condition the person declared: the general advice to drink more may be wrong for it. */
+export const hasCondition = (profile?: UserProfile | null) =>
+  Boolean(profile?.conditionTypes?.some((condition) => condition.trim()));
+
 const setByDoctor = ['protein', 'potassium', 'phosphorus'];
 
 /**

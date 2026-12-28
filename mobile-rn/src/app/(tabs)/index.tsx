@@ -17,11 +17,14 @@ import { failureText, showNumber, spoken, todayCopy } from '../../features/diary
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
 import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
+import { ownLevels } from '../../features/nutrition/own-levels';
 import { saltG } from '../../features/nutrition/salt';
 import { createWaterApi, waterArrived } from '../../features/water/api';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
+  const { profile } = useSession();
+  const { noLevels } = ownLevels(profile);
   const t = todayCopy[language];
   const show = (value: number | undefined, decimals?: number) => showNumber(language, value, decimals);
   const eaten = knownTotals(diary);
@@ -30,7 +33,8 @@ function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard
   const saltMax = known(limits?.healthNutrients?.sodium.max) || undefined;
   const saltOver = saltMax !== undefined && eaten.sodiumMg !== undefined && eaten.sodiumMg > saltMax;
   const macros = (['protein', 'fat', 'carbs'] as const).map((key) => {
-    const goal = known(limits?.macros?.[key].target);
+    // For these conditions a doctor sets the protein.
+    const goal = key === 'protein' && noLevels ? undefined : known(limits?.macros?.[key].target);
     return `${t[key]} ${show(eaten[key])}${goal ? '/' + show(goal) : ''} g`;
   }).join(' · ');
   const saltText = (sodiumMg: number) => show(saltG(sodiumMg), 1);

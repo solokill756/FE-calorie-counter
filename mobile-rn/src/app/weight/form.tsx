@@ -5,9 +5,13 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { parseNumber, validKg } from '../../features/account/form-values';
 import { useSession } from '../../features/account/session';
 import { OtherDay } from '../../features/diary/other-day';
+import { useLabelLanguage } from '../../features/labels/language';
+import { useTyping } from '../../features/profile/use-typing';
 import { createProgressApi, type WeightEntry } from '../../features/progress/api';
+import { weekCopy } from '../../features/progress/week-copy';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
 import { pickImage, uploadImage } from '../../lib/media-upload';
 
@@ -26,6 +30,7 @@ export default function WeightEditor() {
 function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: string }) {
   const { api, profile, restore } = useSession();
   const client = useQueryClient();
+  const { language } = useLabelLanguage();
   const entryDate = entry && localDateKey(new Date(entry.recordedAt));
   // Unset until typed or opened for another day: a new weight belongs to the day it is saved on, however long the form was open.
   const [picked, setDate] = useState(() =>
@@ -50,7 +55,9 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
   });
   const other = moved ? taken.data?.items.find((item) => item.id !== entry?.id) : undefined;
   const checking = moved && taken.isFetching;
-  const kg = Number(weight.trim().replace(',', '.'));
+  const { typing, watch } = useTyping<'weight'>();
+  // The sentence waits for a second digit ("6" on the way to "65").
+  const wrongWeight = !validKg(weight) && weight.trim().length > (typing ? 1 : 0);
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
@@ -61,7 +68,7 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
       if (!at) throw new Error('Enter a valid date.');
       const photoUrl = image && profile ? await uploadImage(api, image, 'weight', profile.id) : entry?.photoUrl;
       const recordedAt = entry && chosen === entryDate ? entry.recordedAt : at.toISOString();
-      return createProgressApi(api).save({ weightKg: kg, recordedAt, photoUrl }, entry?.id);
+      return createProgressApi(api).save({ weightKg: parseNumber(weight), recordedAt, photoUrl }, entry?.id);
     },
     onSuccess: async () => {
       // Advice comes in the background, so it does not hold up the form.
@@ -78,7 +85,7 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
     void pickImage(source).then((asset) => { if (asset) setImage(asset); }).catch(setPhotoError);
   }
   const photoUri = image?.uri ?? entry?.photoUrl;
-  const canSave = Boolean(day) && Number.isFinite(kg) && kg > 0 && !checking && !save.isPending;
+  const canSave = Boolean(day) && validKg(weight) && !checking && !save.isPending;
   return (
     <Screen>
       <Stack.Screen options={{ title: entry ? 'Edit Weight' : 'Add Weight',
@@ -93,7 +100,8 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
         <SectionTitle icon="monitor-weight">Weight</SectionTitle>
         <OtherDay date={date} style={styles.day} />
         <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
-          style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} />
+          style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} {...watch('weight')} />
+        <Message error={wrongWeight && weekCopy[language].weightRange} />
         {!save.isPending && !save.isSuccess && <>
           {checking && <Body>Checking that day…</Body>}
           {!checking && moved && taken.isError && <Body>

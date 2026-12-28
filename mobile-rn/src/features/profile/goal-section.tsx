@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Action, Body, Card, Field, SectionTitle } from '../../components/ui';
 import type { UserProfile } from '../account/api';
 import { formatNumber } from '../account/form-values';
-import { adultAge, mainGoals } from '../account/onboarding';
+import { adultAge, mainGoals, underweight } from '../account/onboarding';
+import { onboardingCopy } from '../account/onboarding-copy';
 import { optionLabel, profileOptionsCopy } from '../account/profile-options-copy';
 import { showNumber } from '../diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
@@ -43,9 +44,12 @@ export function GoalSection({ profile, report }: SectionProps) {
   const caloriesText = edits.calories ?? formatNumber(targets?.targetCalories, language);
   const calories = parseCalories(caloriesText);
 
-  const losingAsMinor = minor && goal === 'weight_loss';
+  const { heightCm, currentWeightKg } = profile;
+  const thin = !minor && Boolean(heightCm && currentWeightKg) && underweight(Number(currentWeightKg), Number(heightCm));
+  const noLoss = minor || thin;
+  const losing = noLoss && goal === 'weight_loss';
   const goals = [...mainGoals, ...(savedGoal && !mainGoals.some((value) => value === savedGoal) ? [savedGoal] : [])]
-    .filter((value) => !(minor && value === 'weight_loss'));
+    .filter((value) => !(noLoss && value === 'weight_loss'));
 
   // Calories set by hand in an earlier version are not marked as such, so choosing "let the app" always counts.
   const edited = goal !== savedGoal || edits.custom === false
@@ -68,6 +72,7 @@ export function GoalSection({ profile, report }: SectionProps) {
             disabled={save.saving} onPress={() => edit({ goal: value })} />
         ))}
       </Choices>
+      {thin && losing && <Note>{onboardingCopy[language].underweight}</Note>}
       <Body>{copy.calories}</Body>
       <Choices label={copy.calories}>
         <Choice label={copy.auto} selected={!custom} disabled={save.saving} onPress={() => edit({ custom: false })} />
@@ -78,8 +83,8 @@ export function GoalSection({ profile, report }: SectionProps) {
       {custom && <Field label={copy.customField} value={caloriesText} keyboardType="number-pad" editable={!save.saving}
         onChangeText={(value) => edit({ calories: value })} {...watch('calories')} />}
       <SaveRow title={copy.save} saving={save.saving} saved={save.saved} error={save.errorText}
-        problem={(losingAsMinor && copy.minor) || (!goal && changed && copy.chooseGoal) || (invalid && !typing && copy.customError)}
-        disabled={!goal || !changed || losingAsMinor || invalid || save.busy}
+        problem={(losing && (minor ? copy.minor : copy.chooseGoal)) || (!goal && changed && copy.chooseGoal) || (invalid && !typing && copy.customError)}
+        disabled={!goal || !changed || losing || invalid || save.busy}
         onPress={() => { if (goal) save.save({ goal, calories: custom ? calories : undefined }); }} />
       <DailyLevels profile={profile} language={language} />
     </Card>

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import WeightEditor from '../../../app/weight/form';
 import { AppState } from 'react-native';
 import { localDateKey } from '../../../lib/local-date';
+import { weekCopy } from '../week-copy';
 
 const mockRequest = jest.fn();
 let mockParams: { id?: string; date?: string } = {};
@@ -208,4 +209,29 @@ test('names another day it was opened for and saves to it', async () => {
 test('does not name today', () => {
   show(undefined, today);
   expect(screen.queryByText(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/)).toBeNull();
+});
+
+test.each(['6,5', '650', '19,9', '400,1', '0', 'abc', '6e1'])('refuses "%s" and names what it takes', async (text) => {
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), text);
+  expect(await screen.findByText(weekCopy.en.weightRange)).toBeOnTheScreen();
+  await act(async () => undefined);
+  expect(saveButton()).toBeDisabled();
+});
+
+test('takes 20 to 400 kg, and says nothing while the first digit is typed', async () => {
+  show();
+  const field = screen.getByLabelText('Weight (kg)');
+  expect(screen.queryByText(weekCopy.en.weightRange)).toBeNull();
+  fireEvent(field, 'focus');
+  fireEvent.changeText(field, '6');
+  expect(screen.queryByText(weekCopy.en.weightRange)).toBeNull();
+  expect(saveButton()).toBeDisabled();
+  fireEvent(field, 'blur');
+  expect(screen.getByText(weekCopy.en.weightRange)).toBeOnTheScreen();
+  for (const text of ['20', '400', '60,5']) {
+    fireEvent.changeText(field, text);
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect(screen.queryByText(weekCopy.en.weightRange)).toBeNull();
+  }
 });

@@ -547,3 +547,67 @@ it('shares the goals and allergies that Profile offers', () => {
   expect(allergyOptions.at(-1)).toBe('Buckwheat (soba)');
   expect(allergyOptions).toHaveLength(10);
 });
+
+describe('underweight', () => {
+  const reason = 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy hỏi bác sĩ nếu bạn muốn giảm.';
+  const change = 'Hãy sửa hoặc để trống cân nặng mục tiêu.';
+  const target = 'Cân nặng mục tiêu (kg, không bắt buộc)';
+  // 160 cm: 18.5 is 47.36 kg.
+  async function fill(weight: string, goalWeight = '') {
+    await open();
+    press('Giảm cân', 'radio');
+    next();
+    fillBody();
+    type('Chiều cao (cm)', '160');
+    type('Cân nặng (kg)', weight);
+    type(target, goalWeight);
+  }
+
+  it('sets no weight-loss goal and says why', async () => {
+    await fill('47');
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    press('Quay lại bước trước');
+    expect(screen.queryByRole('radio', { name: 'Giảm cân' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Giữ cân' })).toBeChecked();
+    next();
+    next();
+    press('Vận động nhẹ', 'radio');
+    next();
+    answerNone();
+    next();
+    expect(screen.getByText(reason)).toBeOnTheScreen();
+    await save();
+    expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ goalType: 'maintenance' });
+  });
+
+  it('takes no goal weight below the current one until it is changed or removed', async () => {
+    await fill('47', '45');
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    expect(screen.getByText(change)).toBeOnTheScreen();
+    expect(nextButton()).toBeDisabled();
+    for (const goalWeight of ['50', '']) {
+      type(target, goalWeight);
+      expect(screen.queryByText(change)).toBeNull();
+      expect(nextButton()).toBeEnabled();
+    }
+  });
+
+  it('leaves someone from a BMI of 18.5 alone', async () => {
+    await fill('47,4', '46');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(nextButton()).toBeEnabled();
+  });
+
+  it('gives the sentence of someone under 18 first', async () => {
+    await fill('40');
+    type('Tuổi', '15');
+    fireEvent(screen.getByLabelText('Tuổi'), 'blur');
+    expect(screen.getByText(/Bạn dưới 18 tuổi/)).toBeOnTheScreen();
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+});
+
+it('says where the allergies are entered that logged foods are not checked', async () => {
+  await openHealthStep();
+  expect(screen.getByText('App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
+});

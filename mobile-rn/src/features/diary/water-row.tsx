@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, colors, Message } from '../../components/ui';
+import { useSession } from '../account/session';
 import type { LabelLanguage } from '../labels/language';
+import { hasCondition } from '../nutrition/own-levels';
 import { known, type Diary } from './api';
 import { showNumber, spoken, todayCopy } from './today-copy';
 
@@ -12,7 +14,8 @@ export function WaterRow({ date, water, language, saving, failure, onAdd }: {
   date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failure?: string; onAdd(): void;
 }) {
   const t = todayCopy[language];
-  const target = known(water?.targetMl);
+  const { profile } = useSession();
+  const target = hasCondition(profile) ? undefined : known(water?.targetMl);
   const amount = showNumber(language, known(water?.amountMl)) + (target ? ' / ' + showNumber(language, target) : '') + ' ml';
 
   return (

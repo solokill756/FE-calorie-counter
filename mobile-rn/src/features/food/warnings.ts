@@ -1,6 +1,7 @@
 import type { UserProfile } from '../account/api';
 import { showNumber, shortNumber, todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
+import { hasCondition } from '../nutrition/own-levels';
 import { saltG, sodiumMgFromSalt } from '../nutrition/salt';
 import { profileCopy } from '../profile/profile-copy';
 
@@ -23,7 +24,7 @@ export type Additions = Partial<Record<(typeof options)[number][2], number>>;
 /** The server's general limits for Japan, for accounts without their own. Any declared condition caps salt at 6 g. */
 function saltLimitG(profile?: UserProfile | null) {
   const general = profile?.gender?.trim().toLowerCase() === 'male' ? 7.5 : 6.5;
-  return profile?.conditionTypes?.some((condition) => condition.trim()) ? Math.min(general, 6) : general;
+  return hasCondition(profile) ? Math.min(general, 6) : general;
 }
 
 export function projectedWarnings(language: LabelLanguage, totals: Totals, added: Additions, profile?: UserProfile | null) {
