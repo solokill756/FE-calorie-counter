@@ -1,5 +1,6 @@
 import type { LabelLanguage } from '../labels/language';
 import type { Meal } from './api';
+import { UnknownOutcomeError } from './confirm-save';
 
 type TodayCopy = {
   locale: string;
@@ -33,10 +34,13 @@ type TodayCopy = {
   waterHistory: string;
   notes: string;
   saveNote: string;
+  noteUnsaved: string;
   loadFailed: string;
   retry: string;
   saveFailed: string;
   removeFailed: string;
+  saveUnknown: string;
+  removeUnknown: string;
 };
 
 const weekdays = {
@@ -77,10 +81,13 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     waterHistory: 'Mở lịch sử nước',
     notes: 'Ghi chú',
     saveNote: 'Lưu ghi chú',
+    noteUnsaved: 'Ghi chú của ngày này chưa lưu.',
     loadFailed: 'Chưa tải được số liệu mới nhất.',
     retry: 'Thử lại',
     saveFailed: 'Chưa lưu được. Hãy thử lại.',
     removeFailed: 'Chưa xoá được. Hãy thử lại.',
+    saveUnknown: 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.',
+    removeUnknown: 'Chưa rõ đã xoá chưa. Hãy kiểm tra lại.',
   },
   ja: {
     locale: 'ja-JP',
@@ -113,10 +120,13 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     waterHistory: '水分の履歴を開く',
     notes: 'メモ',
     saveNote: 'メモを保存',
+    noteUnsaved: 'この日のメモはまだ保存されていません。',
     loadFailed: '最新のデータを読み込めませんでした。',
     retry: 'もう一度試す',
     saveFailed: '保存できませんでした。もう一度お試しください。',
     removeFailed: '削除できませんでした。もう一度お試しください。',
+    saveUnknown: '保存できたか確認できません。もう一度ご確認ください。',
+    removeUnknown: '削除できたか確認できません。もう一度ご確認ください。',
   },
   en: {
     locale: 'en-US',
@@ -149,10 +159,13 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     waterHistory: 'Opens water history',
     notes: 'Notes',
     saveNote: 'Save note',
+    noteUnsaved: 'The note for this day is not saved yet.',
     loadFailed: 'Could not load the latest figures.',
     retry: 'Try again',
     saveFailed: 'Could not save. Please try again.',
     removeFailed: 'Could not remove it. Please try again.',
+    saveUnknown: 'Not sure whether it was saved. Please check.',
+    removeUnknown: 'Not sure whether it was removed. Please check.',
   },
 };
 
@@ -167,4 +180,9 @@ export function showNumber(language: LabelLanguage, value: number | undefined, d
 /** The same text for a screen reader, which would skip the dash of an unknown value. */
 export function spoken(language: LabelLanguage, text: string) {
   return text.replaceAll('—', todayCopy[language].unknown);
+}
+
+/** What to say about a failed `confirmSave`. */
+export function failureText(language: LabelLanguage, error: unknown, action: 'save' | 'remove' = 'save') {
+  return todayCopy[language][`${action}${error instanceof UnknownOutcomeError ? 'Unknown' : 'Failed'}`];
 }

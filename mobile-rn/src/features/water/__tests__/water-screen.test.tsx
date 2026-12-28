@@ -79,3 +79,42 @@ test('adds once when an amount is tapped twice, and reads the day again after an
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   await waitFor(() => expect(writes()).toHaveLength(2));
 });
+
+test.each([
+  ['+250 ml', 850], ["Set the day's total", 900],
+])('closes the form after %s when only the reply was lost', async (name, amountMl) => {
+  show();
+  await screen.findByText(/^600/);
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new TypeError('Network request failed');
+    if (path === 'api/water-log/history') return [];
+    return path.startsWith('api/Diary/') ? { waterLog: { amountMl, targetMl: 2000 } } : { amountMl, targetMl: 2000 };
+  });
+  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
+  fireEvent.press(screen.getByRole('button', { name }));
+  await waitFor(() => expect(screen.queryByText('Add water')).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each([
+  ['+250 ml', 600, 'Network request failed'],
+  ['+250 ml', 1000, 'Not sure whether it was saved. Please check.'],
+  ["Set the day's total", 600, 'Network request failed'],
+  ["Set the day's total", 1000, 'Not sure whether it was saved. Please check.'],
+])('after %s, a lost reply and a total of %s ml says what is known', async (name, amountMl, text) => {
+  show();
+  await screen.findByText(/^600/);
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new TypeError('Network request failed');
+    if (path === 'api/water-log/history') return [];
+    return path.startsWith('api/Diary/') ? { waterLog: { amountMl, targetMl: 2000 } } : { amountMl, targetMl: 2000 };
+  });
+  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
+  fireEvent.press(screen.getByRole('button', { name }));
+  expect(await screen.findByText(text)).toBeOnTheScreen();
+  expect(screen.getByText('Add water')).toBeOnTheScreen();
+});

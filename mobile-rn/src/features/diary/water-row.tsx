@@ -8,8 +8,8 @@ import { showNumber, spoken, todayCopy } from './today-copy';
 export const GLASS_ML = 200;
 
 /** The saving is kept by the screen, because this row is not there while another day loads. */
-export function WaterRow({ date, water, language, saving, failed, onAdd }: {
-  date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failed: boolean; onAdd(): void;
+export function WaterRow({ date, water, language, saving, failure, onAdd }: {
+  date: string; water: Diary['waterLog']; language: LabelLanguage; saving: boolean; failure?: string; onAdd(): void;
 }) {
   const t = todayCopy[language];
   const target = known(water?.targetMl);
@@ -29,7 +29,7 @@ export function WaterRow({ date, water, language, saving, failed, onAdd }: {
           <Text style={styles.addText}>{`+${GLASS_ML} ml`}</Text>
         </Pressable>
       </View>
-      <Message error={failed && t.saveFailed} />
+      <Message error={failure} />
     </Card>
   );
 }

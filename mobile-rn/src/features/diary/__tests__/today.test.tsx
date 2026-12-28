@@ -7,7 +7,7 @@ import Today from '../../../app/(tabs)/index';
 import { colors } from '../../../components/ui';
 import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
-import { shownDay } from '../shown-day';
+import { showDay, shownDay } from '../shown-day';
 import { todayCopy } from '../today-copy';
 
 const mockRequest = jest.fn();
@@ -452,4 +452,165 @@ test.each<[LabelLanguage, string, string]>([
   mockRequest.mockImplementation(() => new Promise(() => undefined));
   fireEvent.press(button(todayCopy[language].previousDay));
   expect(screen.getByLabelText(loading)).toBeOnTheScreen();
+});
+
+const lostReply = () => new TypeError('Network request failed');
+const settled = () => act(async () => { await jest.advanceTimersByTimeAsync(50); });
+
+test('shows a refused glass although the server had more water than this phone knew', async () => {
+  await open();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: 1000, targetMl: 2000 } };
+    throw new ApiError(500, 'Internal server error');
+  };
+  fireEvent.press(button('Thêm 200 ml nước'));
+  expect(await screen.findByText('1.000 / 2.000 ml')).toBeOnTheScreen();
+  expect(await screen.findByText('Chưa lưu được. Hãy thử lại.')).toBeOnTheScreen();
+});
+
+test('knows that a change arrived on a day that is no longer on screen', async () => {
+  let lose!: () => void;
+  answerSave = () => new Promise((_, reject) => { lose = () => reject(lostReply()); });
+  await open();
+  fireEvent.press(button('Thêm 200 ml nước'));
+  fireEvent.press(button('Ngày trước'));
+  await screen.findByText('0 / 2.000 ml');
+  diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: 800, targetMl: 2000 } };
+  await act(async () => { lose(); });
+  await settled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(button('Thêm 200 ml nước')).toBeEnabled();
+});
+
+test('does not bring an error back when the day is forgotten or changes later', async () => {
+  const alert = removeQuestion();
+  await open();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: 800, targetMl: 2000 } };
+    throw lostReply();
+  };
+  fireEvent.press(button('Thêm 200 ml nước'));
+  expect(await screen.findByText('800 / 2.000 ml')).toBeOnTheScreen();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...diaries['2026-12-27'], mealGroups: [] };
+    throw lostReply();
+  };
+  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  answerQuestion(alert, 1);
+  await waitFor(() => expect(listed()).toBeNull());
+  // Set lower on the web.
+  diaries['2026-12-27'] = { ...diaries['2026-12-27'], waterLog: { amountMl: 100, targetMl: 2000 } };
+  await act(async () => { await client.invalidateQueries({ queryKey: ['diary'] }); });
+  expect(await screen.findByText('100 / 2.000 ml')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.press(button('Ngày trước'));
+  await screen.findByText('0 / 2.000 ml');
+  act(() => client.removeQueries({ queryKey: ['diary', '2026-12-27'] }));
+  fireEvent.press(button('Ngày sau'));
+  await settled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('shows a newer note from the web after a save whose reply was lost', async () => {
+  await open();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, note: 'ăn ngoài' };
+    throw lostReply();
+  };
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn ngoài');
+  fireEvent.press(button('Lưu ghi chú'));
+  await settled();
+  diaries['2026-12-27'] = { ...eaten, note: 'sửa trên web' };
+  await act(async () => { await client.invalidateQueries({ queryKey: ['diary'] }); });
+  await waitFor(() => expect(screen.getByLabelText('Ghi chú').props.value).toBe('sửa trên web'));
+});
+
+test('does not trust a reading of the day that started before the save', async () => {
+  await open();
+  const answer = mockRequest.getMockImplementation()!;
+  let oldReading!: (value: object) => void;
+  let readings = 0;
+  mockRequest.mockImplementation((path: string, options?: object) => {
+    if (path !== 'api/Diary/2026-12-27') return answer(path, options);
+    readings += 1;
+    return readings === 1 ? new Promise((resolve) => { oldReading = resolve; }) : answer(path, options);
+  });
+  act(() => { void client.invalidateQueries({ queryKey: ['diary'] }); });
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: 800, targetMl: 2000 } };
+    throw lostReply();
+  };
+  fireEvent.press(button('Thêm 200 ml nước'));
+  await waitFor(() => expect(readings).toBeGreaterThan(1));
+  await act(async () => { oldReading(eaten); });
+  await settled();
+  expect(screen.getByText('800 / 2.000 ml')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each<[LabelLanguage, string, string]>([
+  ['vi', 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.', 'Chưa rõ đã xoá chưa. Hãy kiểm tra lại.'],
+  ['ja', '保存できたか確認できません。もう一度ご確認ください。', '削除できたか確認できません。もう一度ご確認ください。'],
+  ['en', 'Not sure whether it was saved. Please check.', 'Not sure whether it was removed. Please check.'],
+])('says in %s that the outcome is unknown when the day cannot be read either', async (language, saved, removed) => {
+  const alert = removeQuestion();
+  const t = todayCopy[language];
+  await open(language);
+  offline = true;
+  fireEvent.press(button(t.addWater(200)));
+  expect(await screen.findByText(saved)).toBeOnTheScreen();
+  fireEvent.press(button(t.removeEntry('Cơm nắm cá hồi')));
+  answerQuestion(alert, 1);
+  expect(await screen.findByText(removed)).toBeOnTheScreen();
+});
+
+test('keeps holding the day of an unsaved note when a reminder is tapped before midnight', async () => {
+  jest.setSystemTime(new Date(2026, 11, 27, 23, 58));
+  await open();
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn');
+  act(() => showDay());
+  await act(async () => { jest.advanceTimersByTime(150_000); });
+  expect(screen.getByText('CN 27/12')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Ghi chú').props.value).toBe('ăn');
+  act(() => showDay());
+  expect(await screen.findByText('Hôm nay · T2 28/12')).toBeOnTheScreen();
+});
+
+test('forgets a held day when the screen closes', async () => {
+  await open();
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn');
+  screen.unmount();
+  jest.setSystemTime(new Date(2026, 11, 28, 7));
+  expect(shownDay()).toBe('2026-12-28');
+});
+
+test.each<[LabelLanguage, string]>([
+  ['vi', 'Ghi chú của ngày này chưa lưu.'],
+  ['ja', 'この日のメモはまだ保存されていません。'],
+  ['en', 'The note for this day is not saved yet.'],
+])('says in %s why it stays on an earlier day', async (language, text) => {
+  jest.setSystemTime(new Date(2026, 11, 27, 23, 59));
+  const t = todayCopy[language];
+  await open(language);
+  fireEvent.changeText(screen.getByLabelText(t.notes), 'x');
+  expect(screen.queryByText(text)).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(90_000); });
+  expect(screen.getByText(text)).toBeOnTheScreen();
+  fireEvent.press(button(t.nextDay));
+  await screen.findByText(new RegExp('^' + t.tabs.today + ' · '));
+  expect(screen.queryByText(text)).toBeNull();
+});
+
+test.each([
+  [600, 'Chưa lưu được. Hãy thử lại.'],
+  [900, 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.'],
+  [1000, 'Chưa rõ đã lưu chưa. Hãy kiểm tra lại.'],
+])('after a lost reply and a total of %s ml says what is known about the glass', async (amountMl, text) => {
+  await open();
+  answerSave = async () => {
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl, targetMl: 2000 } };
+    throw lostReply();
+  };
+  fireEvent.press(button('Thêm 200 ml nước'));
+  expect(await screen.findByText(text)).toBeOnTheScreen();
 });
