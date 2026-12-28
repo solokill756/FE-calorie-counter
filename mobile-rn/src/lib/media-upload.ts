@@ -5,10 +5,17 @@ import { createRecipeApi, type Detection } from '../features/recipes/api';
 import type { ApiClient } from './api-client';
 import { SLOW_ANSWER_MS, within } from './time-limit';
 
+/** So that a screen can say this in its own language. */
+export class CameraAccessError extends Error {
+  constructor() {
+    super('Camera access is required to take a photo.');
+  }
+}
+
 export async function pickImage(source: 'camera' | 'library') {
   if (source === 'camera') {
     const permission = await picker.requestCameraPermissionsAsync();
-    if (!permission.granted) throw new Error('Camera access is required to take a photo.');
+    if (!permission.granted) throw new CameraAccessError();
   }
   const options = {
     mediaTypes: ['images'] as ['images'],

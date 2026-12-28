@@ -1,3 +1,4 @@
+import { parseLocalDate } from '../../lib/local-date';
 import type { LabelLanguage } from '../labels/language';
 import type { Meal, RecentEntry } from './api';
 import { UnknownOutcomeError } from './confirm-save';
@@ -281,6 +282,14 @@ export const todayCopy: Record<LabelLanguage, TodayCopy> = {
     addAnyway: 'Log anyway',
   },
 };
+
+/** The day of a date key, with its year when that is another one. */
+export function keyDay(language: LabelLanguage, key: string) {
+  const date = parseLocalDate(key);
+  if (!date) return key;
+  const { day, dayWithYear } = todayCopy[language];
+  return date.getFullYear() === new Date().getFullYear() ? day(date) : dayWithYear(date);
+}
 
 /** Whole numbers, or a fixed number of decimals. "—" when the value is not known. */
 export function showNumber(language: LabelLanguage, value: number | undefined, decimals = 0) {
