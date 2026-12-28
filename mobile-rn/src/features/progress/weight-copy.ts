@@ -13,7 +13,6 @@ type WeightCopy = {
   notChecked: (day: string, keeps: boolean) => string;
   taken: (kg: string, day: string, keeps: boolean) => string;
   photoKept: string;
-  date: string;
   dateField: string;
   badDate: string;
   photo: string;
@@ -22,6 +21,9 @@ type WeightCopy = {
   library: string;
   cameraDenied: string;
   uploadFailed: string;
+  last: string;
+  goal: string;
+  toGo: (kg: string) => string;
 };
 
 export const weightCopy: Record<LabelLanguage, WeightCopy> = {
@@ -39,7 +41,6 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     taken: (kg, day, keeps) => `Bạn đã ghi ${kg} kg cho ${day}. `
       + (keeps ? 'Chuyển lần cân này sang ngày đó thì cả hai đều được giữ.' : 'Nếu lưu, số mới sẽ thay số cũ.'),
     photoKept: 'Ảnh cũ được giữ nếu bạn không thêm ảnh mới.',
-    date: 'Ngày',
     dateField: 'Ngày (năm-tháng-ngày)',
     badDate: 'Ngày không hợp lệ. Nhập năm-tháng-ngày, ví dụ 2026-12-28.',
     photo: 'Ảnh vóc dáng',
@@ -48,6 +49,9 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     library: 'Thư viện ảnh',
     cameraDenied: 'App chưa được phép dùng máy ảnh. Hãy cho phép trong cài đặt điện thoại.',
     uploadFailed: 'Chưa tải được ảnh lên nên cân nặng cũng chưa được lưu. Hãy thử lại.',
+    last: 'Lần gần nhất',
+    goal: 'Mục tiêu',
+    toGo: (kg) => `còn ${kg}`,
   },
   ja: {
     title: '体重',
@@ -63,7 +67,6 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     taken: (kg, day, keeps) => `${day}にはすでに${kg} kgの記録があります。`
       + (keeps ? 'この記録を移すと、両方とも残ります。' : '保存すると置き換わります。'),
     photoKept: '新しい写真を追加しなければ、前の写真は残ります。',
-    date: '日付',
     dateField: '日付 (年-月-日)',
     badDate: '正しい日付を「2026-12-28」の形で入力してください。',
     photo: '体型の記録写真',
@@ -72,6 +75,9 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     library: 'アルバム',
     cameraDenied: 'アプリにカメラの使用が許可されていません。スマートフォンの設定で許可してください。',
     uploadFailed: '写真をアップロードできなかったため、体重も保存されていません。もう一度お試しください。',
+    last: '前回の体重',
+    goal: '目標',
+    toGo: (kg) => `あと ${kg}`,
   },
   en: {
     title: 'Weight',
@@ -87,7 +93,6 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     taken: (kg, day, keeps) => `You already logged ${kg} kg on ${day}. `
       + (keeps ? 'Moving this entry there keeps both.' : 'Saving replaces it.'),
     photoKept: 'Its photo is kept unless you add a new one.',
-    date: 'Date',
     dateField: 'Date (YYYY-MM-DD)',
     badDate: 'Enter a valid date as YYYY-MM-DD.',
     photo: 'Progress photo',
@@ -96,5 +101,8 @@ export const weightCopy: Record<LabelLanguage, WeightCopy> = {
     library: 'Gallery',
     cameraDenied: 'The app may not use the camera. Allow it in the phone settings.',
     uploadFailed: 'The photo could not be uploaded, so the weight is not saved either. Please try again.',
+    last: 'Last weight',
+    goal: 'Goal',
+    toGo: (kg) => `${kg} to go`,
   },
 };
