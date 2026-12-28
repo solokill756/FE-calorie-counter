@@ -17,6 +17,24 @@ it.each(['vi', 'ja', 'en'] as const)('has only filled and careful sentences in %
   }
 });
 
+it('asks for consent in the agreed words', () => {
+  expect(adviceCopy.vi).toMatchObject({
+    consentTitle: 'Cho phép AI viết lời khuyên cho bạn?',
+    consentBody: 'Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài: chủ đề hôm nay (ví dụ muối), tên tối đa 5 món trong nhật ký của bạn, và các lời khuyên gần đây, kể cả câu bạn đã chấm “Không hợp”. App chọn chủ đề và món dựa trên số liệu, mục tiêu, dị ứng và bệnh bạn đã khai, nhưng không gửi các thông tin đó. App cũng không gửi tên, email hay ảnh. Bạn có thể tắt trong Hồ sơ.',
+    consentYes: 'Cho phép', consentNo: 'Không, cảm ơn',
+  });
+  expect(adviceCopy.ja).toMatchObject({
+    consentTitle: 'AIによるアドバイスの作成を許可しますか？',
+    consentBody: 'アドバイスを作るため、次の情報を外部のAIサービスに送信します：今日のテーマ（食塩など）、記録した食品のうち最大5品の名前、最近のアドバイス（「合わない」を選んだものを含む）。テーマと食品は、記録した数値、目標、登録したアレルギーや病気をもとにアプリが選びますが、これらの情報は送信しません。氏名、メールアドレス、写真も送信しません。プロフィールでいつでもオフにできます。',
+    consentYes: '許可する', consentNo: '許可しない',
+  });
+  expect(adviceCopy.en).toMatchObject({
+    consentTitle: 'Let AI write your advice?',
+    consentBody: 'To write advice, the app sends an outside AI service: today\'s topic (such as salt), the names of up to 5 foods from your diary, and recent advice, including any you marked “Not for me”. The app picks the topic and foods from your figures, targets, allergies and conditions, but does not send those. It does not send your name, email or photos either. You can turn this off in Profile.',
+    consentYes: 'Allow', consentNo: 'No thanks',
+  });
+});
+
 it('uses the agreed words', () => {
   expect(adviceCopy.vi).toMatchObject({
     aiNote: 'AI viết lời khuyên này. Không thay cho bác sĩ.',

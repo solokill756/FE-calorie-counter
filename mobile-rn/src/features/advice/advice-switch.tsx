@@ -27,6 +27,7 @@ export function AdviceSwitch() {
       <Switch accessibilityRole="switch" accessibilityLabel={copy.aiSwitch} value={query.data.consent === true}
         disabled={consent.isPending} trackColor={{ true: colors.action }} onValueChange={(allowed) => consent.mutate(allowed)} />
     </View>
+    <Text style={styles.note}>{copy.consentBody}</Text>
     {consent.isError && <Text accessibilityRole="alert" style={styles.error}>{copy.aiSwitchError}</Text>}
   </View>;
 }
@@ -35,5 +36,6 @@ const styles = StyleSheet.create({
   block: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   label: { flex: 1 },
+  note: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   error: { color: colors.error, fontSize: 15 },
 });

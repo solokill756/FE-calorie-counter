@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, colors, SectionTitle } from '../../components/ui';
+import { ConsentQuestion } from './consent';
 import { adviceCopy } from './copy';
 import type { AdviceFeedback, AdviceView } from './types';
-import { useAdviceFeedback, useDailyAdvice } from './use-advice';
+import { useAdviceConsent, useAdviceFeedback, useDailyAdvice } from './use-advice';
 
 /** What the server says today, with the notes that belong to it. */
 export function AdviceText({ view }: { view: AdviceView }) {
@@ -31,6 +32,7 @@ export function AdviceText({ view }: { view: AdviceView }) {
 export function AdviceCard() {
   const { view, queryKey } = useDailyAdvice();
   const feedback = useAdviceFeedback(queryKey);
+  const consent = useAdviceConsent();
   if (!view) return null;
 
   const { id, origin } = view;
@@ -51,6 +53,8 @@ export function AdviceCard() {
           </Pressable>;
         })}
       </View>}
+      {view.consent === null && view.aiAvailable && <ConsentQuestion copy={copy} failed={consent.isError}
+        disabled={consent.isPending} onAnswer={(allowed) => consent.mutate(allowed)} />}
     </Card>
   );
 }

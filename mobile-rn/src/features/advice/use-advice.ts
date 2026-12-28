@@ -100,7 +100,8 @@ export function useAdviceConsent() {
     onMutate: async (allowed) => {
       await queryClient.cancelQueries({ queryKey });
       const before = queryClient.getQueriesData<AdviceView>({ queryKey });
-      queryClient.setQueriesData<AdviceView>({ queryKey }, (view) => view && { ...view, consent: allowed });
+      // The AI is only asked once the server has saved the choice and says so.
+      queryClient.setQueriesData<AdviceView>({ queryKey }, (view) => view && { ...view, consent: allowed, canGenerate: false });
       return before;
     },
     onError: (_error, _allowed, before) => before?.forEach(([key, saved]) => {

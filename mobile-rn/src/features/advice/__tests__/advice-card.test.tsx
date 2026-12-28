@@ -31,6 +31,7 @@ const written: AdviceView = { ...fixed, id: 11, origin: 'ai', action: 'Chọn m�
 let today: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
 let generate: jest.Mock<Promise<AdviceView>, [LabelLanguage]>;
 let feedback: jest.Mock;
+let setConsent: jest.Mock;
 let queryClient: QueryClient;
 
 function deferred<T>() {
@@ -57,10 +58,11 @@ beforeEach(() => {
   today = jest.fn().mockResolvedValue(fixed);
   generate = jest.fn().mockResolvedValue(written);
   feedback = jest.fn().mockResolvedValue({ ok: true });
+  setConsent = jest.fn().mockResolvedValue({ ok: true });
   mockRequest.mockImplementation((path: string, options: RequestOptions = {}) => {
     const language = options.query?.language as LabelLanguage;
     if (path === 'api/advice/today') return options.method === 'POST' ? generate(language) : today(language);
-    return feedback(path, options);
+    return path === 'api/advice/consent' ? setConsent(options.body) : feedback(path, options);
   });
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 15_000, gcTime: Infinity }, mutations: { gcTime: Infinity } },
@@ -204,6 +206,73 @@ describe('new advice', () => {
     render(tree());
     await settle();
     expect(mockRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('the question about AI', () => {
+  const title = 'Cho phép AI viết lời khuyên cho bạn?';
+  const unasked: AdviceView = { ...fixed, consent: null };
+
+  test('stands below the prepared advice and says what is sent', async () => {
+    today.mockResolvedValue(unasked);
+    render(tree());
+    expect(await screen.findByText(title)).toBeOnTheScreen();
+    expect(screen.getByText(/^Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài/)).toBeOnTheScreen();
+    const text = JSON.stringify(screen.toJSON());
+    expect(text.indexOf('Để lại nước dùng.')).toBeLessThan(text.indexOf(title));
+    await settle();
+    expect(setConsent).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  test('is not asked again after "No, thanks"', async () => {
+    today.mockResolvedValueOnce(unasked).mockResolvedValue({ ...fixed, consent: false });
+    const view = render(tree());
+    fireEvent.press(await screen.findByRole('button', { name: 'Không, cảm ơn' }));
+    await settle();
+    expect(setConsent.mock.calls).toEqual([[{ allowed: false }]]);
+    expect(screen.queryByText(title)).toBeNull();
+    view.rerender(tree(false));
+    view.rerender(tree());
+    await settle();
+    expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.queryByText(title)).toBeNull();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  test('lets the AI write only once the yes was saved', async () => {
+    const saved = deferred<unknown>();
+    setConsent.mockReturnValue(saved.promise);
+    today.mockResolvedValueOnce({ ...unasked, canGenerate: true }).mockResolvedValue(waiting);
+    render(tree());
+    const yes = await screen.findByRole('button', { name: 'Cho phép' });
+    await settle(() => fireEvent.press(yes));
+    expect(setConsent.mock.calls).toEqual([[{ allowed: true }]]);
+    expect(generate).not.toHaveBeenCalled();
+    await settle(() => saved.resolve({ ok: true }));
+    expect(await screen.findByText('Chọn mì ít muối.')).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  test('comes back when the choice could not be saved', async () => {
+    setConsent.mockRejectedValue(new Error('Network request failed'));
+    today.mockResolvedValue(unasked);
+    render(tree());
+    fireEvent.press(await screen.findByRole('button', { name: 'Cho phép' }));
+    await settle();
+    expect(screen.getByText(title)).toBeOnTheScreen();
+    expect(screen.getByText('Chưa lưu được lựa chọn này. Hãy thử lại.')).toBeOnTheScreen();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, Partial<AdviceView>]>([
+    ['after a no', { consent: false }], ['after a yes', { consent: true }],
+    ['when AI is not available', { consent: null, aiAvailable: false }],
+  ])('is not asked %s', async (_name, change) => {
+    today.mockResolvedValue({ ...fixed, ...change });
+    render(tree());
+    expect(await screen.findByText('Để lại nước dùng.')).toBeOnTheScreen();
+    expect(screen.queryByText(title)).toBeNull();
   });
 });
 

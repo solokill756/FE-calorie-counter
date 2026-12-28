@@ -2,6 +2,11 @@ import type { LabelLanguage } from '../labels/language';
 import type { LimitSource } from './types';
 
 export type AdviceCopy = {
+  consentTitle: string;
+  /** Must name everything the server sends to the AI: see `dataBlock` in its advice-prompt.ts. */
+  consentBody: string;
+  consentYes: string;
+  consentNo: string;
   adviceTitle: string;
   figuresTitle: string;
   noFigures: string;
@@ -29,6 +34,10 @@ export type AdviceCopy = {
 
 export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
   vi: {
+    consentTitle: 'Cho phép AI viết lời khuyên cho bạn?',
+    consentBody: 'Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài: chủ đề hôm nay (ví dụ muối), tên tối đa 5 món trong nhật ký của bạn, và các lời khuyên gần đây, kể cả câu bạn đã chấm “Không hợp”. App chọn chủ đề và món dựa trên số liệu, mục tiêu, dị ứng và bệnh bạn đã khai, nhưng không gửi các thông tin đó. App cũng không gửi tên, email hay ảnh. Bạn có thể tắt trong Hồ sơ.',
+    consentYes: 'Cho phép',
+    consentNo: 'Không, cảm ơn',
     adviceTitle: 'Lời khuyên hôm nay',
     figuresTitle: 'Số liệu của bạn',
     noFigures: 'Chưa có số liệu để hiện. Số liệu sẽ hiện ở đây khi nhật ký có đủ dữ liệu.',
@@ -58,6 +67,10 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     aiSwitchError: 'Chưa lưu được lựa chọn này. Hãy thử lại.',
   },
   ja: {
+    consentTitle: 'AIによるアドバイスの作成を許可しますか？',
+    consentBody: 'アドバイスを作るため、次の情報を外部のAIサービスに送信します：今日のテーマ（食塩など）、記録した食品のうち最大5品の名前、最近のアドバイス（「合わない」を選んだものを含む）。テーマと食品は、記録した数値、目標、登録したアレルギーや病気をもとにアプリが選びますが、これらの情報は送信しません。氏名、メールアドレス、写真も送信しません。プロフィールでいつでもオフにできます。',
+    consentYes: '許可する',
+    consentNo: '許可しない',
     adviceTitle: '今日のアドバイス',
     figuresTitle: 'あなたの記録',
     noFigures: '表示できる数値がまだありません。記録が十分にたまると、ここに表示されます。',
@@ -87,6 +100,10 @@ export const adviceCopy: Record<LabelLanguage, AdviceCopy> = {
     aiSwitchError: '設定を保存できませんでした。もう一度お試しください。',
   },
   en: {
+    consentTitle: 'Let AI write your advice?',
+    consentBody: 'To write advice, the app sends an outside AI service: today\'s topic (such as salt), the names of up to 5 foods from your diary, and recent advice, including any you marked “Not for me”. The app picks the topic and foods from your figures, targets, allergies and conditions, but does not send those. It does not send your name, email or photos either. You can turn this off in Profile.',
+    consentYes: 'Allow',
+    consentNo: 'No thanks',
     adviceTitle: "Today's advice",
     figuresTitle: 'Your figures',
     noFigures: 'No figures to show yet. They appear here once your diary has enough data.',

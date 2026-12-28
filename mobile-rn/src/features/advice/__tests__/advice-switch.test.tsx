@@ -46,6 +46,16 @@ test.each([[true, true], [false, false], [null, false]])('with consent %s it is 
   today.mockResolvedValue(view(consent));
   open();
   await waitFor(() => expect(toggle().props.value).toBe(value));
+  expect(screen.getByText(/^Để viết lời khuyên, app gửi tới dịch vụ AI bên ngoài/)).toBeOnTheScreen();
+});
+
+test('turns AI on', async () => {
+  today.mockResolvedValueOnce(view(null)).mockResolvedValue(view(true));
+  open();
+  await waitFor(() => expect(toggle().props.value).toBe(false));
+  await settle(() => fireEvent(toggle(), 'valueChange', true));
+  expect(setConsent).toHaveBeenCalledWith({ allowed: true });
+  expect(toggle().props.value).toBe(true);
 });
 
 test('turns AI off, also when AI is not available, and refreshes the advice', async () => {
