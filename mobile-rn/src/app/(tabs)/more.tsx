@@ -5,13 +5,14 @@ import type { ComponentProps } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, colors, Message, Screen } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { features } from '../../lib/features';
 
 const destinations = [
   { label: 'Profile', icon: 'person-outline', href: '/profile' },
   { label: 'Goal', icon: 'flag', href: '/profile/goal' },
-  { label: 'Exercise', icon: 'fitness-center', href: '/exercise' },
-  { label: 'Pantry', icon: 'inventory-2', href: '/pantry' },
-  { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes' },
+  { label: 'Exercise', icon: 'fitness-center', href: '/exercise', hidden: !features.exercise },
+  { label: 'Pantry', icon: 'inventory-2', href: '/pantry', hidden: !features.cooking },
+  { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes', hidden: !features.cooking },
 ] as const;
 
 function MenuRow({ label, icon, onPress, destructive = false, disabled = false }: {
@@ -58,7 +59,7 @@ export default function More() {
         </Pressable>
       </Card>
       <View style={styles.menu}>
-        {destinations.map(({ label, icon, href }) =>
+        {destinations.filter((item) => !('hidden' in item && item.hidden)).map(({ label, icon, href }) =>
           <MenuRow key={href} label={label} icon={icon} onPress={() => router.push(href)} />)}
       </View>
       <View style={styles.menu}>

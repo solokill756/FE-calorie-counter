@@ -10,6 +10,7 @@ import { SessionProvider, useSession } from '../features/account/session';
 import { NotificationRuntime } from '../features/notifications/runtime';
 import { RecipeJobProvider } from '../features/recipes/jobs';
 import { colors, Message, Screen } from '../components/ui';
+import { features } from '../lib/features';
 
 function Navigation() {
   const { profile, error, restore } = useSession();
@@ -54,14 +55,17 @@ function Navigation() {
           title: 'Add', presentation: 'formSheet', headerShown: false,
           sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 20,
         }} />
-        <Stack.Screen name="exercise/index" options={{ title: 'Exercise' }} />
-        <Stack.Screen name="exercise/history" options={{ title: 'History' }} />
+        <Stack.Protected guard={features.exercise}>
+          <Stack.Screen name="exercise/index" options={{ title: 'Exercise' }} />
+          <Stack.Screen name="exercise/history" options={{ title: 'History' }} />
+        </Stack.Protected>
         <Stack.Screen name="weight/form" options={{ title: 'Weight' }} />
-        <Stack.Screen name="recipes/index" options={{ title: 'Recipes' }} />
-        <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
-        <Stack.Screen name="recipes/photo" options={{ title: 'Ingredient photo' }} />
-        <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
-        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Protected guard={features.cooking}>
+          <Stack.Screen name="recipes/index" options={{ title: 'Recipes' }} />
+          <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
+          <Stack.Screen name="recipes/photo" options={{ title: 'Ingredient photo' }} />
+          <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
+        </Stack.Protected>
         <Stack.Screen name="nutrition" options={{ title: 'Nutrition' }} />
         <Stack.Screen name="water" options={{ title: 'Water history' }} />
         <Stack.Screen name="food/quick" options={{ title: 'Quick add' }} />

@@ -17,6 +17,8 @@ const mockSearchFoods = jest.fn(async (_query: string, page: number, filters?: o
 });
 
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+// Nutrient filters are set aside; the code stays and stays tested.
+jest.mock('../../../lib/features', () => ({ features: { cooking: false, exercise: false, nutrientFilters: true } }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   Stack: { Screen: ({ options }: { options: { headerTitle?: () => unknown } }) => options.headerTitle?.() ?? null },
@@ -33,8 +35,7 @@ jest.mock('../../diary/api', () => ({
   logFoodAndRefresh: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../api', () => ({
-  createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [{ id: 2, name: 'Breakfast plate', nutritionSummary: { calories: 7 * 0.1 } }] }),
-    listCommunityMeals: async () => ({ items: [] }) }),
+  createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [{ id: 2, name: 'Breakfast plate', nutritionSummary: { calories: 7 * 0.1 } }] }) }),
 }));
 
 test('can switch the meal and log one portion with the row plus, then browse saved food in place', async () => {

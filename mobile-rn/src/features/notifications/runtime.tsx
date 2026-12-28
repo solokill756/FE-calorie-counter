@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useSession } from '../account/session';
+import { features } from '../../lib/features';
 import { syncMealReminders } from './native';
 
 export function NotificationRuntime() {
@@ -27,6 +28,9 @@ export function NotificationRuntime() {
       Notifications.clearLastNotificationResponse();
       if (data.kind === 'meal') {
         router.navigate('/diary');
+      } else if (!features.cooking) {
+        // A recipe or pantry notice left over from before cooking was set aside.
+        router.navigate('/');
       } else if (data.ownerId === owner && data.kind === 'recipe') {
         if (typeof data.recipeId === 'number' && Number.isSafeInteger(data.recipeId) && data.recipeId > 0) {
           router.navigate({ pathname: '/recipes/[id]', params: { id: String(data.recipeId) } });

@@ -8,6 +8,7 @@ import type { MealSplits, UserProfile } from '../../features/account/api';
 import { conditions, genderOptions } from '../../features/account/onboarding';
 import { useSession } from '../../features/account/session';
 import { createProfileApi, type HealthProfilePatch } from '../../features/profile/api';
+import { features } from '../../lib/features';
 
 const commonAllergies = ['Peanuts', 'Tree nuts', 'Milk or lactose', 'Eggs', 'Fish', 'Shellfish', 'Soy', 'Wheat or gluten', 'Sesame'];
 
@@ -207,7 +208,8 @@ function HealthForm({ profile }: { profile: UserProfile }) {
             } />
           {allergy && duplicateAllergy && <Body>This allergy is already listed.</Body>}
         </View>
-        <View style={styles.section}>
+        {/* The split per meal only feeds recipe suggestions. */}
+        {features.cooking && <View style={styles.section}>
           <SectionTitle>Meal calorie split</SectionTitle>
           <Text style={styles.supporting}>Assign a whole percentage to each meal. The total must be 100%.</Text>
           {mealSlots.map(([slot, label]) => <Field key={slot} label={`${label} (%)`} value={mealSplits[slot]}
@@ -219,7 +221,7 @@ function HealthForm({ profile }: { profile: UserProfile }) {
               onPress={() => edit({ mealSplits: null })} disabled={save.isPending} />
           </View>
           {edits.mealSplits === null && <Body>Save to apply the default meal splits.</Body>}
-        </View>
+        </View>}
         <Message error={validation ?? save.error} />
         {save.isSuccess && <Body>Health profile saved.</Body>}
         <Action title={save.isPending ? 'Saving…' : 'Save health profile'}

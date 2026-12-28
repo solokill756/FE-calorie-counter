@@ -5,6 +5,8 @@ import type { UserProfile } from '../../account/api';
 import { useSession } from '../../account/session';
 
 jest.mock('../../account/session');
+// Meal splits belong to cooking, which is set aside; the code stays and stays tested.
+jest.mock('../../../lib/features', () => ({ features: { cooking: true, exercise: false, nutrientFilters: false } }));
 
 const useSessionMock = jest.mocked(useSession);
 const savedProfile: UserProfile = {

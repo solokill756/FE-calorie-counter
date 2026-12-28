@@ -15,9 +15,11 @@ import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { confirmNutritionLog } from '../../features/food/warning-dialog';
 import { nutrientFields } from '../../features/nutrition/fields';
+import { features } from '../../lib/features';
 import { formatDisplayNumber } from '../../lib/format-display-number';
 import { localDateKey, nextDate, parseLocalDate } from '../../lib/local-date';
 
+const visibleTabs = logFoodTabs.filter((name) => features.cooking || name !== 'My Recipes');
 type DateRange = { from: string; to: string };
 type LogEntry =
   | { kind: 'food'; item: FoodDetails; amount: number; size: number; custom: boolean; meal: Meal }
@@ -174,7 +176,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       headerStyle: { backgroundColor: colors.surface }, headerTitleAlign: 'center',
     }} />
     <View accessibilityRole="tablist" style={styles.tabs}>
-      {logFoodTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
+      {visibleTabs.map((value) => <Pressable key={value} accessibilityRole="tab"
         accessibilityState={{ selected: tab === value }} style={[styles.tab, tab === value && styles.activeTab]}
         onPress={() => { Keyboard.dismiss(); setTab(value); }}>
         <Text style={[styles.tabLabel, tab === value && styles.activeLabel]}>{value}</Text>
@@ -183,12 +185,12 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     {tab === 'All' && <View style={styles.searchHeader}>
       <View style={styles.quick}><FoodTile title="Quick add" icon="flash-on" onPress={openQuick} /></View>
       <FoodSearchField value={input} change={updateSearch} submit={() => { setSearch(input.trim()); Keyboard.dismiss(); }} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Nutrient filters"
+      {features.nutrientFilters && <Pressable accessibilityRole="button" accessibilityLabel="Nutrient filters"
         accessibilityValue={filterCount ? { text: `${filterCount} active` } : undefined}
         onPress={() => { Keyboard.dismiss(); setEditingFilters(true); }} style={styles.filterButton}>
         <MaterialIcons name="tune" size={20} color={foodBlue} />
         <Text style={styles.activeLabel}>Nutrient filters{filterCount ? ` (${filterCount})` : ''}</Text>
-      </Pressable>
+      </Pressable>}
     </View>}
     {success?.meal === meal && <Text accessibilityLiveRegion="polite" style={styles.success}>{success.text}</Text>}
     {!mealDetail && !foodDetail && Boolean(save.error) && <View style={styles.error}><Message error={save.error} /></View>}
@@ -226,7 +228,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
       </> : <LogFoodLibrary tab={tab} date={dateKey} meal={meal} addedId={addedId} disabled={save.isPending}
         onOpenFood={openFood} onAddFood={addFood} onAddMeal={openSavedMeal} onQuick={openQuick} />}
     </ScrollView>
-    {editingFilters && <NutrientFilterSheet filters={filters} onClose={() => setEditingFilters(false)}
+    {features.nutrientFilters && editingFilters && <NutrientFilterSheet filters={filters} onClose={() => setEditingFilters(false)}
       onApply={(next) => {
         setSearch(input.trim());
         setFilters(Object.keys(next).length ? next : undefined);
