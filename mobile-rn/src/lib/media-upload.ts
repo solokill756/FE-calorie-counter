@@ -3,7 +3,7 @@ import * as picker from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { createRecipeApi, type Detection } from '../features/recipes/api';
 import type { ApiClient } from './api-client';
-import { SLOW_ANSWER_MS } from './time-limit';
+import { SLOW_ANSWER_MS, within } from './time-limit';
 
 export async function pickImage(source: 'camera' | 'library') {
   if (source === 'camera') {
@@ -40,6 +40,8 @@ export async function uploadImage(
   folder: Destination,
   ownerId: number,
   apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '',
+  // Not loaded inside Expo Go, which has no native Firebase.
+  loadStorage = () => import('@react-native-firebase/storage'),
 ) {
   if (isRunningInExpoGo()) {
     const { path } = await api.request<{ path: string }>(`api/photos/${folder}`, {
@@ -50,11 +52,13 @@ export async function uploadImage(
     return apiUrl.replace(/\/+$/, '') + '/' + path;
   }
 
-  const { getDownloadURL, getStorage, putFile, ref } = await import('@react-native-firebase/storage');
+  const { getDownloadURL, getStorage, putFile, ref } = await loadStorage();
   const file = photoFile(asset);
   const object = ref(getStorage(), `${folder}/${ownerId}/${Date.now()}.${file.name.split('.').pop()}`);
-  await putFile(object, file.uri, { contentType: file.type });
-  return getDownloadURL(object);
+  return within(SLOW_ANSWER_MS, async () => {
+    await putFile(object, file.uri, { contentType: file.type });
+    return getDownloadURL(object);
+  });
 }
 
 export async function recognizePhoto(api: ApiClient, asset: ImagePickerAsset, ownerId: number) {
