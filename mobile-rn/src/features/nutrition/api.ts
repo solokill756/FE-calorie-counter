@@ -1,7 +1,7 @@
 import type { ApiClient } from '../../lib/api-client';
 import type { ExportLog } from './export';
 
-type DiaryTotals = { date: string } & Partial<Record<string, string | number>>;
+type DiaryTotals = { date: string; incompleteNutrients?: string[] } & Partial<Record<string, string | number>>;
 
 export function createNutritionApi(api: ApiClient) {
   return {

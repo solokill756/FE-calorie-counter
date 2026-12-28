@@ -9,6 +9,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { back: jest.fn() },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => ({ date: '2026-11-21', meal: 'breakfast' }),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: {}, profile: {} }) }));
@@ -21,6 +22,7 @@ jest.mock('../../diary/api', () => ({
     }),
     recentEntries: async () => [],
     getDiary: async () => ({ totalCalories: 0 }),
+    getDashboard: async () => ({}),
     logFood: (...args: unknown[]) => mockLogFood(...args),
   }),
 }));

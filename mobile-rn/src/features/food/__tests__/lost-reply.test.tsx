@@ -23,7 +23,8 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
-  Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
+  Stack: { Screen: () => null },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
 }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: { id: 1 } }) }));
@@ -112,7 +113,7 @@ const ways: [string, () => Promise<void>, () => Promise<unknown>][] = [
   }, () => screen.findByText(/^Đã thêm Banana vào bữa trưa/)],
   ['a saved meal', async () => {
     await show(<SearchFood />);
-    fireEvent.press(screen.getByRole('tab', { name: 'Của tôi' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Của tôi' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Thêm bữa ăn: Bento' }));
     fireEvent.changeText(screen.getByLabelText('Số phần'), '1,5');
     press('Thêm vào nhật ký');

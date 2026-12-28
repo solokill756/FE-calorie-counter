@@ -2,8 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { randomUUID } from 'expo-crypto';
-import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Modal } from 'react-native';
 import Today from '../../../app/(tabs)/index';
+import { colors } from '../../../components/ui';
 import { uiCopy } from '../../../components/ui-copy';
 import { ApiError, createApiClient } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
@@ -85,7 +86,7 @@ describe('editing an entry', () => {
   const size = () => screen.getByLabelText('Lượng mỗi phần (g)');
   const openRice = async () => {
     await open();
-    fireEvent.press(button('Cơm nắm, 200 kcal'));
+    fireEvent.press(button(/^Cơm nắm, 200 kcal/));
   };
 
   test('shows the amount, the meal, Save and Remove, and the new energy and salt before saving', async () => {
@@ -96,11 +97,59 @@ describe('editing an entry', () => {
     expect(screen.getByRole('radio', { name: 'Bữa sáng' })).toBeChecked();
     expect(button('Xoá')).toBeEnabled();
     expect(button('Lưu')).toBeDisabled();
-    expect(screen.getByText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
+    expect(screen.getByLabelText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
     fireEvent.changeText(servings(), '1,5');
-    expect(screen.getByText('300 kcal · Muối 1,9 g')).toBeOnTheScreen();
+    expect(screen.getByLabelText('300 kcal · Muối 1,9 g')).toBeOnTheScreen();
     fireEvent.changeText(size(), '50');
-    expect(screen.getByText('150 kcal · Muối 1,0 g')).toBeOnTheScreen();
+    expect(screen.getByLabelText('150 kcal · Muối 1,0 g')).toBeOnTheScreen();
+  });
+
+  const withLimit = (max: number | null) => {
+    const answer = mockRequest.getMockImplementation()!;
+    mockRequest.mockImplementation(async (path: string, options?: object) => (path === 'api/dashboard/today'
+      ? { calories: {}, healthNutrients: { sodium: { current: 0, max } } } : answer(path, options)));
+  };
+
+  test('says how much of the salt limit of the day it is, and when it is over that alone', async () => {
+    withLimit(2953);
+    await openRice();
+    expect(await screen.findByText('Bằng 17% mức muối cả ngày')).toBeOnTheScreen();
+    expect(screen.getByLabelText('200 kcal · Muối 1,3 g. Bằng 17% mức muối cả ngày')).toBeOnTheScreen();
+    expect(screen.getByText('Muối 1,3 g')).toHaveStyle({ color: colors.ink });
+    fireEvent.changeText(servings(), '3');
+    expect(screen.getByText('Muối 3,8 g')).toHaveStyle({ color: colors.saltText });
+    fireEvent.changeText(servings(), '6');
+    expect(screen.getByText('Riêng món này đã vượt mức muối cả ngày (7,5 g)')).toBeOnTheScreen();
+    fireEvent.changeText(servings(), '');
+    expect(screen.queryByText(/mức muối cả ngày/)).toBeNull();
+  });
+
+  test.each([
+    ['the limit', null, 500], ['the salt', 2953, 0],
+  ])('says nothing about the limit when %s is not known', async (_name, max, sodiumMg) => {
+    withLimit(max);
+    days[TODAY] = { breakfast: [{ ...rice, sodiumMg }] };
+    await openRice();
+    await act(async () => undefined);
+    expect(screen.queryByText(/mức muối cả ngày/)).toBeNull();
+    expect(screen.queryByTestId('bar-fill', { includeHiddenElements: true })).toBeNull();
+  });
+
+  test('takes half a portion more or less, and never none', async () => {
+    await openRice();
+    fireEvent.press(button('Thêm nửa phần'));
+    expect(servings().props.value).toBe('1,5');
+    expect(screen.getByLabelText('300 kcal · Muối 1,9 g')).toBeOnTheScreen();
+    fireEvent.press(button('Bớt nửa phần'));
+    // As it was: nothing to save.
+    expect(button('Lưu')).toBeDisabled();
+    fireEvent.press(button('Bớt nửa phần'));
+    expect(servings().props.value).toBe('0,5');
+    expect(button('Bớt nửa phần')).toBeDisabled();
+    fireEvent.changeText(servings(), '999,8');
+    expect(button('Thêm nửa phần')).toBeDisabled();
+    fireEvent.changeText(servings(), 'abc');
+    for (const name of ['Bớt nửa phần', 'Thêm nửa phần']) expect(button(name)).toBeDisabled();
   });
 
   test('does not show the English unit of a food counted in servings', async () => {
@@ -122,7 +171,7 @@ describe('editing an entry', () => {
     expect(writes()).toEqual([['api/LogFood/5', { method: 'PATCH', body: { numberOfServings: 1.5, servingSize: 100 } }]]);
     days[TODAY] = { breakfast: [{ ...rice, calories: 300, numberOfServings: 1.5 }] };
     await act(async () => { finish(); });
-    expect(await screen.findByRole('button', { name: 'Cơm nắm, 300 kcal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Cơm nắm, 300 kcal/ })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Số phần')).toBeNull();
     expect(client.getQueryState(['advice', 1])?.isInvalidated).toBe(true);
   });
@@ -131,7 +180,7 @@ describe('editing an entry', () => {
     await openRice();
     fireEvent.changeText(servings(), text);
     expect(button('Lưu')).toBeDisabled();
-    expect(screen.getByText('— kcal · Muối —')).toBeOnTheScreen();
+    expect(screen.getByLabelText('chưa biết kcal · Muối chưa biết')).toBeOnTheScreen();
     fireEvent.changeText(servings(), '2');
     expect(button('Lưu')).toBeEnabled();
     fireEvent.changeText(size(), text === '1001' ? '100001' : text);
@@ -249,7 +298,7 @@ describe('editing an entry', () => {
     await waitFor(() => expect(size().props.value).toBe('50'));
     expect(servings().props.value).toBe('2');
     expect(screen.getByRole('radio', { name: 'Bữa trưa' })).toBeChecked();
-    expect(screen.getByText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
+    expect(screen.getByLabelText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
     fireEvent.press(button('Lưu'));
     await waitFor(() => expect(writes()[0][1].body).toEqual({ numberOfServings: 2, servingSize: 50 }));
   });
@@ -269,9 +318,9 @@ describe('editing an entry', () => {
   test('announces the new figures and names an unnamed quick entry in the current language', async () => {
     days[TODAY] = { breakfast: [{ id: 7, foodName: 'Quick add', calories: 90, numberOfServings: 1, servingSize: null }] };
     await open();
-    fireEvent.press(button('Món không tên, 90 kcal'));
+    fireEvent.press(button('Món không tên, 90 kcal, 1 phần'));
     expect(screen.getByRole('header', { name: 'Món không tên' })).toBeOnTheScreen();
-    expect(screen.getByText('90 kcal · Muối —').props.accessibilityLiveRegion).toBe('polite');
+    expect(screen.getByLabelText('90 kcal · Muối chưa biết').props.accessibilityLiveRegion).toBe('polite');
   });
 
   test('says that the entry is gone instead of asking to try again', async () => {
@@ -288,11 +337,11 @@ describe('editing an entry', () => {
   test('offers no serving size for a quick entry and does not call its salt 0', async () => {
     days[TODAY] = { snacks: [{ id: 6, foodName: 'Trà', calories: 90, sodiumMg: 0, numberOfServings: 1, servingSize: null }] };
     await open();
-    fireEvent.press(button('Trà, 90 kcal'));
+    fireEvent.press(button('Trà, 90 kcal, 1 phần'));
     expect(screen.queryByLabelText(/Lượng mỗi phần/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'Bữa phụ' })).toBeChecked();
     fireEvent.changeText(servings(), '2');
-    expect(screen.getByText('180 kcal · Muối —')).toBeOnTheScreen();
+    expect(screen.getByLabelText('180 kcal · Muối chưa biết')).toBeOnTheScreen();
     expect(screen.getByLabelText('180 kcal · Muối chưa biết')).toBeOnTheScreen();
     fireEvent.press(button('Lưu'));
     await waitFor(() => expect(writes()).toEqual([['api/LogFood/6', { method: 'PATCH', body: { numberOfServings: 2 } }]]));
@@ -301,11 +350,11 @@ describe('editing an entry', () => {
   test('rounds like the server: the amounts first, then the figures', async () => {
     days[TODAY] = { breakfast: [{ ...rice, calories: 100, sodiumMg: null, numberOfServings: 3, servingSize: 33.33 }] };
     await open();
-    fireEvent.press(button('Cơm nắm, 100 kcal'));
+    fireEvent.press(button(/^Cơm nắm, 100 kcal/));
     expect(size().props.value).toBe('33,33');
     // 0.015 is stored as 0.02 servings: 100 * 0.02 / 3 = 0.67.
     fireEvent.changeText(servings(), '0,015');
-    expect(screen.getByText('1 kcal · Muối —')).toBeOnTheScreen();
+    expect(screen.getByLabelText('1 kcal · Muối chưa biết')).toBeOnTheScreen();
   });
 
   test('keeps the day it was opened for past midnight', async () => {
@@ -341,25 +390,26 @@ describe('editing an entry', () => {
     const t = todayCopy[language];
     days[TODAY] = { breakfast: [{ ...rice, numberOfServings: 1.5 }] };
     await open(language);
-    fireEvent.press(button('Cơm nắm, 200 kcal'));
+    fireEvent.press(button(/^Cơm nắm, 200 kcal/));
     expect(screen.getByLabelText(labels[0]).props.value).toBe(typed);
     expect(screen.getByLabelText(labels[1]).props.value).toBe('100');
     expect(screen.getByLabelText(t.meal)).toBeOnTheScreen();
-    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.accessibilityViewIsModal).toBe(true);
+    const sheet = screen.UNSAFE_getByType(Modal).findByType(KeyboardAvoidingView);
+    expect(sheet.props.accessibilityViewIsModal).toBe(true);
     fireEvent.press(button(t.close));
     expect(screen.queryByLabelText(labels[0])).toBeNull();
   });
 });
 
 describe('copying a meal from the day before', () => {
-  const copyLunch = 'Bữa trưa: Chép bữa này từ hôm qua';
+  const copyLunch = 'Bữa trưa: Chép từ hôm qua';
   const noodles: Log[] = [{ ...rice, id: 11, foodName: 'Phở' }, { ...rice, id: 12, foodName: 'Trà' }];
   beforeEach(() => { days[YESTERDAY] = { breakfast: [{ ...rice, id: 10 }], lunch: noodles }; });
 
   test('is offered only for an empty meal that had food the day before', async () => {
     await open();
     expect(await screen.findByRole('button', { name: copyLunch })).toBeOnTheScreen();
-    expect(screen.getAllByText('Chép bữa này từ hôm qua')).toHaveLength(1);
+    expect(screen.getAllByText('Chép từ hôm qua')).toHaveLength(1);
   });
 
   test('copies once for a double tap, to the day and meal on screen', async () => {
@@ -375,7 +425,7 @@ describe('copying a meal from the day before', () => {
     expect(randomUUID).toHaveBeenCalledTimes(1);
     days[TODAY] = { ...days[TODAY], lunch: noodles };
     await act(async () => { finish(); });
-    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Phở, 200 kcal/ })).toBeOnTheScreen();
     expect(query(copyLunch)).toBeNull();
   });
 
@@ -386,11 +436,11 @@ describe('copying a meal from the day before', () => {
     expect(await screen.findByText('Chưa chép được. Hãy thử lại.')).toBeOnTheScreen();
     await waitFor(() => expect(button(copyLunch)).toBeEnabled());
     fireEvent.press(button('Ngày trước'));
-    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    await screen.findByRole('button', { name: /^Phở, 200 kcal/ });
     fireEvent.press(button('Ngày sau'));
     answerSave = async () => { days[TODAY] = { ...days[TODAY], lunch: noodles }; };
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
-    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    await screen.findByRole('button', { name: /^Phở, 200 kcal/ });
     // Emptied again: this copy is a new one.
     days[TODAY] = { breakfast: [rice] };
     await act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
@@ -424,7 +474,7 @@ describe('copying a meal from the day before', () => {
       return { ids: [11, 12] };
     };
     fireEvent.press(button(copyLunch));
-    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Phở, 200 kcal/ })).toBeOnTheScreen();
     expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
   });
 
@@ -459,7 +509,7 @@ describe('copying a meal from the day before', () => {
     const reload = () => act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
     days[TODAY] = { breakfast: [rice], lunch: noodles };
     await reload();
-    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    await screen.findByRole('button', { name: /^Phở, 200 kcal/ });
     days[TODAY] = { breakfast: [rice] };
     await reload();
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
@@ -480,7 +530,7 @@ describe('copying a meal from the day before', () => {
     answerSave = async () => { days[TODAY] = { ...days[TODAY], lunch: noodles }; throw lostReply(); };
     await open();
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
-    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Phở, 200 kcal/ })).toBeOnTheScreen();
     await act(async () => undefined);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -494,9 +544,9 @@ describe('copying a meal from the day before', () => {
   });
 
   test.each<[LabelLanguage, string, string]>([
-    ['vi', 'Chép bữa này từ hôm qua', 'Chép bữa này từ T7 26/12'],
-    ['ja', '昨日のこの食事をコピー', '12/26(土)のこの食事をコピー'],
-    ['en', 'Copy this meal from yesterday', 'Copy this meal from Sat, Dec 26'],
+    ['vi', 'Chép từ hôm qua', 'Chép từ T7 26/12'],
+    ['ja', '昨日からコピー', '12/26(土)からコピー'],
+    ['en', 'Copy from yesterday', 'Copy from Sat, Dec 26'],
   ])('names the day before when the day on screen is not today, in %s', async (language, onToday, onOther) => {
     const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
     await open(language);

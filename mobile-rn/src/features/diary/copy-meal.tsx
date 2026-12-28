@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, Message } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { colors, Message, Text } from '../../components/ui';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 import { useSession } from '../account/session';
 import { agreeOnce } from '../food/warning-dialog';
@@ -108,7 +108,8 @@ export function CopyMealRow({ meal, from, isToday, language, copying, failure, o
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 44, justifyContent: 'center' },
-  text: { color: colors.action, fontSize: 15, fontWeight: '600' },
+  // Up to the name of the meal: the text stands close below it, and the finger has its 44 points.
+  row: { minHeight: 44, justifyContent: 'center', marginTop: -8 },
+  text: { color: colors.action, fontSize: 14, lineHeight: 20 },
   dimmed: { opacity: 0.65 },
 });

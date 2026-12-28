@@ -1,5 +1,5 @@
-import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
-import { colors } from '../../components/ui';
+import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { colors, Text } from '../../components/ui';
 import { parseLocalDate } from '../../lib/local-date';
 import { useTodayKey } from '../../lib/use-today';
 import { useLabelLanguage } from '../labels/language';
@@ -19,5 +19,5 @@ export function OtherDay({ date, style }: { date: string; style?: StyleProp<Text
 }
 
 const styles = StyleSheet.create({
-  day: { color: colors.muted, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  day: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '600', textAlign: 'center' },
 });

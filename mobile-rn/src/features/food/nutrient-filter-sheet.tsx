@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Action, colors, Field } from '../../components/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Action, colors, Field, Text } from '../../components/ui';
 import { useLabelLanguage } from '../labels/language';
 import { nutrientNames } from '../nutrition/nutrient-names';
 import { foodCopy } from './food-copy';
@@ -50,12 +50,12 @@ export function NutrientFilterSheet({ filters, onApply, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  hint: { color: colors.muted },
+  hint: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   nutrients: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22,
-    borderWidth: 1, borderColor: colors.line },
-  selected: { backgroundColor: colors.action, borderColor: colors.action },
-  optionText: { color: colors.ink },
-  selectedText: { color: colors.surface },
-  error: { color: colors.error },
+  option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 22,
+    backgroundColor: colors.control },
+  selected: { backgroundColor: colors.action },
+  optionText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  selectedText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.onAction },
+  error: { color: colors.error, fontSize: 15, lineHeight: 21 },
 });

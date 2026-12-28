@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSession } from '../account/session';
 import { known } from '../diary/api';
 import { confirmSave, isRefusal, readDay, UnknownOutcomeError } from '../diary/confirm-save';
@@ -8,8 +9,8 @@ import { createWaterApi, waterArrived } from './api';
 export type WaterOutcome = 'added' | 'there';
 export type Glass = { day: string; amountMl: number; before?: number };
 
-/** Whether the total on screen has the water of a try that got no answer. */
-export function isCounted(error: Error | null, glass: Glass | undefined, total: number | undefined) {
+/** Whether the total has the water of a try that got no answer. */
+function isCounted(error: Error | null, glass: Glass | undefined, total: number | undefined) {
   return Boolean(error && !isRefusal(error) && glass?.before !== undefined && total === glass.before + glass.amountMl);
 }
 
@@ -17,6 +18,8 @@ export function isCounted(error: Error | null, glass: Glass | undefined, total: 
 export function useAddWater() {
   const { api } = useSession();
   const { sendOnce, forget } = useSendOnce();
+  // Once seen it stays so: the total may change again, and this may be asked from another day.
+  const [seen, setSeen] = useState<Glass>();
   async function total(day: string) {
     const amount = known((await readDay(api, day)).waterLog?.amountMl);
     if (amount === undefined) throw new UnknownOutcomeError();
@@ -38,5 +41,15 @@ export function useAddWater() {
       return start === undefined || !repeat || await total(day) >= start + amountMl ? 'added' : 'there';
     });
   }
-  return { add, forget };
+  /**
+   * Whether the last try got no answer but its water has been seen in the total, so that the next one is another glass.
+   * `now` is the total of its day while that is on screen. To be asked on each render.
+   */
+  function counted(error: Error | null, tried: Glass | undefined, now: number | undefined) {
+    if (tried && seen === tried) return true;
+    const isNew = isCounted(error, tried, now);
+    if (isNew) setSeen(tried);
+    return isNew;
+  }
+  return { add, forget, counted };
 }

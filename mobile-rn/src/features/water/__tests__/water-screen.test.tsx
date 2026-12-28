@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { randomUUID } from 'expo-crypto';
 import Water from '../../../app/water';
@@ -48,9 +48,8 @@ test('shows and changes the day it was opened for', async () => {
   show({ date: '2026-12-26' });
   expect(await screen.findByText('Sat, Dec 26')).toBeOnTheScreen();
   expect(mockRequest).toHaveBeenCalledWith('api/water-log/day/2026-12-26');
-  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
-  expect(screen.getByText('Add water · Sat, Dec 26')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  expect(screen.getByText('Add water · Sat, Dec 26')).toBeOnTheScreen();
   fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
   fireEvent.press(screen.getByRole('button', { name: "Set the day's total" }));
   await waitFor(() => expect(writes()).toEqual([
@@ -61,12 +60,38 @@ test('shows and changes the day it was opened for', async () => {
 test('saves to the day on which the form was opened, also past midnight', async () => {
   show();
   expect(await screen.findByText('Today')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
-  jest.setSystemTime(new Date(2026, 11, 28, 0, 1));
-  fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
+  await act(async () => { jest.advanceTimersByTime(120_000); });
+  expect(screen.getByText('Add water · Sun, Dec 27')).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Water (ml)'), '250');
+  fireEvent.press(screen.getByRole('button', { name: 'Add amount' }));
   await waitFor(() => expect(writes()).toEqual([
     ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27', requestId: 'request-1' } }],
   ]));
+});
+
+test('a button on the page adds at once to the day on screen', async () => {
+  show();
+  await screen.findByText('600');
+  await act(async () => { jest.advanceTimersByTime(120_000); });
+  fireEvent.press(await screen.findByRole('button', { name: '+1,000 ml' }));
+  await waitFor(() => expect(writes()).toEqual([
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 1000, date: '2026-12-28', requestId: 'request-1' } }],
+  ]));
+  expect(screen.queryByText(/^Add water/)).toBeNull();
+});
+
+test('names the day of a failed glass once another day is on screen', async () => {
+  show();
+  await screen.findByText('600');
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new ApiError(400, 'refused');
+    return path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 };
+  });
+  fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+  expect(await screen.findByText('Could not save. Please try again.')).toBeOnTheScreen();
+  await act(async () => { jest.advanceTimersByTime(120_000); });
+  expect(await screen.findByText('Sun, Dec 27: Could not save. Please try again.')).toBeOnTheScreen();
 });
 
 test('names the day while its amount cannot be loaded', async () => {
@@ -79,7 +104,6 @@ test('names the day while its amount cannot be loaded', async () => {
 test('adds once when an amount is tapped twice, and reads the day again after an error', async () => {
   show();
   await screen.findByText('Today');
-  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
   const reads = () => mockRequest.mock.calls.filter(([path, options]) => path.includes('/day/') && !options).length;
   const before = reads();
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
@@ -98,17 +122,29 @@ test('adds once when an amount is tapped twice, and reads the day again after an
   await waitFor(() => expect(writes()).toHaveLength(2));
 });
 
+test('says nothing after a button of the page when only the reply was lost', async () => {
+  show();
+  await screen.findByText('600');
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method) throw new TypeError('Network request failed');
+    return path === 'api/water-log/history' ? [] : { amountMl: 850, targetMl: 2000, waterLog: { amountMl: 850 } };
+  });
+  fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
+  expect(await screen.findByText('850')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(/counted once/)).toBeNull();
+});
+
 test.each([
-  ['+250 ml', 850], ["Set the day's total", 900],
+  ['Add amount', 1500], ["Set the day's total", 900],
 ])('closes the form after %s when only the reply was lost', async (name, amountMl) => {
   show();
-  await screen.findByText(/^600/);
+  await screen.findByText('600');
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) throw new TypeError('Network request failed');
     if (path === 'api/water-log/history') return [];
     return path.startsWith('api/Diary/') ? { waterLog: { amountMl, targetMl: 2000 } } : { amountMl, targetMl: 2000 };
   });
-  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
   fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
   fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
   fireEvent.press(screen.getByRole('button', { name }));
@@ -117,34 +153,36 @@ test.each([
 });
 
 test.each([
-  ['+250 ml', 600, 'Could not save. Please try again.'],
-  ['+250 ml', 1000, 'Not sure whether it was saved. Please check.'],
+  ['Add amount', 600, 'Could not save. Please try again.'],
+  ['Add amount', 1000, 'Not sure whether it was saved. Please check.'],
   ["Set the day's total", 600, 'Could not save. Please try again.'],
   ["Set the day's total", 1000, 'Not sure whether it was saved. Please check.'],
 ])('after %s, a lost reply and a total of %s ml says what is known', async (name, amountMl, text) => {
   show();
-  await screen.findByText(/^600/);
+  await screen.findByText('600');
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) throw new TypeError('Network request failed');
     if (path === 'api/water-log/history') return [];
     return path.startsWith('api/Diary/') ? { waterLog: { amountMl, targetMl: 2000 } } : { amountMl, targetMl: 2000 };
   });
-  fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
   fireEvent.press(screen.getByRole('button', { name: 'Custom amount' }));
   fireEvent.changeText(screen.getByLabelText('Water (ml)'), '900');
   fireEvent.press(screen.getByRole('button', { name }));
   expect(await screen.findByText(text)).toBeOnTheScreen();
   expect(screen.getByText('Add water')).toBeOnTheScreen();
+  // Also once the form is closed.
+  fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByText('Add water')).toBeNull();
+  expect(screen.getByText(text)).toBeOnTheScreen();
 });
 
-test('gives the form back when neither the save nor the day gets an answer', async () => {
+test('gives the buttons back when neither the save nor the day gets an answer', async () => {
   show();
-  await screen.findByText(/^600/);
+  await screen.findByText('600');
   jest.useFakeTimers();
   try {
     mockRequest.mockImplementation((_path: string, options?: { method?: string }) =>
       options?.method ? Promise.reject(new TypeError('Network request failed')) : new Promise(() => undefined));
-    fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
     fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
     await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
     expect(screen.getByText('Not sure whether it was saved. Please check.')).toBeOnTheScreen();
@@ -154,14 +192,33 @@ test('gives the form back when neither the save nor the day gets an answer', asy
   }
 });
 
-test('shows no target to someone with a condition', async () => {
+const ring = () => {
+  const arc = screen.queryByTestId('ring-fill', { includeHiddenElements: true });
+  return arc ? arc.props.strokeDasharray[0] / arc.props.strokeDasharray[1] : 0;
+};
+
+test('shows no target and no filled ring to someone with a condition', async () => {
   show();
-  expect(await screen.findByText('600 / 2,000 ml')).toBeOnTheScreen();
+  expect(await screen.findByLabelText('600 of 2,000 ml')).toBeOnTheScreen();
+  expect(ring()).toBeCloseTo(0.3);
   screen.unmount();
   mockProfile = { id: 1, conditionTypes: ['heart_disease'] };
   show();
-  expect(await screen.findByText('600 ml')).toBeOnTheScreen();
+  expect(await screen.findByLabelText('600 ml')).toBeOnTheScreen();
   expect(screen.queryByText(/2,000/)).toBeNull();
+  expect(ring()).toBe(0);
+});
+
+test('fills the ring at 200 % of the target, and leaves it empty without one', async () => {
+  mockRequest.mockImplementation(async (path: string) => path === 'api/water-log/history' ? [] : { amountMl: 4000, targetMl: 2000 });
+  show();
+  expect(await screen.findByLabelText('4,000 of 2,000 ml')).toBeOnTheScreen();
+  expect(ring()).toBeCloseTo(1);
+  screen.unmount();
+  mockRequest.mockImplementation(async (path: string) => path === 'api/water-log/history' ? [] : { amountMl: 4000 });
+  show();
+  expect(await screen.findByLabelText('4,000 ml')).toBeOnTheScreen();
+  expect(ring()).toBe(0);
 });
 
 test.each([
@@ -173,8 +230,7 @@ test.each([
   resetLanguageForTests();
   const t = waterCopy[language as 'vi' | 'ja' | 'en'];
   show();
-  fireEvent.press(await screen.findByRole('button', { name: t.log }));
-  fireEvent.press(screen.getByRole('button', { name: t.custom }));
+  fireEvent.press(await screen.findByRole('button', { name: t.custom }));
   expect(await screen.findByText(text)).toBeOnTheScreen();
   const add = () => screen.getByRole('button', { name: t.addAmount });
   for (const amount of ['0', '49', '3001', '50.5']) {
@@ -197,11 +253,11 @@ test.each([
 });
 
 test.each([
-  ['vi', 'Lịch sử nước', 'Hôm nay', '14 ngày qua', 'T7 26/12', '1.500 ml', 'Ghi nước', 'Thêm nước', 'Lượng khác',
+  ['vi', 'Nước', '600 trên 2.000 ml', 'Hôm nay', '14 ngày qua', 'T7 26/12', '1.500 ml', '+1.000 ml', 'Thêm nước', 'Lượng khác',
     'Nước (ml)', 'Cộng thêm', 'Đặt làm tổng của ngày', 'Đóng'],
-  ['ja', '水分の履歴', '今日', '過去14日間', '12/26(土)', '1,500 ml', '水分を記録', '水を追加', '量を入力',
+  ['ja', '水分', '600 / 目標 2,000 ml', '今日', '過去14日間', '12/26(土)', '1,500 ml', '+1,000 ml', '水を追加', '量を入力',
     '水の量 (ml)', 'この量を追加', 'この日の合計にする', '閉じる'],
-])('is fully in %s', async (language, title, today, history, past, amount, log, add, custom, field, addAmount, set, close) => {
+])('is fully in %s', async (language, title, total, today, history, past, amount, quick, add, custom, field, addAmount, set, close) => {
   await AsyncStorage.setItem('label-language', language);
   mockRequest.mockImplementation(async (path: string) =>
     path === 'api/water-log/history' ? [{ date: '2026-12-26', amountMl: 1500 }] : { amountMl: 600, targetMl: 2000 });
@@ -210,11 +266,12 @@ test.each([
   expect(mockTitle).toBe(title);
   expect(screen.getByText(history)).toBeOnTheScreen();
   expect(await screen.findByText(past)).toBeOnTheScreen();
+  expect(await screen.findByLabelText(total)).toBeOnTheScreen();
   expect(screen.getByText(amount)).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: log }));
+  expect(screen.getByRole('button', { name: quick })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: custom }));
   expect(screen.getByText(add)).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: close })).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: custom }));
   expect(screen.getByLabelText(field)).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: addAmount })).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: set })).toBeOnTheScreen();
@@ -227,7 +284,7 @@ test('says in the chosen language that saving failed, not what the server answer
     return path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 };
   });
   show();
-  fireEvent.press(await screen.findByRole('button', { name: '水分を記録' }));
+  await screen.findByText('今日');
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   expect(await screen.findByText('保存できませんでした。もう一度お試しください。')).toBeOnTheScreen();
   expect(screen.queryByText(/amountMl/)).toBeNull();
@@ -263,12 +320,10 @@ describe('adding again after an unknown outcome', () => {
       return path === 'api/water-log/history' ? [] : { amountMl: total, targetMl: 2000, waterLog: { amountMl: total } };
     });
     show();
-    await screen.findByText(/^600/);
-    fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+    await screen.findByText('600');
   }
   async function add(name = '+250 ml') {
     await act(async () => { fireEvent.press(screen.getByRole('button', { name })); });
-    // It ends with the form closed, or open with a sentence.
     await waitFor(() => expect(screen.queryAllByRole('button', { name, disabled: true })).toHaveLength(0));
   }
   async function lose(how: 'no answer' | 'down') {
@@ -282,7 +337,7 @@ describe('adding again after an unknown outcome', () => {
     fireEvent.press(screen.getAllByRole('button', { name: 'Try again' })[0]);
     await screen.findByText(new RegExp(`^${total.toLocaleString('en')}`));
   };
-  const sheetOpen = () => screen.queryByRole('button', { name: '+250 ml' }) !== null;
+  const nothingSaid = () => screen.queryByText(unsure) === null && screen.queryByText(counted) === null;
 
   test('is added by the same request when the first try never arrived', async () => {
     await open();
@@ -290,7 +345,7 @@ describe('adding again after an unknown outcome', () => {
     await add();
     expect(ids()).toEqual(['request-1', 'request-1']);
     expect(total).toBe(850);
-    expect(sheetOpen()).toBe(false);
+    expect(nothingSaid()).toBe(true);
   });
 
   test('is counted once when the first try had arrived, and says so; the next tap is another glass', async () => {
@@ -302,7 +357,7 @@ describe('adding again after an unknown outcome', () => {
     await add();
     expect(ids()).toEqual(['request-1', 'request-1', 'request-2']);
     expect(total).toBe(1100);
-    expect(sheetOpen()).toBe(false);
+    expect(nothingSaid()).toBe(true);
   });
 
   test('says so too when the total was changed elsewhere meanwhile, or set to less', async () => {
@@ -329,6 +384,22 @@ describe('adding again after an unknown outcome', () => {
     await add();
     expect(ids()).toEqual(['request-1', 'request-2']);
     expect(total).toBe(1100);
+  });
+
+  test('stays counted when the total changes again, so the next tap is another glass', async () => {
+    await open();
+    await lose('no answer');
+    await reload();
+    expect(screen.getByText(counted)).toBeOnTheScreen();
+    // Another phone adds some.
+    total = 1300;
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await screen.findByText('1,300');
+    focusManager.setFocused(undefined);
+    expect(screen.getByText(counted)).toBeOnTheScreen();
+    await add();
+    expect(ids()).toEqual(['request-1', 'request-2']);
+    expect(total).toBe(1550);
   });
 
   test('stays unsure while the day cannot be read', async () => {

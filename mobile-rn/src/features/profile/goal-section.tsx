@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Action, Body, Card, Field, SectionTitle } from '../../components/ui';
+import { Action, Body, Field, Message, SectionTitle } from '../../components/ui';
 import type { UserProfile } from '../account/api';
 import { formatNumber } from '../account/form-values';
 import { adultAge, mainGoals, underweight } from '../account/onboarding';
@@ -10,7 +10,7 @@ import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { nutrientKey, ownLevels } from '../nutrition/own-levels';
 import { saltG } from '../nutrition/salt';
 import type { GoalType } from './api';
-import { Choice, Choices, InfoRow, Note, SaveRow } from './parts';
+import { Choice, Choices, CloseForm, InfoRow, Note, SaveRow, Section } from './parts';
 import { profileCopy } from './profile-copy';
 import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
@@ -25,11 +25,13 @@ function parseCalories(text: string) {
   return value >= 1200 && value <= 4000 ? value : NaN;
 }
 
-export function GoalSection({ profile, report }: SectionProps) {
+export function GoalSection({ profile, report, startOpen = false }: SectionProps) {
   const { language } = useLabelLanguage();
   const copy = profileCopy[language].goal;
+  const options = profileOptionsCopy[language];
+  const [open, setOpen] = useState(startOpen);
   const [edits, setEdits] = useState<Edits>({});
-  const { typing, watch } = useTyping<'calories'>();
+  const { typing, watch, stopTyping } = useTyping<'calories'>();
   const save = useProfileSave<{ goal: GoalType; calories?: number }>(
     (service, { goal, calories }) => service.updateGoal(goal, calories), () => setEdits({}));
 
@@ -57,39 +59,66 @@ export function GoalSection({ profile, report }: SectionProps) {
   const changed = edited || (minor && savedCustom);
   const invalid = custom && Number.isNaN(calories);
   useReportPending('goal', edited, save.saving, report);
+  const problem = (losing && (minor ? copy.minor : copy.chooseGoal)) || (!goal && changed && copy.chooseGoal)
+    || (invalid && !typing && copy.customError);
 
   function edit(change: Edits) {
     save.reset();
     setEdits((previous) => ({ ...previous, ...change }));
   }
 
+  function close() {
+    save.reset();
+    setEdits({});
+    stopTyping();
+    setOpen(false);
+  }
+
+  const own = ownLevels(profile);
+  const grams = ([['protein', own.targets?.proteinG], ['fat', own.targets?.fatG], ['carbs', own.targets?.carbsG]] as const)
+    .flatMap(([name, value]) => (value ? `${copy[name]} ${shortNumber(language, value)} g` : [])).join(' · ');
+
+  const saltMax = sodiumOf(own.limits)?.maxAmount;
+  const { rows } = profileCopy[language];
+
   return (
-    <Card>
-      <SectionTitle icon="flag">{copy.title}</SectionTitle>
-      <Choices label={copy.title}>
-        {goals.map((value) => (
-          <Choice key={value} label={optionLabel(profileOptionsCopy[language].goals, value)} selected={goal === value}
-            disabled={save.saving} onPress={() => edit({ goal: value })} />
-        ))}
-      </Choices>
-      {thin && <Note>{onboardingCopy[language].underweight}</Note>}
-      <Body>{copy.calories}</Body>
-      <Choices label={copy.calories}>
-        <Choice label={copy.auto} selected={!custom} disabled={save.saving} onPress={() => edit({ custom: false })} />
-        {!minor && <Choice label={copy.custom} selected={custom} disabled={save.saving}
-          onPress={() => edit({ custom: true, calories: caloriesText })} />}
-      </Choices>
-      {minor && savedCustom && <Note>{copy.minorCalories}</Note>}
-      {custom && <Field label={copy.customField} value={caloriesText} keyboardType="number-pad" editable={!save.saving}
-        onChangeText={(value) => edit({ calories: value })} {...watch('calories')} />}
-      <SaveRow title={copy.save} saving={save.saving} saved={save.saved} error={save.errorText}
-        problem={(losing && (minor ? copy.minor : copy.chooseGoal)) || (!goal && changed && copy.chooseGoal) || (invalid && !typing && copy.customError)}
-        disabled={!goal || !changed || losing || invalid || save.busy}
-        onPress={() => { if (goal) save.save({ goal, calories: custom ? calories : undefined }); }} />
-      <DailyLevels profile={profile} language={language} />
-    </Card>
+    <Section title={copy.title} editLabel={rows.editGoal} open={open} onOpen={() => setOpen(true)}
+      lines={[savedGoal ? optionLabel(options.goals, savedGoal) : '—', ...(grams ? [grams] : []),
+        ...(saltMax ? [rows.saltLimit(showNumber(language, saltG(saltMax), 1))] : [])]}>
+      {open ? <>
+        <Choices label={copy.title}>
+          {goals.map((value) => (
+            <Choice key={value} label={optionLabel(options.goals, value)} selected={goal === value}
+              disabled={save.saving} onPress={() => edit({ goal: value })} />
+          ))}
+        </Choices>
+        {thin && <Note>{onboardingCopy[language].underweight}</Note>}
+        <Body>{copy.calories}</Body>
+        <Choices label={copy.calories}>
+          <Choice label={copy.auto} selected={!custom} disabled={save.saving} onPress={() => edit({ custom: false })} />
+          {!minor && <Choice label={copy.custom} selected={custom} disabled={save.saving}
+            onPress={() => edit({ custom: true, calories: caloriesText })} />}
+        </Choices>
+        {minor && savedCustom && <Note>{copy.minorCalories}</Note>}
+        {custom && <Field label={copy.customField} value={caloriesText} keyboardType="number-pad" editable={!save.saving}
+          onChangeText={(value) => edit({ calories: value })} {...watch('calories')} />}
+        <SaveRow title={copy.save} saving={save.saving} saved={save.saved} error={save.errorText}
+          problem={problem}
+          disabled={!goal || !changed || losing || invalid || save.busy}
+          onPress={() => { if (goal) save.save({ goal, calories: custom ? calories : undefined }); }} />
+        <CloseForm changed={edited} disabled={save.saving} onPress={close} />
+        <DailyLevels profile={profile} language={language} />
+      </> : <>
+        {thin && <Note>{onboardingCopy[language].underweight}</Note>}
+        {minor && savedCustom && <Note>{copy.minorCalories}</Note>}
+        <Message error={problem} />
+        {own.noLevels && <Note>{options.noConditionLimit}</Note>}
+      </>}
+    </Section>
   );
 }
+
+const sodiumOf = (limits: Limit[]) => limits.find(({ nutrient }) => nutrientKey(nutrient) === 'sodium');
 
 function DailyLevels({ profile, language }: { profile: UserProfile; language: LabelLanguage }) {
   const copy = profileCopy[language].goal;
@@ -104,7 +133,7 @@ function DailyLevels({ profile, language }: { profile: UserProfile; language: La
   };
 
   // Labels and limits in Japan count grams of salt.
-  const sodium = limits.find(({ nutrient }) => nutrientKey(nutrient) === 'sodium');
+  const sodium = sodiumOf(limits);
   const inSalt = (mg?: number | null) => (mg == null ? null : saltG(mg));
   const elsewhere = ['calories', 'protein', 'fat', 'carbs', 'sodium'];
   const others = limits.filter(({ nutrient }) => !elsewhere.includes(nutrientKey(nutrient)));

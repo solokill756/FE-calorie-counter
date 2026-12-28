@@ -1,6 +1,7 @@
 import { ApiError } from '../../lib/api-client';
 import { uiCopy } from '../../components/ui-copy';
 import { isRefusal, isReusedId } from '../diary/confirm-save';
+import type { Meal } from '../diary/api';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { isServing } from './serving-unit';
@@ -20,9 +21,9 @@ type FoodCopy = {
   search: {
     title: string;
     badDay: string;
-    tabs: Record<'All' | 'Mine', string>;
+    /** Opens the person's own foods and meals, and names that list. */
+    mine: string;
     chooseMeal: string;
-    chosenMeal: (meal: string) => string;
     placeholder: string;
     clear: string;
     suggestions: string;
@@ -30,9 +31,20 @@ type FoodCopy = {
     loadFailed: string;
     more: string;
     add: (name: string) => string;
+    /** For narrow buttons; `todayCopy.meals` has the whole names. */
+    shortMeals: Record<Meal, string>;
+    /** Heard where a high figure has another colour. */
+    highSalt: string;
   };
-  portion: { title: string; close: string; add: string; summary: string; facts: string };
-  quick: { title: string; name: string; caloriesHint: string; optional: string };
+  portion: {
+    close: string; add: string; facts: string; less: string; more: string;
+    saltShare: (percent: string) => string;
+    /** One portion is more than the whole day should have. */
+    saltOver: (grams: string) => string;
+    /** Under the figures of a food from the Japanese tables. */
+    source: string;
+  };
+  quick: { title: string; name: string; caloriesHint: string; optional: string; ifKnown: string };
   mine: {
     createFood: string;
     createMeal: string;
@@ -48,6 +60,7 @@ type FoodCopy = {
     foodsFailed: string;
     mealsFailed: string;
     empty: string;
+    emptyHint: string;
     unknownEnergy: string;
     remove: string;
     kinds: Record<Kind, KindCopy>;
@@ -120,9 +133,8 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     search: {
       title: 'Tìm món',
       badDay: 'Hãy chọn một ngày trong nhật ký trước.',
-      tabs: { All: 'Tất cả', Mine: 'Của tôi' },
+      mine: 'Của tôi',
       chooseMeal: 'Chọn bữa',
-      chosenMeal: (meal) => `Chọn bữa: ${meal}`,
       placeholder: 'Tìm món',
       clear: 'Xoá từ khoá',
       suggestions: 'Gợi ý',
@@ -130,12 +142,17 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       loadFailed: 'Chưa tải được danh sách món. Kiểm tra kết nối rồi thử lại.',
       more: 'Xem thêm',
       add: (name) => `Thêm ${name}`,
+      shortMeals: { breakfast: 'Sáng', lunch: 'Trưa', dinner: 'Tối', snack: 'Phụ' },
+      highSalt: 'nhiều muối',
     },
     portion: {
-      title: 'Thêm món', close: 'Đóng chi tiết món', add: 'Thêm vào nhật ký', summary: 'Tóm tắt dinh dưỡng',
-      facts: 'Thành phần dinh dưỡng',
+      close: 'Đóng chi tiết món', add: 'Thêm vào nhật ký', facts: 'Thành phần dinh dưỡng',
+      less: 'Bớt nửa phần', more: 'Thêm nửa phần',
+      saltShare: (percent) => `Bằng ${percent}% mức muối cả ngày`,
+      saltOver: (grams) => `Riêng món này đã vượt mức muối cả ngày (${grams} g)`,
+      source: 'Nguồn: Bảng thành phần thực phẩm Nhật Bản (MEXT)',
     },
-    quick: { title: 'Thêm nhanh', name: 'Tên', caloriesHint: 'Nhập số kcal', optional: 'Không bắt buộc' },
+    quick: { title: 'Thêm nhanh', name: 'Tên', caloriesHint: 'Nhập số kcal', optional: 'Không bắt buộc', ifKnown: 'Nếu bạn biết thêm' },
     mine: {
       createFood: 'Tạo món',
       createMeal: 'Tạo bữa ăn',
@@ -149,6 +166,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       foodsFailed: 'Chưa tải được món của bạn. Kiểm tra kết nối rồi thử lại.',
       mealsFailed: 'Chưa tải được bữa ăn đã lưu. Kiểm tra kết nối rồi thử lại.',
       empty: 'Bạn chưa lưu món hay bữa ăn nào.',
+      emptyHint: 'Lưu những món bạn nấu thường xuyên để lần sau chỉ cần một lần bấm.',
       unknownEnergy: 'chưa biết năng lượng',
       remove: 'Xoá',
       kinds: {
@@ -226,9 +244,8 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     search: {
       title: '食品を探す',
       badDay: '先に「今日」の画面で日付を選んでください。',
-      tabs: { All: 'すべて', Mine: 'マイリスト' },
+      mine: 'マイリスト',
       chooseMeal: '食事を選ぶ',
-      chosenMeal: (meal) => `食事を選ぶ：${meal}`,
       placeholder: '食品を検索',
       clear: '検索をクリア',
       suggestions: 'おすすめ',
@@ -236,11 +253,16 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       loadFailed: '食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
       more: 'もっと見る',
       add: (name) => `${name}を追加`,
+      shortMeals: todayCopy.ja.meals,
+      highSalt: '食塩が多め',
     },
     portion: {
-      title: '食品を追加', close: '食品の詳細を閉じる', add: '記録に追加', summary: '栄養の概要', facts: '栄養成分',
+      close: '食品の詳細を閉じる', add: '記録に追加', facts: '栄養成分', less: '0.5食分減らす', more: '0.5食分増やす',
+      saltShare: (percent) => `1日の食塩の目安の${percent}%`,
+      saltOver: (grams) => `この食品だけで1日の食塩の目安（${grams} g）を超えます`,
+      source: '出典：日本食品標準成分表',
     },
-    quick: { title: 'クイック追加', name: '名前', caloriesHint: 'kcalを入力', optional: '任意' },
+    quick: { title: 'クイック追加', name: '名前', caloriesHint: 'kcalを入力', optional: '任意', ifKnown: 'わかる場合は入力' },
     mine: {
       createFood: '食品を作成',
       createMeal: 'セットを作成',
@@ -254,6 +276,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       foodsFailed: '登録した食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
       mealsFailed: '食事セットを読み込めませんでした。接続を確認して、もう一度お試しください。',
       empty: '登録した食品や食事セットはまだありません。',
+      emptyHint: 'よく作る料理を登録しておくと、次からはワンタップで記録できます。',
       unknownEnergy: 'エネルギー不明',
       remove: '削除',
       kinds: {
@@ -331,9 +354,8 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
     search: {
       title: 'Find food',
       badDay: 'Choose a day in your diary first.',
-      tabs: { All: 'All', Mine: 'Mine' },
+      mine: 'Mine',
       chooseMeal: 'Select a meal',
-      chosenMeal: (meal) => `Select meal: ${meal}`,
       placeholder: 'Search foods',
       clear: 'Clear search',
       suggestions: 'Suggestions',
@@ -341,11 +363,17 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       loadFailed: 'Could not load the foods. Check your connection and try again.',
       more: 'Load more',
       add: (name) => `Add ${name}`,
+      shortMeals: todayCopy.en.meals,
+      highSalt: 'high in salt',
     },
     portion: {
-      title: 'Add Food', close: 'Close food details', add: 'Add to diary', summary: 'Nutrition Summary', facts: 'Nutrition Facts',
+      close: 'Close food details', add: 'Add to diary', facts: 'Nutrition Facts',
+      less: 'Half a serving less', more: 'Half a serving more',
+      saltShare: (percent) => `${percent}% of the salt limit for a day`,
+      saltOver: (grams) => `This food alone is over the salt limit for a day (${grams} g)`,
+      source: 'Source: Standard Tables of Food Composition in Japan (MEXT)',
     },
-    quick: { title: 'Quick add', name: 'Name', caloriesHint: 'Enter kcal', optional: 'Optional' },
+    quick: { title: 'Quick add', name: 'Name', caloriesHint: 'Enter kcal', optional: 'Optional', ifKnown: 'If you know more' },
     mine: {
       createFood: 'Create a Food',
       createMeal: 'Create a Meal',
@@ -359,6 +387,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       foodsFailed: 'Could not load your foods. Check your connection and try again.',
       mealsFailed: 'Could not load your saved meals. Check your connection and try again.',
       empty: 'No saved foods or meals.',
+      emptyHint: 'Save what you cook often, and next time one tap is enough.',
       unknownEnergy: 'energy unknown',
       remove: 'Delete',
       kinds: {

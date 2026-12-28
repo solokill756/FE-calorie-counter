@@ -14,10 +14,10 @@ export type ExportLog = {
   meal?: string;
   mealType?: string;
   foodName?: string;
-  food?: { description?: string };
+  food?: { description?: string; source?: string | null };
   servingSize?: number;
   numberOfServings?: number;
-} & Partial<Record<(typeof nutrientFields)[number][0], number | string>>;
+} & Partial<Record<(typeof nutrientFields)[number][0], number | string | null>>;
 
 function escapeCell(value: unknown) {
   const raw = String(value ?? '');
@@ -36,8 +36,8 @@ function mealName(language: LabelLanguage, meal = '') {
 }
 
 /** Empty when the server has no figure. Two decimals, so that sums in a spreadsheet do not drift. */
-function saltCell(sodiumMg: number | string | null | undefined) {
-  return knownSaltG(sodiumMg) === undefined ? '' : Math.round(saltGExact(Number(sodiumMg)) * 100) / 100;
+function saltCell({ sodiumMg, food }: ExportLog) {
+  return knownSaltG(sodiumMg, food?.source) === undefined ? '' : Math.round(saltGExact(Number(sodiumMg)) * 100) / 100;
 }
 
 export function nutritionCsv(items: ExportLog[], language: LabelLanguage) {
@@ -49,7 +49,7 @@ export function nutritionCsv(items: ExportLog[], language: LabelLanguage) {
   const logs = [...items].sort((first, second) => day(first).localeCompare(day(second)));
   const rows = logs.map((log) => [
     day(log), mealName(language, log.meal ?? log.mealType), entryName(log as LoggedFood, unnamed),
-    ...nutrientFields.map(([key]) => (key === 'sodiumMg' ? saltCell(log[key]) : log[key] ?? 0)),
+    ...nutrientFields.map(([key]) => (key === 'sodiumMg' ? saltCell(log) : log[key] ?? '')),
     log.servingSize ?? 0, log.numberOfServings ?? 0,
   ]);
   // The mark at the start makes Excel read the file as UTF-8.

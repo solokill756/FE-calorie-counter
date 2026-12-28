@@ -1,6 +1,5 @@
 import type { LabelLanguage } from '../labels/language';
 
-export type AdviceFeedback = 'helpful' | 'not_for_me';
 export type LimitSource = 'japan_2025' | 'condition_rule' | 'custom';
 
 export type AdviceFood = { name: string; saltG: number | null; saturatedFatG: number | null; calories: number };
@@ -30,5 +29,4 @@ export type AdviceView = {
   consent: boolean | null;
   aiAvailable: boolean;
   canGenerate: boolean;
-  feedback: AdviceFeedback | null;
 };

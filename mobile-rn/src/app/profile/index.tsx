@@ -4,17 +4,21 @@ import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, type LayoutChangeEvent, type ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Body, Card, colors, Message, Screen, SectionTitle } from '../../components/ui';
+import { FigureTile, TileRow } from '../../components/figures';
+import { Action, Card, colors, Message, Screen, SectionTitle } from '../../components/ui';
 import type { UserProfile } from '../../features/account/api';
-import { languageNames, onboardingCopy } from '../../features/account/onboarding-copy';
+import { formatNumber } from '../../features/account/form-values';
+import { goalWeightRefused } from '../../features/account/onboarding';
+import { onboardingCopy } from '../../features/account/onboarding-copy';
 import { useSession } from '../../features/account/session';
 import { AdviceSwitch } from '../../features/advice/advice-switch';
+import { showNumber } from '../../features/diary/today-copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { AccountSection } from '../../features/profile/account-section';
 import { BodySection } from '../../features/profile/body-section';
 import { GoalSection } from '../../features/profile/goal-section';
 import { HealthSection } from '../../features/profile/health-section';
-import { Choice, Choices } from '../../features/profile/parts';
+import { LanguagePills } from '../../features/profile/parts';
 import { profileCopy } from '../../features/profile/profile-copy';
 import { ReminderSection } from '../../features/profile/reminder-section';
 import type { Pending, ProfilePart, ReportPending } from '../../features/profile/unsaved';
@@ -27,9 +31,23 @@ export default function Profile() {
 /** Right after signing in only a short profile may be known, without the conditions. Saving from it would lose them. */
 const isFull = (profile: UserProfile) => Array.isArray(profile.conditionTypes) && Array.isArray(profile.barriers);
 
+/** The target and the weight. */
+function Figures({ profile }: { profile: UserProfile }) {
+  const { language } = useLabelLanguage();
+  const { goal, rows } = profileCopy[language];
+  const { currentWeightKg: weight, goalWeightKg: goalWeight, nutritionTargets: targets } = profile;
+  return <TileRow>
+    <FigureTile tone="advice" label={goal.calories} value={showNumber(language, targets?.targetCalories || undefined)}
+      note={targets?.targetCalories ? (targets.customCalories ? rows.byYou : rows.byApp) : undefined} />
+    <FigureTile label={rows.weight} value={weight ? `${formatNumber(weight, language)} kg` : '—'}
+      // What to do about a goal that is refused is said in the part "body".
+      note={goalWeight && !goalWeightRefused(profile) ? rows.goalWeight(formatNumber(goalWeight, language)) : undefined} />
+  </TileRow>;
+}
+
 function ProfileScreen({ profile }: { profile: UserProfile }) {
   const { api, setProfile } = useSession();
-  const { language, setLanguage } = useLabelLanguage();
+  const { language } = useLabelLanguage();
   const copy = profileCopy[language];
   const setup = onboardingCopy[language];
   // The profile in memory may be hours old. It is read once each time the screen opens, never over a change.
@@ -67,7 +85,7 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
     ]);
   });
 
-  // `/profile?section=goal` opens at that part.
+  // `/profile?section=goal` opens at that part, with its form.
   const { section } = useLocalSearchParams<{ section?: string }>();
   const scroll = useRef<ScrollView>(null);
   const arrived = useRef(false);
@@ -82,25 +100,25 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
       <Stack.Screen options={{ title: copy.title }} />
       <Screen scrollRef={scroll}>
         {isFull(profile) ? <>
+          <Figures profile={profile} />
           <AccountSection profile={profile} report={report} />
           <BodySection profile={profile} report={report} />
-          <View onLayout={section === 'goal' ? arrive : undefined}><GoalSection profile={profile} report={report} /></View>
-          <View onLayout={section === 'health' ? arrive : undefined}><HealthSection profile={profile} report={report} /></View>
+          <View onLayout={section === 'goal' ? arrive : undefined}>
+            <GoalSection profile={profile} report={report} startOpen={section === 'goal'} />
+          </View>
+          <View onLayout={section === 'health' ? arrive : undefined}>
+            <HealthSection profile={profile} report={report} startOpen={section === 'health'} />
+          </View>
         </> : full.isError && !full.isFetching ? <>
           <Message error={copy.loadError} />
           <Action title={setup.retry} onPress={() => void full.refetch()} />
         </> : <ActivityIndicator accessibilityLabel={setup.loading} color={colors.action} />}
-        <ReminderSection report={report} />
         <Card>
-          <SectionTitle icon="settings">{copy.appSettings}</SectionTitle>
-          <Body>{setup.language}</Body>
-          <Choices label={setup.language}>
-            {(['vi', 'ja', 'en'] as const).map((value) => (
-              <Choice key={value} label={languageNames[value]} selected={language === value} onPress={() => setLanguage(value)} />
-            ))}
-          </Choices>
+          <ReminderSection report={report} />
           <AdviceSwitch />
         </Card>
+        <SectionTitle>{setup.language}</SectionTitle>
+        <LanguagePills />
       </Screen>
     </SafeAreaView>
   );

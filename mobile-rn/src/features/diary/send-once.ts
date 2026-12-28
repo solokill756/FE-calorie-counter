@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useRef } from 'react';
 import { ApiError } from '../../lib/api-client';
-import { mayTakeNewId } from './confirm-save';
+import { isRefusal, mayTakeNewId, UnknownOutcomeError } from './confirm-save';
 
 type Send<Answer> = (requestId: string, repeat: boolean) => Promise<Answer>;
 /** Reads again what an answer is about; `undefined`: it was removed since. */
@@ -14,6 +14,14 @@ export function unlessRemoved<Answer>(reading: Promise<Answer>) {
     if (error instanceof ApiError && error.status === 404) return undefined;
     throw error;
   });
+}
+
+/**
+ * What went wrong with a repeat. When the server fails, that says nothing about the first try, which may be stored.
+ * A first try that fails there is stored nowhere: the server takes it back.
+ */
+export function repeatError(error: unknown) {
+  return error instanceof ApiError && isRefusal(error) && error.status >= 500 ? new UnknownOutcomeError() : error;
 }
 
 /**
@@ -53,7 +61,7 @@ export function useSendOnce() {
     }, (error: unknown) => {
       request.running = undefined;
       if (mayTakeNewId(error, Boolean(earlier))) done();
-      throw error;
+      throw earlier ? repeatError(error) : error;
     });
     request.running = running;
     return running;

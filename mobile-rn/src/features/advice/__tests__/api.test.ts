@@ -22,12 +22,6 @@ it('asks for new advice with a POST', async () => {
   });
 });
 
-it('sends feedback for one piece of advice', async () => {
-  const { request, advice } = setup({ ok: true });
-  await advice.feedback(12, 'not_for_me');
-  expect(request).toHaveBeenCalledWith('api/advice/12/feedback', { method: 'POST', body: { value: 'not_for_me' } });
-});
-
 it.each([true, false])('saves the choice %s', async (allowed) => {
   const { request, advice } = setup({ ok: true });
   await advice.setConsent(allowed);

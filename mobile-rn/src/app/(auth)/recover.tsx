@@ -1,13 +1,13 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, colors, Field, Message, Screen } from '../../components/ui';
+import { Action, colors, Field, IconAction, Message, Screen, Text } from '../../components/ui';
 import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
 import { useLabelLanguage } from '../../features/labels/language';
+import { Heading } from '../../features/profile/parts';
 import { ApiError } from '../../lib/api-client';
 
 export default function Recover() {
@@ -65,16 +65,8 @@ export default function Recover() {
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safe}>
       <Stack.Screen options={{ title: enterCode ? t.resetTitle : t.forgotTitle }} />
-      <Screen white padded>
-        <View style={styles.intro}>
-          {!enterCode && <View style={styles.icon}>
-            <MaterialIcons name="lock-reset" size={30} color={colors.action} />
-          </View>}
-          <Text accessibilityRole="header" style={styles.heading}>
-            {enterCode ? t.resetHeading : t.forgotHeading}
-          </Text>
-          <Text style={styles.description}>{enterCode ? t.resetIntro : t.forgotIntro}</Text>
-        </View>
+      <Screen>
+        <Heading title={enterCode ? t.resetHeading : t.forgotHeading} note={enterCode ? t.resetIntro : t.forgotIntro} />
         {enterCode ? <>
           {send.isSuccess && <>
             <Text style={styles.description} accessibilityLiveRegion="polite">{t.sent}</Text>
@@ -85,12 +77,10 @@ export default function Recover() {
             autoComplete="one-time-code" />
           <Field label={t.password} value={password} onChangeText={setPassword} secureTextEntry={!passwordVisible}
             autoComplete="new-password"
-            trailing={<Pressable accessibilityRole="button" accessibilityLabel={passwordVisible ? t.hidePassword : t.showPassword}
-              style={styles.visibility} onPress={() => setPasswordVisible((visible) => !visible)}>
-              <MaterialIcons name={passwordVisible ? 'visibility' : 'visibility-off'} size={22} color={colors.muted} />
-            </Pressable>} />
+            trailing={<IconAction label={passwordVisible ? t.hidePassword : t.showPassword} color={colors.muted}
+              icon={passwordVisible ? 'visibility' : 'visibility-off'} onPress={() => setPasswordVisible((visible) => !visible)} />} />
           <Message error={badCode ? t.badCode : resetError} />
-          {badCode && <Action title={t.sendAgain} variant="outline" disabled={send.isPending} onPress={sendAgain} />}
+          {badCode && <Action title={t.sendAgain} variant="soft" disabled={send.isPending} onPress={sendAgain} />}
           <Action title={reset.isPending ? t.settingPassword : t.setPassword}
             disabled={!token.trim() || password.length < 8 || reset.isPending} onPress={() => reset.mutate(token)} />
           <Action title={t.otherEmail} variant="text" disabled={reset.isPending} onPress={askForEmail} />
@@ -109,11 +99,6 @@ export default function Recover() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.surface },
-  intro: { gap: 8, marginTop: 16, marginBottom: 12 },
-  icon: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.actionContainer, marginBottom: 16 },
-  heading: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.ink },
-  description: { fontSize: 15, lineHeight: 21, color: colors.muted },
-  visibility: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  safe: { flex: 1, backgroundColor: colors.background },
+  description: { fontSize: 15, lineHeight: 22, color: colors.muted },
 });

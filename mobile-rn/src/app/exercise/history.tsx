@@ -1,8 +1,10 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
-import { Action, Body, Card, ChoiceTabs, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { Alert, StyleSheet, View } from 'react-native';
+import {
+  Action, Body, Card, ChoiceTabs, colors, Field, IconAction, Loading, Message, Screen, SectionTitle, Text,
+} from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { refreshDiaryViews } from '../../features/diary/api';
 import { createExerciseApi } from '../../features/exercise/api';
@@ -46,7 +48,7 @@ export default function WorkoutHistory() {
         {filter === 'Custom' && <>
           <Field label="From (YYYY-MM-DD)" value={from} onChangeText={setFrom} autoCapitalize="none" />
           <Field label="To (YYYY-MM-DD)" value={to} onChangeText={setTo} autoCapitalize="none" />
-          <Action title="Apply dates" variant="outline" disabled={!canApply} onPress={() => setCustom({ from, to })} />
+          <Action title="Apply dates" variant="soft" disabled={!canApply} onPress={() => setCustom({ from, to })} />
         </>}
       </Card>
       {history.isPending && <Loading />}
@@ -72,7 +74,7 @@ export default function WorkoutHistory() {
           </View>
         </Card>
       </Fragment>)}
-      {history.hasNextPage && <Action title="Load more" variant="outline" disabled={history.isFetchingNextPage}
+      {history.hasNextPage && <Action title="Load more" variant="soft" disabled={history.isFetchingNextPage}
         onPress={() => void history.fetchNextPage()} />}
     </Screen>
   );
@@ -80,7 +82,7 @@ export default function WorkoutHistory() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  icon: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.actionContainer,
+  icon: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.control,
     alignItems: 'center', justifyContent: 'center' },
   entry: { flex: 1, gap: 4 },
   name: { color: colors.ink, fontSize: 16, fontWeight: '600' },

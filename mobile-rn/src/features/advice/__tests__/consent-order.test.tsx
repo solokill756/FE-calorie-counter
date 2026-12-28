@@ -28,7 +28,7 @@ let queryClient: QueryClient;
 const view = (action = 'Để lại nước dùng.') => ({
   id: 10, origin: 'fixed', language: mockLanguage, dateKey: '2026-12-28', topic: 'salt', title: 'Muối đang cao', observation: null,
   action, figures: [], foods: [], coverage: null, limitSource: null, sources: [], daysNeeded: 0, hasAllergies: false,
-  askDoctor: false, consent: saved, aiAvailable: true, canGenerate: saved === true, feedback: null,
+  askDoctor: false, consent: saved, aiAvailable: true, canGenerate: saved === true,
 }) satisfies AdviceView;
 
 const settle = (change?: () => void) => act(async () => {

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import Today from '../../app/(tabs)/index';
 import More from '../../app/(tabs)/more';
 import Welcome from '../../app/(auth)/welcome';
@@ -25,6 +25,7 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => ({}),
 }));
 jest.mock('../../features/account/session', () => ({
@@ -86,14 +87,14 @@ test('food search has no nutrient filters, recipes tab or community switch', asy
   show(<SearchFood />);
   await act(async () => undefined);
   expectNothingHidden();
-  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Mine' }));
   expect(await screen.findByText('No saved foods or meals.')).toBeOnTheScreen();
   expect(screen.queryByRole('switch')).toBeNull();
   expectNothingHidden();
 });
 
 test('the health profile does not ask for meal calorie splits', () => {
-  show(<HealthSection profile={mockProfile} report={jest.fn()} />);
+  show(<HealthSection profile={mockProfile} report={jest.fn()} startOpen />);
   expect(screen.getByRole('button', { name: 'Save health details' })).toBeOnTheScreen();
   expect(screen.queryByLabelText('Breakfast (%)')).toBeNull();
   expectNothingHidden();
@@ -101,20 +102,16 @@ test('the health profile does not ask for meal calorie splits', () => {
 
 test('Today has no bell or exercise, also when the web logged some', async () => {
   show(<Today />);
-  expect(await screen.findByText('800 / 2,000 kcal')).toBeOnTheScreen();
-  expect(screen.getByText('1,200 kcal left')).toBeOnTheScreen();
+  expect(await screen.findByRole('button', { name: /800 \/ 2,000 kcal, 1,200 kcal left/ })).toBeOnTheScreen();
   expect(screen.queryByText(/burned|walk/i)).toBeNull();
   expectNothingHidden();
 });
 
 test('the welcome pictures show nothing the app does not have', () => {
   show(<Welcome />);
-  // The slides are drawn once their width is known.
-  const frame = screen.UNSAFE_getAllByType(View).find((view) => view.props.onLayout);
-  fireEvent(frame!, 'layout', { nativeEvent: { layout: { width: 320 } } });
   // Pictures are kept from screen readers, so they have to be asked for.
   const pictures = { includeHiddenElements: true };
-  expect(screen.getByText('Base goal', pictures)).toBeOnTheScreen();
+  expect(screen.getByText('kcal left', pictures)).toBeOnTheScreen();
   expect(screen.queryByText(hidden, pictures)).toBeNull();
 });
 

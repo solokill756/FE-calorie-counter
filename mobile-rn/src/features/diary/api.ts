@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, type ApiClient } from '../../lib/api-client';
 import type { FoodDetails } from '../food/api';
 import type { FoodNutrientFilters } from '../food/nutrient-filters';
+import { fromJapaneseTables } from '../food/source';
 import type { Additions } from '../food/warnings';
 import { nutrientFields } from '../nutrition/fields';
 import { saltG } from '../nutrition/salt';
@@ -25,7 +26,7 @@ export type LoggedFood = {
   mealId?: number | null;
   recipeId?: number | null;
   foodName?: string | null;
-  food?: { description?: string; brandName?: string };
+  food?: { description?: string; brandName?: string; source?: string | null };
   loggedMeal?: { name?: string };
   loggedRecipe?: { title?: string };
 };
@@ -50,6 +51,8 @@ export type Diary = {
   mealGroups?: { mealType: string; logs?: LoggedFood[] }[];
   /** Instead of the meals, in a report over several days. */
   itemCount?: number;
+  /** The totals in which a food had no figure, so the real amount may be higher. An older server does not tell. */
+  incompleteNutrients?: string[];
 };
 
 type Macro = { current: number; target: number };
@@ -163,10 +166,13 @@ export function known(value: number | string | null | undefined) {
   return value == null || !Number.isFinite(Number(value)) ? undefined : Number(value);
 }
 
-/** The server stores a missing amount as 0, so the salt of an entry without any is not known. */
-export function knownSaltG(sodiumMg: number | string | null | undefined) {
+/**
+ * The salt of a food or an entry when it is known. The server stores a missing amount as 0, so a 0 counts only for a food
+ * whose `source` says that it was measured. A trace is known too, although it reads as 0.0.
+ */
+export function knownSaltG(sodiumMg: number | string | null | undefined, source?: string | null) {
   const sodium = known(sodiumMg);
-  return sodium ? saltG(sodium) : undefined;
+  return sodium || (sodium === 0 && fromJapaneseTables(source)) ? saltG(sodium) : undefined;
 }
 
 function foodOf(log: LoggedFood) {
@@ -193,7 +199,7 @@ function recentEntry(log: LoggedFood): RecentEntry {
     id: log.id,
     name: entryName(log, ''),
     calories: known(log.calories),
-    saltG: knownSaltG(log.sodiumMg),
+    saltG: knownSaltG(log.sodiumMg, log.food?.source),
     amount: { servings: known(log.numberOfServings) ?? 1, size: known(log.servingSize), unit: log.unit ?? undefined },
     nutrients: nutrientsOf([log]),
     key: entryKey(log),
@@ -225,6 +231,11 @@ export function rescaled(entry: LoggedFood, servings: number, size?: number) {
   return { calories: scale(entry.calories), sodiumMg: scale(entry.sodiumMg) };
 }
 
+/** Whether food was logged. */
+export function hasFood(diary: Pick<Diary, 'itemCount' | 'mealGroups'>) {
+  return Boolean(diary.itemCount) || Boolean(diary.mealGroups?.some(({ logs }) => logs?.length));
+}
+
 /**
  * What was eaten. The server stores a missing amount as 0, so with food logged a day without any salt,
  * or with energy but no protein, fat or carbs at all, is not known rather than 0.
@@ -233,7 +244,7 @@ export function knownTotals(diary: Diary) {
   const calories = known(diary.totalCalories);
   const sodiumMg = known(diary.totalSodiumMg);
   const macros = { protein: known(diary.totalProtein), fat: known(diary.totalFat), carbs: known(diary.totalCarbs) };
-  const ate = Boolean(diary.itemCount) || meals.some((meal) => entriesForMeal(diary, meal).length > 0);
+  const ate = hasFood(diary);
   const noMacros = ate && Boolean(calories) && !macros.protein && !macros.fat && !macros.carbs;
   return {
     calories,

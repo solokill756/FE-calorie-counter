@@ -1,8 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { Card, colors, Loading, type MaterialIconName, Message, Screen, SectionTitle } from '../../components/ui';
+import { Image, StyleSheet, View } from 'react-native';
+import { Card, colors, Loading, Message, Screen, SectionTitle, Text, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createRecipeApi, type Recipe } from '../../features/recipes/api';
 import { formatDisplayNumber } from '../../lib/format-display-number';
@@ -21,8 +21,8 @@ export default function RecipeDetail() {
     .map((warning) => warning.trim()).filter(Boolean))];
 
   return (
-    <Screen white padded>
-      <Stack.Screen options={{ title: 'Recipe Detail', headerStyle: { backgroundColor: colors.surface } }} />
+    <Screen>
+      <Stack.Screen options={{ title: 'Recipe Detail' }} />
       {!valid && <Message error="Recipe not found." />}
       {valid && recipe.isPending && <Loading />}
       <Message error={recipe.error} retry={() => void recipe.refetch()} />
@@ -99,9 +99,9 @@ function MetaChip({ icon, label }: { icon: MaterialIconName; label: string }) {
 function RecipeNutrition({ nutrition }: { nutrition: Recipe['nutritionPerServing'] }) {
   const nutrients = [
     { key: 'calories', label: 'Calories', unit: 'kcal', color: colors.action },
-    { key: 'carbs', label: 'Carbs', unit: 'g', color: colors.secondary },
-    { key: 'protein', label: 'Protein', unit: 'g', color: colors.tertiary },
-    { key: 'fat', label: 'Fat', unit: 'g', color: '#9B5D14' },
+    { key: 'carbs', label: 'Carbs', unit: 'g', color: colors.carbs },
+    { key: 'protein', label: 'Protein', unit: 'g', color: colors.protein },
+    { key: 'fat', label: 'Fat', unit: 'g', color: colors.fat },
   ] as const;
   const totals = nutrients.flatMap((nutrient) => {
     const total = nutrition?.[nutrient.key];
@@ -125,15 +125,15 @@ function RecipeNutrition({ nutrition }: { nutrition: Recipe['nutritionPerServing
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', backgroundColor: colors.surface },
+  hero: { borderRadius: 24, overflow: 'hidden', backgroundColor: colors.surface },
   image: { width: '100%', height: 180, backgroundColor: colors.track },
   heroContent: { padding: 14, gap: 10 },
   name: { color: colors.ink, fontSize: 22, fontWeight: '700' },
   description: { fontSize: 13, lineHeight: 18, color: colors.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  metaChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 18, backgroundColor: colors.actionContainer, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metaChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 18, backgroundColor: colors.control, flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { color: colors.action, fontSize: 12, fontWeight: '600' },
-  tag: { color: colors.secondary, backgroundColor: colors.secondaryContainer, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: '600' },
+  tag: { color: colors.ink, backgroundColor: colors.control, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: '600' },
   warning: { color: colors.error, fontSize: 13, lineHeight: 18 },
   flex: { flex: 1 },
   rowTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink },
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   stepRow: { flexDirection: 'row', gap: 10 },
   stepMarker: { alignItems: 'center', width: 32 },
   stepNumber: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.action },
-  stepNumberText: { fontWeight: '700', fontSize: 13, color: colors.surface },
+  stepNumberText: { fontWeight: '700', fontSize: 13, color: colors.onAction },
   stepLine: { flex: 1, width: 2, backgroundColor: colors.line, marginTop: 6 },
-  stepBox: { flex: 1, gap: 7, padding: 12, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line },
+  stepBox: { flex: 1, gap: 7, padding: 12, borderRadius: 12, backgroundColor: colors.background },
 });
