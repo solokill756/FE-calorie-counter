@@ -2,9 +2,9 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { Action, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
+import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createProgressApi, type WeightEntry } from '../../features/progress/api';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
@@ -29,8 +29,17 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
   const [weight, setWeight] = useState(entry ? String(entry.weightKg) : '');
   const [image, setImage] = useState<ImagePickerAsset>();
   const [photoError, setPhotoError] = useState<unknown>();
+  const [more, setMore] = useState(false);
   const day = parseLocalDate(date);
+  // The server keeps one weight a day: a new one for a day that has one takes its place.
+  const taken = useQuery({
+    queryKey: ['progress', 'weight-on', date], enabled: !entry && Boolean(day),
+    queryFn: () => createProgressApi(api).onDay(date),
+  });
+  const replaced = taken.data?.items[0];
   const kg = Number(weight.trim().replace(',', '.'));
+  // isPending reaches the screen a moment late; this stops a second tap at once.
+  const saving = useRef(false);
   const save = useMutation({
     mutationFn: async () => {
       if (!day) throw new Error('Enter a valid date.');
@@ -42,6 +51,7 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
       await Promise.all([client.invalidateQueries(), restore()]);
       router.back();
     },
+    onError: () => { saving.current = false; },
   });
   function select(source: 'library' | 'camera') {
     setPhotoError(undefined);
@@ -53,33 +63,44 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
     <Screen>
       <Stack.Screen options={{ title: entry ? 'Edit Weight' : 'Add Weight',
         headerRight: () => <IconAction label="Save weight" icon="check" disabled={!canSave}
-          onPress={() => save.mutate()} />,
+          onPress={() => {
+            if (saving.current) return;
+            saving.current = true;
+            save.mutate();
+          }} />,
       }} />
       <Card>
         <SectionTitle icon="monitor-weight">Weight</SectionTitle>
         <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
           style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} />
+        {replaced && !save.isPending && !save.isSuccess && <Body>
+          {`You already logged ${replaced.weightKg} kg on ${date}. Saving replaces it.`
+            + (replaced.photoUrl ? ' Its photo is kept unless you add a new one.' : '')}
+        </Body>}
       </Card>
-      <Card>
-        <SectionTitle icon="event">Date</SectionTitle>
-        <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate}
-          autoCapitalize="none" autoCorrect={false} />
-      </Card>
-      <Card>
-        <SectionTitle icon="camera-alt">Progress photo</SectionTitle>
-        {photoUri ? <Image accessibilityLabel="Progress photo" source={{ uri: photoUri }} style={styles.photo} />
-          : <View style={styles.placeholder}>
-            <MaterialIcons name="add-a-photo" size={32} color={colors.action} />
-            <Text style={styles.optional}>Optional</Text>
-          </View>}
-        <View style={styles.options}>
-          <View style={styles.option}><Action title="Camera" icon="photo-camera" variant="outline"
-            onPress={() => select('camera')} /></View>
-          <View style={styles.option}><Action title="Gallery" icon="photo-library" variant="outline"
-            onPress={() => select('library')} /></View>
-        </View>
-      </Card>
-      <Message error={photoError ?? save.error} />
+      <Action title={more ? 'Less' : 'More'} variant="text" onPress={() => setMore(!more)} />
+      {more && <>
+        <Card>
+          <SectionTitle icon="event">Date</SectionTitle>
+          <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate}
+            autoCapitalize="none" autoCorrect={false} />
+        </Card>
+        <Card>
+          <SectionTitle icon="camera-alt">Progress photo</SectionTitle>
+          {photoUri ? <Image accessibilityLabel="Progress photo" source={{ uri: photoUri }} style={styles.photo} />
+            : <View style={styles.placeholder}>
+              <MaterialIcons name="add-a-photo" size={32} color={colors.action} />
+              <Text style={styles.optional}>Optional</Text>
+            </View>}
+          <View style={styles.options}>
+            <View style={styles.option}><Action title="Camera" icon="photo-camera" variant="outline"
+              onPress={() => select('camera')} /></View>
+            <View style={styles.option}><Action title="Gallery" icon="photo-library" variant="outline"
+              onPress={() => select('library')} /></View>
+          </View>
+        </Card>
+      </>}
+      <Message error={photoError ?? save.error ?? (!day && 'Enter a valid date.')} />
       {save.isPending && <Loading />}
     </Screen>
   );

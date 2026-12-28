@@ -19,6 +19,9 @@ export function createProgressApi(api: ApiClient) {
     list: (page: number) => api.request<{ items: WeightEntry[]; total: number }>('api/Weight', {
       query: { page, pageSize: 30 },
     }),
+    onDay: (date: string) => api.request<{ items: WeightEntry[] }>('api/Weight', {
+      query: { startDate: date, endDate: date, page: 1, pageSize: 1 },
+    }),
     save: (body: Omit<WeightEntry, 'id'>, id?: number) => api.request<WeightEntry>(
       id ? `api/Weight/${id}` : 'api/Weight', { method: id ? 'PUT' : 'POST', body },
     ),
