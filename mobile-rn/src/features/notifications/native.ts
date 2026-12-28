@@ -30,6 +30,10 @@ export function requestReminderPermission() {
   return permission(true);
 }
 
+export function hasReminderPermission() {
+  return permission(false);
+}
+
 export function syncMealReminders(signedIn: boolean, settings: ReminderSettings) {
   const result = pending.then(async () => {
     if (Platform.OS === 'web') return;

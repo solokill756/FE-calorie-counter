@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, render, renderHook, waitFor } from '@testing-library/react-native';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
+import { AppState, Linking } from 'react-native';
 import { useSession } from '../../account/session';
 import { syncMealReminders } from '../native';
 import { clearReminder, useReminder } from '../reminder-settings';
@@ -9,7 +10,7 @@ import { NotificationRuntime } from '../runtime';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { navigate: jest.fn(), canDismiss: () => false } }));
 jest.mock('../../account/session', () => ({ useSession: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   IosAuthorizationStatus: { PROVISIONAL: 3 },
@@ -88,6 +89,9 @@ test('stays off when permission is refused', async () => {
   await act(async () => { outcome = await result.current.save(evening); });
   expect(outcome).toBe('denied');
   expect(result.current.settings.enabled).toBe(false);
+  expect(result.current.blocked).toBe(true);
+  await act(async () => { await result.current.save(defaults); });
+  expect(result.current.blocked).toBe(false);
   await act(async () => { await clearReminder(); });
 });
 
@@ -143,4 +147,112 @@ test.each([
   } as never);
   render(<NotificationRuntime />);
   await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/'));
+});
+
+test('is removed at once while the profile is still unknown, unless the person turned it on', async () => {
+  signedInAs(undefined as never);
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([oldReminder] as never);
+  render(<NotificationRuntime />);
+  await waitFor(() => expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('meal-old'));
+  screen.unmount();
+
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await result.current.save(evening); });
+  jest.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
+  render(<NotificationRuntime />);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  await act(async () => { await clearReminder(); });
+});
+
+// A permission prompt that stays open until the person answers it.
+function openPrompt() {
+  let answer!: () => void;
+  jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: false, canAskAgain: true } as never);
+  jest.mocked(Notifications.requestPermissionsAsync).mockReturnValue(new Promise((resolve) => {
+    answer = () => resolve({ granted: true } as never);
+  }));
+  return async () => {
+    await waitFor(() => expect(Notifications.requestPermissionsAsync).toHaveBeenCalled());
+    answer();
+  };
+}
+
+const stored = () => AsyncStorage.getItem('meal-reminder');
+
+test.each([
+  ['on then off', evening, defaults],
+  ['off then on', defaults, evening],
+])('the last choice wins: %s', async (_, first, last) => {
+  const answer = openPrompt();
+  const { result } = renderHook(() => useReminder());
+  await act(async () => {
+    const calls = [result.current.save(first), result.current.save(last)];
+    await answer();
+    await Promise.all(calls);
+  });
+  expect(result.current.settings).toEqual(last);
+  expect(JSON.parse((await stored())!)).toEqual(last);
+  await act(async () => { await clearReminder(); });
+});
+
+test('clearing while a save is still waiting stays cleared', async () => {
+  const answer = openPrompt();
+  const { result } = renderHook(() => useReminder());
+  await act(async () => {
+    const calls = [result.current.save(evening), clearReminder()];
+    await answer();
+    await Promise.all(calls);
+  });
+  expect(result.current.settings).toEqual(defaults);
+  expect(await stored()).toBeNull();
+});
+
+test('a save made after clearing is kept', async () => {
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await Promise.all([clearReminder(), result.current.save(evening)]); });
+  expect(result.current.settings).toEqual(evening);
+  expect(JSON.parse((await stored())!)).toEqual(evening);
+  await act(async () => { await clearReminder(); });
+});
+
+test('says when the phone has withdrawn permission and keeps the choice', async () => {
+  const comeBack = () => act(async () => {
+    jest.mocked(AppState.addEventListener).mock.calls.forEach(([, listener]) => listener('active'));
+  });
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await result.current.save(evening); });
+  expect(result.current.blocked).toBe(false);
+
+  permission(false);
+  await comeBack();
+  expect(result.current.blocked).toBe(true);
+  expect(result.current.settings).toEqual(evening);
+
+  let outcome: string | undefined;
+  await act(async () => { outcome = await result.current.save({ ...evening, hour: 8 }); });
+  expect(outcome).toBe('denied');
+  expect(result.current.settings).toEqual({ ...evening, hour: 8 });
+  expect(result.current.blocked).toBe(true);
+
+  permission(true);
+  await comeBack();
+  expect(result.current.blocked).toBe(false);
+  await act(async () => { await clearReminder(); });
+});
+
+test('opens the phone settings', async () => {
+  const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await result.current.openSettings(); });
+  expect(open).toHaveBeenCalled();
+});
+
+test('clearing stores the defaults when the value cannot be removed', async () => {
+  const { result } = renderHook(() => useReminder());
+  await act(async () => { await result.current.save(evening); });
+  jest.mocked(AsyncStorage.removeItem).mockRejectedValueOnce(new Error('full'));
+  await act(async () => { await clearReminder(); });
+  expect(JSON.parse((await stored())!)).toEqual(defaults);
 });

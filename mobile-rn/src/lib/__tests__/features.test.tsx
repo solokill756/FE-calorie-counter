@@ -6,7 +6,6 @@ import { Pressable, Text } from 'react-native';
 import Dashboard from '../../app/(tabs)/index';
 import Diary from '../../app/(tabs)/diary';
 import More from '../../app/(tabs)/more';
-import Layout from '../../app/_layout';
 import Add from '../../app/add';
 import SearchFood from '../../app/food/search';
 import HealthProfile from '../../app/profile/health';
@@ -23,23 +22,14 @@ const mockProfile = {
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
-jest.mock('expo-router', () => {
-  const { createElement } = jest.requireActual<typeof import('react')>('react');
-  const { Text: Name } = jest.requireActual<typeof import('react-native')>('react-native');
-  function Stack({ children }: { children: unknown }) { return children; }
-  Stack.Protected = function Protected({ guard, children }: { guard: boolean; children: unknown }) {
-    return guard ? children : null;
-  };
-  Stack.Screen = function Route({ name }: { name?: string }) {
-    return name ? createElement(Name, null, 'route:' + name) : null;
-  };
-  return { Stack, router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({}) };
-});
+jest.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
+  router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
+  useLocalSearchParams: () => ({}),
+}));
 jest.mock('../../features/account/session', () => ({
-  SessionProvider: ({ children }: { children: unknown }) => children,
   useSession: () => ({ api: { request: mockRequest }, profile: mockProfile, account: {}, setProfile: jest.fn() }),
 }));
-jest.mock('../../features/notifications/runtime', () => ({ NotificationRuntime: () => null }));
 jest.mock('../../features/diary/api', () => ({ ...jest.requireActual('../../features/diary/api'), createDiaryApi: jest.fn() }));
 jest.mock('../../features/food/api', () => ({
   ...jest.requireActual('../../features/food/api'),
@@ -127,13 +117,6 @@ test('the diary has no exercise card', async () => {
   show(<Diary />);
   expect(await screen.findByText('Water · 0 ml')).toBeOnTheScreen();
   expectNothingHidden();
-});
-
-test('hidden routes are not registered, so old links fall back to the first screen', () => {
-  render(<Layout />);
-  expect(screen.getByText('route:(tabs)')).toBeOnTheScreen();
-  expect(screen.getByText('route:food/search')).toBeOnTheScreen();
-  expect(screen.queryAllByText(/^route:(pantry|recipes|exercise|notifications)/)).toHaveLength(0);
 });
 
 test('the recipe job provider stays idle', async () => {

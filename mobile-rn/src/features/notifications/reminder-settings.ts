@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSyncExternalStore } from 'react';
-import { requestReminderPermission, syncMealReminders } from './native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { AppState, Linking } from 'react-native';
+import { hasReminderPermission, requestReminderPermission, syncMealReminders } from './native';
 
 export type ReminderSettings = { enabled: boolean; hour: number; minute: number };
 
@@ -8,13 +9,26 @@ const key = 'meal-reminder';
 const defaults: ReminderSettings = { enabled: false, hour: 20, minute: 0 };
 
 // One store for the whole app: a change on any screen reaches the scheduler.
-let state = { settings: defaults, ready: false };
+let state = { settings: defaults, ready: false, blocked: false };
 const listeners = new Set<() => void>();
 let loading: Promise<void> | undefined;
+let pending: Promise<unknown> = Promise.resolve();
+let granted: boolean | undefined;
+let refused = false;
 
-function publish(settings: ReminderSettings) {
-  state = { settings, ready: true };
+// Missing permission matters only once somebody wants reminders.
+function publish(settings = state.settings, ready = true) {
+  const blocked = granted === false && (settings.enabled || refused);
+  if (settings === state.settings && ready === state.ready && blocked === state.blocked) return;
+  state = { settings, ready, blocked };
   listeners.forEach((listener) => listener());
+}
+
+// Changes run one at a time, so the last one asked for wins.
+function queued<T>(change: () => Promise<T>): Promise<T> {
+  const result = pending.then(change);
+  pending = result.catch(() => undefined);
+  return result;
 }
 
 function parse(stored: string | null): ReminderSettings {
@@ -25,30 +39,59 @@ function parse(stored: string | null): ReminderSettings {
     : defaults;
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
+function load() {
   loading ??= AsyncStorage.getItem(key).then(parse).catch(() => defaults).then((settings) => {
-    // A save made while loading is newer than what was stored.
+    // A change made while loading is newer than what was stored.
     if (!state.ready) publish(settings);
   });
+  return loading;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  void load();
   return () => { listeners.delete(listener); };
 }
 
-async function save(next: ReminderSettings): Promise<'saved' | 'denied'> {
-  const granted = !next.enabled || await requestReminderPermission();
-  const settings = granted ? next : { ...next, enabled: false };
-  await AsyncStorage.setItem(key, JSON.stringify(settings));
-  publish(settings);
-  return granted ? 'saved' : 'denied';
+async function refreshPermission() {
+  granted = await hasReminderPermission().catch(() => granted);
+  publish(state.settings, state.ready);
 }
 
-export async function clearReminder(): Promise<void> {
-  publish(defaults);
-  await AsyncStorage.removeItem(key);
-  await syncMealReminders(false, defaults);
+function save(next: ReminderSettings): Promise<'saved' | 'denied'> {
+  return queued(async () => {
+    await load();
+    const allowed = !next.enabled || await requestReminderPermission();
+    // A refusal never turns the reminder on, and keeps one that was already chosen.
+    const settings = allowed ? next : { ...next, enabled: state.settings.enabled };
+    await AsyncStorage.setItem(key, JSON.stringify(settings));
+    refused = !allowed;
+    if (next.enabled) granted = allowed;
+    publish(settings);
+    return allowed ? 'saved' : 'denied';
+  });
+}
+
+export function clearReminder(): Promise<void> {
+  return queued(async () => {
+    refused = false;
+    publish(defaults);
+    // Forget the stored value first, so a failing scheduler cannot leave it behind.
+    await AsyncStorage.removeItem(key).catch(() => AsyncStorage.setItem(key, JSON.stringify(defaults)));
+    await syncMealReminders(false, defaults);
+  });
+}
+
+function openSettings() {
+  return Linking.openSettings();
 }
 
 export function useReminder() {
-  const { settings, ready } = useSyncExternalStore(subscribe, () => state);
-  return { settings, ready, save };
+  const { settings, ready, blocked } = useSyncExternalStore(subscribe, () => state);
+  useEffect(() => {
+    void refreshPermission();
+    const app = AppState.addEventListener('change', (value) => { if (value === 'active') void refreshPermission(); });
+    return () => app.remove();
+  }, []);
+  return { settings, ready, blocked, save, openSettings };
 }

@@ -15,7 +15,8 @@ export function NotificationRuntime() {
   const { settings, ready } = useReminder();
 
   useEffect(() => {
-    if (profile === undefined || !ready) return;
+    // Offline start: the profile may stay unknown. Off needs no server to remove old schedules.
+    if (!ready || (profile === undefined && settings.enabled)) return;
     const sync = () => void syncMealReminders(active, settings).catch(() => undefined);
     sync();
     const state = AppState.addEventListener('change', (value) => { if (value === 'active') sync(); });
@@ -33,6 +34,8 @@ export function NotificationRuntime() {
       Notifications.clearLastNotificationResponse();
       // With cooking set aside, a recipe or pantry notice left over from before goes home too.
       if (data.kind === 'meal' || !features.cooking) {
+        // Close what is stacked over the tabs first; navigating alone would add a second copy of them.
+        if (router.canDismiss()) router.dismissAll();
         router.navigate('/');
       } else if (data.ownerId === owner && data.kind === 'recipe') {
         if (typeof data.recipeId === 'number' && Number.isSafeInteger(data.recipeId) && data.recipeId > 0) {
