@@ -245,6 +245,7 @@ test('keeps the id when a repeat is refused, because the first try may have arri
   dayFails = false;
   answerCopy = async () => { throw new ApiError(500, 'Internal server error'); };
   await tap();
+  expect(await screen.findByText(unsure)).toBeOnTheScreen();
   answerCopy = async () => ({ ids: [50] });
   await tap();
   expect(await screen.findByText(there)).toBeOnTheScreen();
@@ -362,21 +363,58 @@ test('asks before going over a limit, but not again for a retry', async () => {
   expect(alert).toHaveBeenCalledTimes(2);
 });
 
-test('asks nothing for a retry when the food of the first try is what filled the day', async () => {
+/** From now on the day has this much sodium, whatever is in it. */
+function fillDay(totalSodiumMg: number) {
+  const answer = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation(async (path: string, options?: object) => {
+    const day = await answer(path, options);
+    return path.startsWith('api/Diary/') ? { ...day, totalSodiumMg } : day;
+  });
+}
+
+test('asks for a retry when the same food came into the full day another way, and the first try never arrived', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  answerCopy = async () => { throw lostReply(); };
+  await open();
+  await tap();
+  expect(alert).not.toHaveBeenCalled();
+  // Added on the web meanwhile: it looks like the first try, but this one would be a second entry.
+  arrive();
+  fillDay(4000);
+  answerCopy = async () => arrive();
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  expect(copies()).toHaveLength(1);
+  await act(async () => alert.mock.calls[0][2]![0].onPress!());
+  await ready();
+  expect(copies()).toHaveLength(1);
+  fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(2));
+  act(() => alert.mock.calls[1][2]![1].onPress!());
+  expect(await screen.findByText(done)).toBeOnTheScreen();
+  expect(requestIds()).toEqual(['request-1', 'request-1']);
+  expect(eaten).toHaveLength(2);
+});
+
+test('asks once for a retry whose first try did arrive, and then says that it is there', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   answerCopy = async () => { arrive(); dayFails = true; throw lostReply(); };
   await open();
   await tap();
   dayFails = false;
-  const answer = mockRequest.getMockImplementation()!;
-  mockRequest.mockImplementation(async (path: string, options?: object) => {
-    const day = await answer(path, options);
-    return path.startsWith('api/Diary/') ? { ...day, totalSodiumMg: 4000 } : day;
-  });
-  answerCopy = async () => ({ ids: [50] });
+  fillDay(4000);
+  answerCopy = async () => { dayFails = true; throw lostReply(); };
   fireEvent.press(await again());
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  act(() => alert.mock.calls[0][2]![1].onPress!());
+  await waitFor(() => expect(copies()).toHaveLength(2));
+  await ready();
+  dayFails = false;
+  answerCopy = async () => ({ ids: [50] });
+  await tap();
   expect(await screen.findByText(there)).toBeOnTheScreen();
-  expect(alert).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(eaten).toHaveLength(1);
 });
 
 test('asks on the next try when the day has filled up since the first one', async () => {

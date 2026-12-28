@@ -7,6 +7,7 @@ import type { LabelLanguage } from '../labels/language';
 import { createDiaryApi, entriesForMeal, type Diary, type LoggedFood, type Meal } from './api';
 import { confirmSave, entryCounter, mayTakeNewId, readDay } from './confirm-save';
 import { requestKey, runningRequests, sentRequests, type Outcome, type SentRequest } from './request-ids';
+import { repeatError } from './send-once';
 
 /** Where an entry goes, and for whom. */
 export type Place = { api: ApiClient; profile?: UserProfile | null; language: LabelLanguage; day: string; meal: Meal };
@@ -51,7 +52,7 @@ async function run(key: string, { api, profile, language, day, meal, nutrients, 
       });
     } catch (error) {
       if (mayTakeNewId(error, repeat)) sentRequests.delete(key);
-      throw error;
+      throw repeat ? repeatError(error) : error;
     }
     return ids;
   }
@@ -60,9 +61,8 @@ async function run(key: string, { api, profile, language, day, meal, nutrients, 
   // A first try can do without the day.
   const diary = earlier ? await readDay(api, day) : await createDiaryApi(api).getDiary(day).catch(() => undefined);
   const request: SentRequest = earlier ?? { id: randomUUID(), before: diary && count(diary) };
-  // Once the first try is in the day, there is nothing more to agree to.
-  const arrivedBefore = earlier && diary && arrived(diary, earlier.before);
-  if (!arrivedBefore && !(await agreeOnce(request, language, diary, nutrients, profile))) return 'cancelled';
+  // Also when the day seems to have the first try: the same food may have come another way, and then this one is stored too.
+  if (!(await agreeOnce(request, language, diary, nutrients, profile))) return 'cancelled';
   const ids = await attempt(request, Boolean(earlier));
   let outcome: Outcome = 'added';
   if (earlier && diary) {

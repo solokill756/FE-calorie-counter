@@ -742,6 +742,26 @@ describe('saving again after an unknown outcome', () => {
     await waitFor(() => expect(ids('api/Food')).toEqual(['request-1', 'request-1', 'request-2']));
   });
 
+  test('a stored food is not called unsaved when the server fails while it is looked at again', async () => {
+    let fails = true;
+    serve((path, options) => {
+      if (options?.method && fails) return lost();
+      if (path === 'api/Food/50') throw new ApiError(500, 'Internal server error');
+      return undefined;
+    });
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    press('Save food');
+    await screen.findByText(foodCopy.en.form.saveUnknown);
+    await ready('Save food');
+    fails = false;
+    press('Save food');
+    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith('api/Food/50'));
+    await ready('Save food');
+    expect(screen.getByText(foodCopy.en.form.saveUnknown)).toBeOnTheScreen();
+    expect(screen.queryByText(todayCopy.en.saveFailed)).toBeNull();
+  });
+
   test('adds an ingredient once for a double tap', async () => {
     await openIngredients(() => meals[0]);
     const button = screen.getByRole('button', { name: 'Add Rice' });
