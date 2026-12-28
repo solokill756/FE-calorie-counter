@@ -55,6 +55,8 @@ test('a tile is read as one sentence, with a missing figure in words', async () 
     <FigureTile label="Năng lượng" value="—" />
   </TileRow>);
   expect(screen.getByLabelText('Muối, 9,8 g, mỗi ngày, ít nhất')).toHaveStyle({ backgroundColor: colors.saltTile });
+  // Small letters in the colour of salt would be too weak on it.
+  for (const text of ['Muối', 'mỗi ngày, ít nhất']) expect(screen.getByText(text)).toHaveStyle({ color: colors.ink });
   expect(screen.getByLabelText('Năng lượng, chưa biết')).toHaveStyle({ backgroundColor: colors.surface });
 });
 

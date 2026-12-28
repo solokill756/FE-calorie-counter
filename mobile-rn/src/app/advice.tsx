@@ -26,10 +26,10 @@ function amounts({ saltG, saturatedFatG, calories }: AdviceFood, { topic, langua
 
 /** The figure in a sentence of the server, such as "ít nhất 9,8 g muối mỗi ngày". The Japanese ones have a "1日" before it. */
 function readFigure(text: string | undefined, language: LabelLanguage) {
-  const [, digits, unit] = text?.match(/(\d[\d.,]*)\s?(kcal|g)/) ?? [];
-  if (!digits) return undefined;
+  const [said, digits, unit] = text?.match(/(\d[\d.,]*)\s?(kcal|g)/) ?? [];
+  if (!said || !digits) return undefined;
   const value = Number(language === 'vi' ? digits.replaceAll('.', '').replace(',', '.') : digits.replaceAll(',', ''));
-  return value > 0 ? { value, shown: `${digits} ${unit}` } : undefined;
+  return value > 0 ? { value, said, shown: `${digits} ${unit}` } : undefined;
 }
 
 const pairs: Record<Compared, [average: string, limit: string]> = {
@@ -46,11 +46,29 @@ function comparison({ topic, figures, language }: AdviceView) {
   return eaten && limit && { of: topic as Compared, kinds, eaten, limit };
 }
 
+/** What the server says after the sentences with the two figures: which food gives the most. Null when they are not found. */
+function afterFigures(observation: string | null, figures: string[]) {
+  let end = 0;
+  for (const figure of figures) {
+    const start = observation?.indexOf(figure, end) ?? -1;
+    if (start < 0) return null;
+    end = start + figure.length;
+  }
+  // To the end of that sentence. Only the first one is looked for: the name of a food may have a point in it.
+  return observation?.slice(end).match(/(?:。|\.\s)\s*(\S.*)$/s)?.[1] ?? null;
+}
+
 /** Rounded down, so that only a complete diary shows 100 %. */
 function coverageText({ topic, coverage }: AdviceView, copy: AdviceCopy) {
   if (coverage === null) return null;
   const percent = Math.floor(Number((coverage * 100).toFixed(6)));
   return topic === 'saturated_fat' ? copy.saturatedFatCoverage(percent) : copy.saltCoverage(percent);
+}
+
+/** The amount that the advice is about: the bar shows it, and the foods stand in its order. */
+function mainAmount(food: AdviceFood, topic: AdviceView['topic']) {
+  if (topic === 'energy') return food.calories;
+  return topic === 'saturated_fat' ? food.saturatedFatG : food.saltG;
 }
 
 const barColors: Record<Compared, string> = { salt: colors.salt, saturated_fat: colors.fat, energy: colors.action };
@@ -66,7 +84,7 @@ function Food({ food, view, copy, of, limit }: {
     <Text style={styles.note}>{all}</Text>
   </View>;
 
-  const value = { salt: food.saltG, saturated_fat: food.saturatedFatG, energy: food.calories }[of];
+  const value = mainAmount(food, of);
   return <View accessible accessibilityLabel={label} style={styles.food}>
     <View style={styles.line}>
       <Text style={styles.name}>{food.name}</Text>
@@ -78,16 +96,18 @@ function Food({ food, view, copy, of, limit }: {
 }
 
 function Reasons({ view }: { view: AdviceView }) {
-  const { origin, foods, limitSource, sources } = view;
+  const { origin, topic, observation, limitSource, sources } = view;
   const copy = adviceCopy[view.language];
   const coverage = coverageText(view, copy);
   const compared = comparison(view);
+  const foods = [...view.foods].sort((a, b) => (mainAmount(b, topic) ?? -1) - (mainAmount(a, topic) ?? -1));
   // Without advice the figures are already in the panel.
   const figures = origin === 'figures_only' ? [] : view.figures.filter(({ kind }) => !compared?.kinds.includes(kind));
   const limitLabel = compared?.of === 'energy' ? copy.target : limitSource === 'custom' ? copy.ownLimit : copy.limit;
 
   return <>
-    <AdvicePanel view={view} page figuresBelow={Boolean(compared)} />
+    <AdvicePanel page
+      view={compared ? { ...view, observation: afterFigures(observation, [compared.eaten.said, compared.limit.said]) } : view} />
     {compared && <TileRow>
       <FigureTile label={copy.eaten} value={compared.eaten.shown} note={copy.eatenNote[compared.of]}
         tone={compared.of === 'salt' ? 'salt' : 'plain'} />

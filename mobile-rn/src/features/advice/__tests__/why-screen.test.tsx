@@ -164,3 +164,39 @@ test('says when nothing could be loaded and tries again', async () => {
   fireEvent.press(screen.getByRole('button', { name: 'Thử lại' }));
   await waitFor(() => expect(screen.getByText('Để lại nước dùng.')).toBeOnTheScreen());
 });
+
+test.each<[LabelLanguage, string, string, string, string]>([
+  ['vi', 'ít nhất 11 g muối mỗi ngày', 'mức khuyên là dưới 7,5 g muối mỗi ngày',
+    'Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. ', 'Món góp nhiều nhất là Mì St. Ives 100 g.'],
+  ['ja', '1日あたり少なくとも11gの食塩', '食塩は1日7.5g未満が目安',
+    '1日あたり少なくとも11gの食塩をとっています。1日7.5g未満が目安です。', '最も多くとっているのは「カップ麺」からです。'],
+  ['en', 'at least 11 g of salt a day', 'the advised level is under 7.5 g of salt a day',
+    'You eat at least 11 g of salt a day, while the advised level is under 7.5 g of salt a day. ', 'The largest amount comes from Cup noodles.'],
+])('keeps the sentence about the food when tiles say the rest, in %s', async (language, eats, limit, told, food) => {
+  mockLanguage = language;
+  open({ ...advice, language, observation: told + food, figures: [{ kind: 'salt_avg', text: eats }, { kind: 'salt_limit', text: limit }] });
+  expect(await screen.findByText(food)).toBeOnTheScreen();
+  expect(screen.queryByText(new RegExp(eats))).toBeNull();
+});
+
+test('lists the foods by what is shown of them, the unknown ones last', async () => {
+  const foods = [
+    { name: 'A', saltG: null, saturatedFatG: 9, calories: 100 }, { name: 'B', saltG: 1, saturatedFatG: null, calories: 300 },
+    { name: 'C', saltG: 5, saturatedFatG: 2, calories: 200 },
+  ];
+  const names = () => screen.getAllByText(/^[ABC]$/).map(({ props }) => props.children);
+  open({ ...advice, foods });
+  await screen.findByText('A');
+  expect(names()).toEqual(['C', 'B', 'A']);
+  screen.unmount();
+  open({ ...advice, foods, topic: 'saturated_fat', figures: [
+    { kind: 'sat_fat_avg', text: 'ít nhất 20 g chất béo bão hoà mỗi ngày' },
+    { kind: 'sat_fat_limit', text: 'mức khuyên là tối đa 12 g chất béo bão hoà mỗi ngày' }] });
+  await screen.findByText('A');
+  expect(names()).toEqual(['A', 'C', 'B']);
+  screen.unmount();
+  open({ ...advice, foods, topic: 'energy', figures: [
+    { kind: 'energy_avg', text: 'ít nhất 2.400 kcal mỗi ngày' }, { kind: 'energy_target', text: 'mục tiêu 2.000 kcal mỗi ngày' }] });
+  await screen.findByText('A');
+  expect(names()).toEqual(['B', 'C', 'A']);
+});

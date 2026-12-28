@@ -154,7 +154,8 @@ const styles = StyleSheet.create({
   ring: { alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', borderRadius: 24, paddingVertical: 16, paddingHorizontal: 18, gap: 2 },
-  tileLabel: { fontSize: 14, lineHeight: 20 },
+  // Not in the colour of salt: on its tile that is too weak for small letters.
+  tileLabel: { color: colors.ink, fontSize: 14, lineHeight: 20 },
   tileValue: { fontSize: 30, lineHeight: 38, fontWeight: '600', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   tileNote: { fontSize: 13, lineHeight: 19 },
   chart: { gap: 8 },

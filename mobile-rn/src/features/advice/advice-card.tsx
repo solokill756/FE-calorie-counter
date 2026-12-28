@@ -23,12 +23,9 @@ function useRoomBeside(action: string, size: number) {
   return fontScale <= 1.3 && length * size * fontScale / column <= MOST_LINES;
 }
 
-/**
- * What the server says today, with the notes that belong to it. `page`: the one of the reasons, which has a title of its
- * own; `figuresBelow`: that page shows the figures too, so the sentence about them is left out.
- */
-export function AdvicePanel({ view, page = false, figuresBelow = false, onWhy, children }: PropsWithChildren<{
-  view: AdviceView; page?: boolean; figuresBelow?: boolean; onWhy?(): void;
+/** What the server says today, with the notes that belong to it. `page`: the one of the reasons, which has a title of its own. */
+export function AdvicePanel({ view, page = false, onWhy, children }: PropsWithChildren<{
+  view: AdviceView; page?: boolean; onWhy?(): void;
 }>) {
   const { origin, topic, observation, action, figures, daysNeeded } = view;
   const copy = adviceCopy[view.language];
@@ -62,7 +59,7 @@ export function AdvicePanel({ view, page = false, figuresBelow = false, onWhy, c
       </View>
       {beside && <View style={styles.corner}>{art}</View>}
     </View>
-    {observation && !figuresBelow && <Text style={styles.observation}>{observation}</Text>}
+    {observation && <Text style={styles.observation}>{observation}</Text>}
     {shownNotes.length > 0 && <View style={styles.notes}>{shownNotes}</View>}
     {(onWhy || !beside) && <View style={styles.foot}>
       {onWhy && <Pressable accessibilityRole="button" onPress={onWhy} style={({ pressed }) => [styles.why, pressed && styles.pressed]}>
