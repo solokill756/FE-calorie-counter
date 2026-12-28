@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useContext, useEffect, useReducer, useRef, useState } from 'react';
-import { AppState, Image, KeyboardAvoidingView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { AppState, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { FigureTile, TileRow } from '../../components/figures';
 import { Action, Body, colors, Field, Loading, Message, Screen, SectionTitle, Text } from '../../components/ui';
 import { formatNumber, parseNumber, validKg } from '../../features/account/form-values';
+import { goalWeightRefused } from '../../features/account/onboarding';
 import { useSession } from '../../features/account/session';
 import { OtherDay } from '../../features/diary/other-day';
 import { keyDay, todayCopy, typedNumber } from '../../features/diary/today-copy';
+import { FormPage } from '../../features/food/log-food-controls';
 import { useLabelLanguage } from '../../features/labels/language';
 import { profileCopy } from '../../features/profile/profile-copy';
 import { useTyping } from '../../features/profile/use-typing';
@@ -75,12 +76,10 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
   const last = useQuery({
     queryKey: ['progress', 'weight-last'], retry: false, queryFn: () => createProgressApi(api).list(1),
   }).data?.items[0];
-  const goalKg = profile?.goalWeightKg || undefined;
+  const goalKg = (profile && !goalWeightRefused(profile) && profile.goalWeightKg) || undefined;
   const left = goalKg && last ? kgLeft(profile?.goalType, goalKg, last.weightKg) : 0;
   const kg = (value: number) => typedNumber(language, value) + ' kg';
   const { fontScale } = useWindowDimensions();
-  // The header of the phone lies above this screen. A little too much only leaves a gap above the keyboard.
-  const header = (useContext(SafeAreaInsetsContext)?.top ?? 0) + 56;
   const other = moved ? taken.data?.items.find((item) => item.id !== entry?.id) : undefined;
   const checking = moved && taken.isFetching;
   const { typing, watch } = useTyping<'weight'>();
@@ -131,57 +130,51 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
     save.mutate();
   }
   return (
-    // Android too: its window keeps its size when the keyboard comes.
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={header} style={styles.page}>
+    <FormPage footer={<>
+      <Message error={photoProblem ?? (save.error ? saveProblem(save.error) : !day && t.badDate)} />
+      {save.isPending && <Loading />}
+      <Action title={t.save} disabled={!canSave} onPress={submit} />
+    </>}>
       <Stack.Screen options={{ title: entry ? t.editTitle : t.addTitle }} />
-      <Screen>
-        {(last || goalKg) && <TileRow>
-          {last && <FigureTile label={t.last} value={kg(last.weightKg)} note={keyDay(language, localDateKey(new Date(last.recordedAt)))} />}
-          {goalKg && <FigureTile label={t.goal} value={kg(goalKg)} note={left ? t.toGo(kg(left)) : undefined} />}
-        </TileRow>}
-        <OtherDay date={date} style={styles.day} />
-        <Field label={t.field} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" {...watch('weight')} />
-        <Message error={wrongWeight && weekCopy[language].weightRange} />
-        {!save.isPending && !save.isSuccess && <>
-          {checking && <Body>{t.checking}</Body>}
-          {!checking && moved && taken.isError && <Body>{t.notChecked(keyDay(language, date), Boolean(entry))}</Body>}
-          {!checking && other && <Body>
-            {t.taken(typedNumber(language, other.weightKg), keyDay(language, date), Boolean(entry))
-              + (!entry && other.photoUrl ? (language === 'ja' ? '' : ' ') + t.photoKept : '')}
-          </Body>}
-        </>}
-        <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
-        {more && <>
-          <Field label={t.dateField} value={date} onChangeText={setDate}
-            autoCapitalize="none" autoCorrect={false} />
-          <View>
-            <SectionTitle>{t.photo}</SectionTitle>
-            <Text style={styles.optional}>{t.optional}</Text>
-          </View>
-          {photoUri && <Image accessibilityLabel={t.photo} source={{ uri: photoUri }} style={styles.photo} />}
-          <View style={styles.options}>
-            <View style={[styles.option, { flexBasis: 135 * fontScale }]}><Action title={t.camera} icon="photo-camera" variant="soft"
-              onPress={() => select('camera')} /></View>
-            <View style={[styles.option, { flexBasis: 135 * fontScale }]}><Action title={t.library} icon="photo-library" variant="soft"
-              onPress={() => select('library')} /></View>
-          </View>
-        </>}
-      </Screen>
-      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
-        <Message error={photoProblem ?? (save.error ? saveProblem(save.error) : !day && t.badDate)} />
-        {save.isPending && <Loading />}
-        <Action title={t.save} disabled={!canSave} onPress={submit} />
-      </SafeAreaView>
-    </KeyboardAvoidingView>
+      {(last || goalKg) && <TileRow>
+        {last && <FigureTile label={t.last} value={kg(last.weightKg)} note={keyDay(language, localDateKey(new Date(last.recordedAt)))} />}
+        {goalKg && <FigureTile label={t.goal} value={kg(goalKg)} note={left ? t.toGo(kg(left)) : undefined} />}
+      </TileRow>}
+      <OtherDay date={date} style={styles.day} />
+      <Field label={t.field} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" {...watch('weight')} />
+      <Message error={wrongWeight && weekCopy[language].weightRange} />
+      {!save.isPending && !save.isSuccess && <>
+        {checking && <Body>{t.checking}</Body>}
+        {!checking && moved && taken.isError && <Body>{t.notChecked(keyDay(language, date), Boolean(entry))}</Body>}
+        {!checking && other && <Body>
+          {t.taken(typedNumber(language, other.weightKg), keyDay(language, date), Boolean(entry))
+            + (!entry && other.photoUrl ? (language === 'ja' ? '' : ' ') + t.photoKept : '')}
+        </Body>}
+      </>}
+      <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
+      {more && <>
+        <Field label={t.dateField} value={date} onChangeText={setDate}
+          autoCapitalize="none" autoCorrect={false} />
+        <View>
+          <SectionTitle>{t.photo}</SectionTitle>
+          <Text style={styles.optional}>{t.optional}</Text>
+        </View>
+        {photoUri && <Image accessibilityLabel={t.photo} source={{ uri: photoUri }} style={styles.photo} />}
+        <View style={styles.options}>
+          <View style={[styles.option, { flexBasis: 135 * fontScale }]}><Action title={t.camera} icon="photo-camera" variant="soft"
+            onPress={() => select('camera')} /></View>
+          <View style={[styles.option, { flexBasis: 135 * fontScale }]}><Action title={t.library} icon="photo-library" variant="soft"
+            onPress={() => select('library')} /></View>
+        </View>
+      </>}
+    </FormPage>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
   day: { textAlign: 'left' },
   optional: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   photo: { height: 190, borderRadius: 16, backgroundColor: colors.surface },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   option: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
-  footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8 },
 });

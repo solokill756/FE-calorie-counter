@@ -78,9 +78,13 @@ export function GoalSection({ profile, report, startOpen = false }: SectionProps
   const grams = ([['protein', own.targets?.proteinG], ['fat', own.targets?.fatG], ['carbs', own.targets?.carbsG]] as const)
     .flatMap(([name, value]) => (value ? `${copy[name]} ${shortNumber(language, value)} g` : [])).join(' · ');
 
+  const saltMax = sodiumOf(own.limits)?.maxAmount;
+  const { rows } = profileCopy[language];
+
   return (
-    <Section title={copy.title} editLabel={profileCopy[language].rows.editGoal} open={open} onOpen={() => setOpen(true)}
-      lines={[savedGoal ? optionLabel(options.goals, savedGoal) : '—', ...(grams ? [grams] : [])]}>
+    <Section title={copy.title} editLabel={rows.editGoal} open={open} onOpen={() => setOpen(true)}
+      lines={[savedGoal ? optionLabel(options.goals, savedGoal) : '—', ...(grams ? [grams] : []),
+        ...(saltMax ? [rows.saltLimit(showNumber(language, saltG(saltMax), 1))] : [])]}>
       {open ? <>
         <Choices label={copy.title}>
           {goals.map((value) => (
@@ -114,6 +118,8 @@ export function GoalSection({ profile, report, startOpen = false }: SectionProps
   );
 }
 
+const sodiumOf = (limits: Limit[]) => limits.find(({ nutrient }) => nutrientKey(nutrient) === 'sodium');
+
 function DailyLevels({ profile, language }: { profile: UserProfile; language: LabelLanguage }) {
   const copy = profileCopy[language].goal;
   const [showAll, setShowAll] = useState(false);
@@ -127,7 +133,7 @@ function DailyLevels({ profile, language }: { profile: UserProfile; language: La
   };
 
   // Labels and limits in Japan count grams of salt.
-  const sodium = limits.find(({ nutrient }) => nutrientKey(nutrient) === 'sodium');
+  const sodium = sodiumOf(limits);
   const inSalt = (mg?: number | null) => (mg == null ? null : saltG(mg));
   const elsewhere = ['calories', 'protein', 'fat', 'carbs', 'sodium'];
   const others = limits.filter(({ nutrient }) => !elsewhere.includes(nutrientKey(nutrient)));

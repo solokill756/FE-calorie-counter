@@ -1,5 +1,6 @@
 import type { ApiClient } from '../../lib/api-client';
 import type { GoalType } from '../profile/api';
+import type { UserProfile } from './api';
 
 export type OnboardingData = {
   displayName: string;
@@ -30,6 +31,13 @@ export const adultAge = 18;
 
 /** A BMI under 18.5. */
 export const underweight = (kg: number, cm: number) => kg / (cm / 100) ** 2 < 18.5;
+
+/** Whether the app would refuse the stored goal weight today, so that no screen holds it up: it asks to lose weight of
+ * someone who should not. */
+export function goalWeightRefused({ age, heightCm, currentWeightKg: weight, goalWeightKg: goal }: UserProfile) {
+  return Boolean(weight && goal && goal < weight
+    && ((age && age < adultAge) || (heightCm && underweight(weight, heightCm))));
+}
 
 export const activityLevels = ['sedentary', 'light', 'moderate', 'active', 'very_active'] as const;
 

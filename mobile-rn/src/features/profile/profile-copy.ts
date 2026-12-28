@@ -97,6 +97,8 @@ type ProfileCopy = {
     age: (years: string) => string;
     allergies: (names: string[]) => string;
     conditions: (names: string[]) => string;
+    /** With the goal, a day. */
+    saltLimit: (grams: string) => string;
     time: (time: string) => string;
   };
 };
@@ -193,8 +195,9 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       account: 'Tài khoản', edit: 'Sửa', editBody: 'Sửa phần cơ thể', editGoal: 'Sửa phần mục tiêu',
       editHealth: 'Sửa phần sức khoẻ', editTime: 'Sửa giờ nhắc',
       age: (years) => `${years} tuổi`,
-      allergies: (names) => `Dị ứng: ${names.join(', ') || 'không có'}`,
-      conditions: (names) => `Bệnh: ${names.join(', ') || 'không có'}`,
+      allergies: (names) => `Dị ứng: ${names.join(', ') || 'chưa khai hoặc không có'}`,
+      conditions: (names) => `Bệnh: ${names.join(', ') || 'chưa khai hoặc không có'}`,
+      saltLimit: (grams) => `Muối: dưới ${grams} g`,
       time: (time) => `Giờ nhắc: ${time}`,
     },
   },
@@ -289,8 +292,9 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       account: 'アカウント', edit: '編集', editBody: '体の情報を編集', editGoal: '目標を編集',
       editHealth: '健康の情報を編集', editTime: 'お知らせの時刻を編集',
       age: (years) => `${years}歳`,
-      allergies: (names) => `アレルギー：${names.join('、') || 'なし'}`,
-      conditions: (names) => `病気：${names.join('、') || 'なし'}`,
+      allergies: (names) => `アレルギー：${names.join('、') || 'なし、または未回答'}`,
+      conditions: (names) => `病気：${names.join('、') || 'なし、または未回答'}`,
+      saltLimit: (grams) => `食塩：${grams} g 未満`,
       time: (time) => `お知らせの時刻：${time}`,
     },
   },
@@ -385,8 +389,9 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       account: 'Account', edit: 'Edit', editBody: 'Edit body details', editGoal: 'Edit goal',
       editHealth: 'Edit health details', editTime: 'Edit reminder time',
       age: (years) => `${years} years old`,
-      allergies: (names) => `Allergies: ${names.join(', ') || 'none'}`,
-      conditions: (names) => `Conditions: ${names.join(', ') || 'none'}`,
+      allergies: (names) => `Allergies: ${names.join(', ') || 'none or not answered'}`,
+      conditions: (names) => `Conditions: ${names.join(', ') || 'none or not answered'}`,
+      saltLimit: (grams) => `Salt: under ${grams} g`,
       time: (time) => `Reminder time: ${time}`,
     },
   },

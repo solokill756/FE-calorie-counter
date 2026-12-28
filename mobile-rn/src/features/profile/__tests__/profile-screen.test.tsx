@@ -1093,7 +1093,20 @@ describe('the page before anything is opened', () => {
     expect(screen.getByLabelText('Cân nặng, chưa biết')).toBeOnTheScreen();
     // Two tiles, two lines of the body and the goal.
     expect(screen.getAllByText('—')).toHaveLength(5);
-    texts('Dị ứng: không có', 'Bệnh: không có', 'Nếu bạn chưa khai mục này, hãy chọn lại cho đúng.');
+    texts('Dị ứng: chưa khai hoặc không có', 'Bệnh: chưa khai hoặc không có', 'Nếu bạn chưa khai mục này, hãy chọn lại cho đúng.');
+  });
+
+  test.each(['vi', 'ja', 'en'] as const)('does not say in %s that there is no allergy when the question may not have been answered', (language) => {
+    const { allergies, conditions } = profileCopy[language].rows;
+    const words = { vi: 'chưa khai hoặc không có', ja: 'なし、または未回答', en: 'none or not answered' }[language];
+    expect([allergies([]), conditions([])]).toEqual([expect.stringContaining(words), expect.stringContaining(words)]);
+  });
+
+  test('says the salt limit with the goal, and nothing without one', async () => {
+    await openClosed();
+    texts('Muối: dưới 6,5 g');
+    act(() => mockSetProfile({ ...full, nutritionalThresholds: [] }));
+    expect(screen.queryByText(/^Muối/)).toBeNull();
   });
 
   test('names calories the person set', async () => {

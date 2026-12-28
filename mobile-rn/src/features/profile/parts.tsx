@@ -90,8 +90,8 @@ export function Section({ title, lines, editLabel, open, onOpen, last = false, c
   title: string; lines: string[]; editLabel: string; open: boolean; onOpen(): void; last?: boolean;
 }>) {
   const { language } = useLabelLanguage();
-  return <View style={[styles.section, !last && styles.sectionLine]}>
-    <View style={styles.sectionHead}>
+  return <View style={[styles.section, !last && styles.sectionLine, !open && styles.indented]}>
+    <View style={[styles.sectionHead, open && styles.indented]}>
       <View style={styles.sectionTexts}>
         <SectionTitle>{title}</SectionTitle>
         {!open && lines.map((line, index) => (
@@ -164,7 +164,9 @@ const styles = StyleSheet.create({
   value: { flex: 3, fontSize: 14, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
   section: { gap: 10, paddingBottom: 14 },
   sectionLine: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Closed, what is below stands in line with the texts. An open form needs the whole width.
+  indented: { paddingHorizontal: 8 },
   sectionTexts: { flex: 1 },
   sectionText: { fontSize: 15, lineHeight: 22, color: colors.muted },
   edit: { minWidth: 56, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' },

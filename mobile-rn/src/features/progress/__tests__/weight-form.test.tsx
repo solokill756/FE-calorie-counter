@@ -383,6 +383,16 @@ describe('the two tiles', () => {
     expect(screen.queryAllByText(/to go/)).toHaveLength(left ? 1 : 0);
   });
 
+  test.each([
+    ['under 18', { age: 16 }], ['at a low weight', { heightCm: 165, currentWeightKg: 49, goalWeightKg: 45 }],
+  ])('do not hold up a goal weight that the app refuses %s', async (_, change) => {
+    mockProfile = { id: 1, age: 39, currentWeightKg: 70.5, goalWeightKg: 66, goalType: 'weight_loss', ...change };
+    show();
+    expect(await screen.findByLabelText(/^Last weight/)).toBeOnTheScreen();
+    expect(screen.queryByText('Goal')).toBeNull();
+    expect(screen.queryByText(/to go/)).toBeNull();
+  });
+
   test('are there only when they are known', async () => {
     latest = [];
     show();

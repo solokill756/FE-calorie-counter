@@ -8,7 +8,7 @@ import { FigureTile, TileRow } from '../../components/figures';
 import { Action, Card, colors, Message, Screen, SectionTitle } from '../../components/ui';
 import type { UserProfile } from '../../features/account/api';
 import { formatNumber } from '../../features/account/form-values';
-import { adultAge, underweight } from '../../features/account/onboarding';
+import { goalWeightRefused } from '../../features/account/onboarding';
 import { onboardingCopy } from '../../features/account/onboarding-copy';
 import { useSession } from '../../features/account/session';
 import { AdviceSwitch } from '../../features/advice/advice-switch';
@@ -35,15 +35,13 @@ const isFull = (profile: UserProfile) => Array.isArray(profile.conditionTypes) &
 function Figures({ profile }: { profile: UserProfile }) {
   const { language } = useLabelLanguage();
   const { goal, rows } = profileCopy[language];
-  const { age, heightCm, currentWeightKg: weight, goalWeightKg: goalWeight, nutritionTargets: targets } = profile;
-  // A stored goal that the app would refuse today is not held up as one. The part "body" says what to do about it.
-  const refused = Boolean(weight && goalWeight && goalWeight < weight
-    && ((age && age < adultAge) || (heightCm && underweight(weight, heightCm))));
+  const { currentWeightKg: weight, goalWeightKg: goalWeight, nutritionTargets: targets } = profile;
   return <TileRow>
     <FigureTile tone="advice" label={goal.calories} value={showNumber(language, targets?.targetCalories || undefined)}
       note={targets?.targetCalories ? (targets.customCalories ? rows.byYou : rows.byApp) : undefined} />
     <FigureTile label={rows.weight} value={weight ? `${formatNumber(weight, language)} kg` : '—'}
-      note={goalWeight && !refused ? rows.goalWeight(formatNumber(goalWeight, language)) : undefined} />
+      // What to do about a goal that is refused is said in the part "body".
+      note={goalWeight && !goalWeightRefused(profile) ? rows.goalWeight(formatNumber(goalWeight, language)) : undefined} />
   </TileRow>;
 }
 
