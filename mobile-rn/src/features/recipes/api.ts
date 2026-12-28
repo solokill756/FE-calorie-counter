@@ -1,4 +1,5 @@
 import type { ApiClient } from '../../lib/api-client';
+import { SLOW_ANSWER_MS } from '../../lib/time-limit';
 import type { Meal } from '../diary/api';
 import type { FoodDetails } from '../food/api';
 
@@ -107,12 +108,14 @@ export function createRecipeApi(api: ApiClient) {
     quota: () => api.request<{ inProgress: boolean }>('fridge-meal-plans/manual-quota'),
     plan: (date: string, replace = false) => api.request<{
       slots: { mealSlot: string; status: string; reason?: string }[];
-    }>('fridge-meal-plans/generate', { method: 'POST', body: { date, ...(replace ? { replace } : {}) } }),
+    }>('fridge-meal-plans/generate', { method: 'POST', body: { date, ...(replace ? { replace } : {}) }, timeoutMs: SLOW_ANSWER_MS }),
     recognize: (imageUrl: string) => api.request<{ ingredients: Detection[] }>('recipe-builder/vision/recognize', {
-      method: 'POST', body: { imageUrl, topK: 5 },
+      method: 'POST', body: { imageUrl, topK: 5 }, timeoutMs: SLOW_ANSWER_MS,
     }),
     generate: (foodIds: number[], mealSlot: Meal, date: string, constraints?: { maxTimeMinutes?: number }, signal?: AbortSignal) =>
-      api.request<Generated>('recipe-builder/generate', { method: 'POST', signal, body: { foodIds, mealSlot, date, constraints } }),
+      api.request<Generated>('recipe-builder/generate', {
+        method: 'POST', signal, body: { foodIds, mealSlot, date, constraints }, timeoutMs: SLOW_ANSWER_MS,
+      }),
     list: () => api.request<Recipe[]>('recipe-builder/recipes'),
     detail: (id: number) => api.request<Recipe>(`recipe-builder/recipes/${id}`),
     save: (body: RecipeDraft, id?: number, signal?: AbortSignal) => api.request<Recipe>(

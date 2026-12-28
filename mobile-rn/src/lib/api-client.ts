@@ -1,3 +1,7 @@
+import { within } from './time-limit';
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
 export type Session = {
   accessToken: string;
   refreshToken: string;
@@ -16,6 +20,8 @@ export type RequestOptions = {
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
   signal?: AbortSignal;
+  /** How long to wait for the answer, a token refresh included. 30 seconds when left out. */
+  timeoutMs?: number;
   sessionGuard?: () => boolean;
   /** Keep the reply even if the session ended while waiting for it. The request is still never sent for another session. */
   acceptLateReply?: boolean;
@@ -70,7 +76,9 @@ export function createApiClient(
     return Boolean(first && second && first.accessToken === second.accessToken && first.refreshToken === second.refreshToken);
   }
 
-  async function send(path: string, options: RequestOptions, token?: string) {
+  async function send(path: string, options: RequestOptions, signal: AbortSignal, token?: string) {
+    // Given up on while something else was awaited: nothing may be sent any more.
+    if (signal.aborted) throw new Error('The request was stopped.');
     if (!baseUrl) {
       throw new Error('Set EXPO_PUBLIC_API_URL to connect to the Calorie Counter backend.');
     }
@@ -94,12 +102,15 @@ export function createApiClient(
     return transport(url + query, {
       method: options.method ?? 'GET',
       headers,
-      signal: options.signal,
+      signal,
       body: multipart ? options.body as FormData : JSON.stringify(options.body),
     });
   }
 
-  async function refresh(previous: Session): Promise<Session | null> {
+  // Has its own limit: several requests wait for one refresh, and one of them giving up must not stop it.
+  const refresh = (previous: Session) => within(DEFAULT_TIMEOUT_MS, (signal) => refreshWith(previous, signal));
+
+  async function refreshWith(previous: Session, signal: AbortSignal): Promise<Session | null> {
     const current = await store.read();
     if (!current) return null;
     if (!matches(current, previous)) {
@@ -109,7 +120,7 @@ export function createApiClient(
     const response = await send('auth/refresh', {
       method: 'POST',
       body: { refreshToken: current.refreshToken },
-    });
+    }, signal);
     const body = await readBody(response);
 
     if ([400, 401, 403].includes(response.status)) {
@@ -130,32 +141,35 @@ export function createApiClient(
     return updated;
   }
 
-  return {
-    async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-      requireCurrentSession(options.sessionGuard);
-      const replyGuard = options.acceptLateReply ? undefined : options.sessionGuard;
-      const previous = options.public ? null : await store.read();
-      requireCurrentSession(options.sessionGuard);
-      let response = await send(path, options, previous?.accessToken);
-      requireCurrentSession(replyGuard);
-      if (previous && [401, 403].includes(response.status)) {
-        if (!refreshing || !matches(refreshing.previous, previous)) {
-          const result = refresh(previous).finally(() => {
-            if (refreshing?.result === result) refreshing = undefined;
-          });
-          refreshing = { previous, result };
-        }
-        const updated = await refreshing.result;
-        if (updated && matches(await store.read(), updated)) {
-          requireCurrentSession(options.sessionGuard);
-          response = await send(path, options, updated.accessToken);
-        }
+  async function attempt<T>(path: string, options: RequestOptions, signal: AbortSignal): Promise<T> {
+    requireCurrentSession(options.sessionGuard);
+    const replyGuard = options.acceptLateReply ? undefined : options.sessionGuard;
+    const previous = options.public ? null : await store.read();
+    requireCurrentSession(options.sessionGuard);
+    let response = await send(path, options, signal, previous?.accessToken);
+    requireCurrentSession(replyGuard);
+    if (previous && !signal.aborted && [401, 403].includes(response.status)) {
+      if (!refreshing || !matches(refreshing.previous, previous)) {
+        const result = refresh(previous).finally(() => {
+          if (refreshing?.result === result) refreshing = undefined;
+        });
+        refreshing = { previous, result };
       }
+      const updated = await refreshing.result;
+      if (updated && matches(await store.read(), updated)) {
+        requireCurrentSession(options.sessionGuard);
+        response = await send(path, options, signal, updated.accessToken);
+      }
+    }
 
-      const body = await readBody(response);
-      requireCurrentSession(replyGuard);
-      if (!response.ok) throw new ApiError(response.status, messageOf(body, response.status));
-      return body as T;
-    },
+    const body = await readBody(response);
+    requireCurrentSession(replyGuard);
+    if (!response.ok) throw new ApiError(response.status, messageOf(body, response.status));
+    return body as T;
+  }
+
+  return {
+    request: <T>(path: string, options: RequestOptions = {}) => within(options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      (signal) => attempt<T>(path, options, signal), options.signal),
   };
 }

@@ -41,7 +41,7 @@ test('uploads an avatar to the backend using multipart instead of native storage
   await expect(uploadImage({ request }, asset, 'avatar-images', 1, 'http://100.64.135.10:8088/'))
     .resolves.toBe('http://100.64.135.10:8088/api/photos/123.jpg');
   expect(request).toHaveBeenCalledWith('api/photos/avatar-images', {
-    method: 'POST', body: expect.any(FormData),
+    method: 'POST', body: expect.any(FormData), timeoutMs: 120_000,
   });
 });
 
@@ -49,6 +49,6 @@ test('sends a recipe photo directly to the recognition API', async () => {
   const request = jest.fn().mockResolvedValue({ ingredients: [] });
   await expect(recognizePhoto({ request }, asset, 1)).resolves.toEqual({ ingredients: [] });
   expect(request).toHaveBeenCalledWith('recipe-builder/vision/recognize-photo', {
-    method: 'POST', body: expect.any(FormData),
+    method: 'POST', body: expect.any(FormData), timeoutMs: 120_000,
   });
 });

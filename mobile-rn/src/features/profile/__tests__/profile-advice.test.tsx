@@ -59,7 +59,7 @@ test.each([
   const before = reads();
   fireEvent(toggle(), 'valueChange', false);
   await settle();
-  expect(mockRequest).toHaveBeenCalledWith('api/advice/consent', { method: 'PUT', body: { allowed: false } });
+  expect(mockRequest).toHaveBeenCalledWith('api/advice/consent', expect.objectContaining({ method: 'PUT', body: { allowed: false } }));
   expect(reads()).toBe(before + 1);
   expect(toggle().props.value).toBe(false);
 });
