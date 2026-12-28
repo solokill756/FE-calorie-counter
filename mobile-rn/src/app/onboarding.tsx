@@ -6,7 +6,10 @@ import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Body, Card, colors, Field, type MaterialIconName, Message, Screen, SectionTitle } from '../components/ui';
 import {
-  activityOptions, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
+  choices, formatNumber as format, parseNumber as parse, same, splitTyped, toggled, unique, validAge, validHeight, validKg,
+} from '../features/account/form-values';
+import {
+  activityLevels, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
 } from '../features/account/onboarding';
 import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
 import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
@@ -16,22 +19,11 @@ import type { GoalType } from '../features/profile/api';
 
 const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
 
-const parse = (value: string) => /^\d+([.,]\d+)?$/.test(value.trim()) ? Number(value.trim().replace(',', '.')) : NaN;
-const format = (value: number | null | undefined, language: LabelLanguage) =>
-  value ? String(value).replace('.', language === 'vi' ? ',' : '.') : '';
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const unique = (values: string[]) => values.filter((value, index) => values.findIndex((other) => same(value, other)) === index);
 // An empty stored list may mean "never asked", so it is not taken as "none".
 const answered = (values: string[] | undefined, stored: (value: string) => string | string[]) =>
   values?.length ? unique(values.flatMap(stored)) : null;
-const validKg = (value: string) => parse(value) >= 20 && parse(value) <= 400;
-/** The offered options, then the chosen values that are not among them. */
-const choices = (options: readonly string[], selected: string[] | null) =>
-  unique([...options, ...(selected ?? [])]);
 const toggle = (selected: string[] | null, value: string) => {
-  const values = selected ?? [];
-  const next = values.some((item) => same(item, value))
-    ? values.filter((item) => !same(item, value)) : [...values, value];
+  const next = toggled(selected ?? [], value);
   return next.length ? next : null;
 };
 
@@ -77,26 +69,26 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValuesOf));
   const [otherAllergy, setOtherAllergy] = useState('');
   const [selectedConditions, setConditions] = useState(
-    () => answered(draft?.conditionTypes, (value) => conditions.find(([key]) => same(key, value))?.[0] ?? value));
+    () => answered(draft?.conditionTypes, (value) => conditions.find((key) => same(key, value)) ?? value));
 
   const age = ageText ?? format(draft?.age, language);
   const height = heightText ?? format(draft?.heightCm, language);
   const weight = weightText ?? format(draft?.currentWeightKg, language);
   const goalWeight = goalWeightText ?? format(draft?.goalWeightKg, language);
-  const validAge = /^\d+$/.test(age.trim()) && parse(age) >= 1 && parse(age) <= 130;
-  const validHeight = parse(height) >= 1 && parse(height) <= 300;
-  const validWeight = validKg(weight);
-  const validGoalWeight = !goalWeight.trim() || validKg(goalWeight);
-  const invalidNumber = (age.trim() && !validAge) || (height.trim() && !validHeight) ||
-    (weight.trim() && !validWeight) || !validGoalWeight;
-  const minor = validAge && parse(age) < adultAge;
+  const ageOk = validAge(age);
+  const heightOk = validHeight(height);
+  const weightOk = validKg(weight);
+  const goalWeightOk = !goalWeight.trim() || validKg(goalWeight);
+  const invalidNumber = (age.trim() && !ageOk) || (height.trim() && !heightOk) ||
+    (weight.trim() && !weightOk) || !goalWeightOk;
+  const minor = ageOk && parse(age) < adultAge;
   const losingAsMinor = minor && chosenGoal === 'weight_loss';
   const goalType: GoalType = losingAsMinor ? 'maintenance' : chosenGoal;
-  const lowGoalAsMinor = minor && validWeight && parse(goalWeight) < parse(weight);
+  const lowGoalAsMinor = minor && weightOk && parse(goalWeight) < parse(weight);
   // Only the sentences wait for the age to be finished ("3" on the way to "35"), what is allowed does not.
   const typingAge = stepIndex === 1 && ageFocused && age.trim().length < 2;
 
-  const typed = otherAllergy.split(/[,、，・･]/).map((value) => value.trim()).filter(Boolean);
+  const typed = splitTyped(otherAllergy);
   const barriers = typed.length
     ? unique([...(allergies ?? []), ...typed.flatMap(allergyValuesOf)]) : allergies;
 
@@ -105,7 +97,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     goalWeightKg: goalWeight.trim() ? parse(goalWeight) : undefined,
     goalType, activityLevel, conditionTypes: selectedConditions ?? [], barriers: barriers ?? [],
   };
-  const bodyReady = Boolean(gender && validAge && validHeight && validWeight && validGoalWeight && !lowGoalAsMinor);
+  const bodyReady = Boolean(gender && ageOk && heightOk && weightOk && goalWeightOk && !lowGoalAsMinor);
   const healthReady = barriers !== null && selectedConditions !== null;
   const valid = Boolean(data.displayName && bodyReady && activityLevel && healthReady);
 
@@ -173,7 +165,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     },
     {
       ...copy.steps.activity, icon: 'directions-run', ready: Boolean(activityLevel),
-      content: activityOptions.map(([value]) => (
+      content: activityLevels.map((value) => (
         <Choice key={value} label={options.activity[value]} selected={activityLevel === value}
           onPress={() => setActivityLevel(value)} />
       )),
@@ -193,7 +185,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         <SectionTitle>{copy.conditions}</SectionTitle>
         <Choice label={copy.none} accessibilityLabel={copy.noConditions} selected={selectedConditions?.length === 0}
           onPress={() => setConditions([])} />
-        {choices(conditions.map(([value]) => value), selectedConditions).map((value) => (
+        {choices(conditions, selectedConditions).map((value) => (
           <Choice key={value} label={optionLabel(options.conditions, value)} multiple
             selected={selectedConditions?.includes(value) ?? false}
             onPress={() => setConditions(toggle(selectedConditions, value))} />

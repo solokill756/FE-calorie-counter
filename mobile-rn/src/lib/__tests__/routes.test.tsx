@@ -52,7 +52,7 @@ beforeEach(() => { mockProfile = signedIn; });
 function open(url: string, standIns: Record<string, () => ReactElement | null> = {}) {
   const screens = [
     '(auth)/welcome', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
-    'profile/index', 'profile/health', 'profile/goal', 'exercise/index', 'exercise/history', 'weight/form',
+    'profile/index', 'exercise/index', 'exercise/history', 'weight/form',
     'recipes/index', 'recipes/[id]', 'recipes/photo', 'pantry', 'nutrition', 'water', 'food/quick', 'food/my',
     'meals/index', 'food/search',
   ];
@@ -75,6 +75,7 @@ function settle() {
 
 test.each([
   '/pantry', '/recipes', '/recipes/3', '/recipes/photo', '/exercise', '/exercise/history', '/notifications', '/diary',
+  '/profile/goal', '/profile/health',
 ])('an old link to %s lands on the home tab', (url) => {
   const app = open(url);
   expect(app.getPathname()).toBe('/');

@@ -51,8 +51,6 @@ function Navigation() {
         {/* Only here: signed out or in setup, an unknown link must fall back to that first screen. */}
         <Stack.Screen name="+not-found" options={{ headerShown: false }} />
         <Stack.Screen name="profile/index" options={{ title: 'Profile' }} />
-        <Stack.Screen name="profile/health" options={{ title: 'Health profile' }} />
-        <Stack.Screen name="profile/goal" options={{ title: 'Goal' }} />
         <Stack.Screen name="add" options={{
           title: 'Add', presentation: 'formSheet', headerShown: false,
           sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 20,

@@ -1,15 +1,13 @@
 import type { LabelLanguage } from '../labels/language';
 import type { GoalType } from '../profile/api';
-import type { activityOptions, allergyNames, conditions, genderOptions } from './onboarding';
-
-type Keys<List extends readonly (readonly [string, string])[]> = List[number][0];
+import type { activityLevels, allergyNames, conditions, genderOptions } from './onboarding';
 
 type OptionsCopy = {
   sex: Record<(typeof genderOptions)[number], string>;
   goals: Record<GoalType, string>;
-  activity: Record<Keys<typeof activityOptions>, string>;
+  activity: Record<(typeof activityLevels)[number], string>;
   allergies: Record<(typeof allergyNames)[number], string>;
-  conditions: Record<Keys<typeof conditions>, string>;
+  conditions: Record<(typeof conditions)[number], string>;
   noConditionLimit: string;
 };
 

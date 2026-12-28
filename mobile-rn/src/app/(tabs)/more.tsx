@@ -12,7 +12,7 @@ import { features } from '../../lib/features';
 
 const destinations = [
   { label: 'Profile', icon: 'person-outline', href: '/profile' },
-  { label: 'Goal', icon: 'flag', href: '/profile/goal' },
+  { label: 'Goal', icon: 'flag', href: '/profile?section=goal' },
   { label: 'Exercise', icon: 'fitness-center', href: '/exercise', hidden: !features.exercise },
   { label: 'Pantry', icon: 'inventory-2', href: '/pantry', hidden: !features.cooking },
   { label: 'Recipes', icon: 'restaurant-menu', href: '/recipes', hidden: !features.cooking },

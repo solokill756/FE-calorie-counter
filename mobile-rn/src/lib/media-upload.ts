@@ -3,6 +3,7 @@ import * as picker from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { createRecipeApi, type Detection } from '../features/recipes/api';
 import type { ApiClient } from './api-client';
+import { SLOW_ANSWER_MS } from './time-limit';
 
 export async function pickImage(source: 'camera' | 'library') {
   if (source === 'camera') {
@@ -44,6 +45,7 @@ export async function uploadImage(
     const { path } = await api.request<{ path: string }>(`api/photos/${folder}`, {
       method: 'POST',
       body: photoForm(asset),
+      timeoutMs: SLOW_ANSWER_MS,
     });
     return apiUrl.replace(/\/+$/, '') + '/' + path;
   }
@@ -60,6 +62,7 @@ export async function recognizePhoto(api: ApiClient, asset: ImagePickerAsset, ow
     return api.request<{ ingredients: Detection[] }>('recipe-builder/vision/recognize-photo', {
       method: 'POST',
       body: photoForm(asset),
+      timeoutMs: SLOW_ANSWER_MS,
     });
   }
   const url = await uploadImage(api, asset, 'ingredient-images', ownerId);

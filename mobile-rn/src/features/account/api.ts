@@ -27,6 +27,8 @@ export type UserProfile = {
   nutritionalThresholds?: { nutrient: string; minAmount?: number | null; maxAmount?: number | null; unit?: string }[];
   nutritionTargets?: {
     targetCalories: number;
+    /** True when the person typed the calories. */
+    customCalories?: boolean;
     proteinG: number;
     carbsG: number;
     fatG: number;
@@ -91,7 +93,8 @@ export function createAccountApi(api: ApiClient, store: SessionStore, isCurrent?
     },
     async deleteAccount() {
       // The server's success still counts when the session ends before the reply arrives.
-      await api.request('users/me', { method: 'DELETE', acceptLateReply: true });
+      // Removing everything takes the server a while.
+      await api.request('users/me', { method: 'DELETE', acceptLateReply: true, timeoutMs: 60_000 });
       await store.clear(isCurrent);
     },
     async signIn(credentials: Credentials) {

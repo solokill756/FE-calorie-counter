@@ -1,5 +1,5 @@
 import { ApiError, type ApiClient } from '../../lib/api-client';
-import { within } from '../../lib/within';
+import { within } from '../../lib/time-limit';
 import { createDiaryApi, type Diary } from './api';
 
 const READ_TIMEOUT_MS = 10_000;

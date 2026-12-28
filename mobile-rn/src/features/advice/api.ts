@@ -1,5 +1,5 @@
 import type { ApiClient } from '../../lib/api-client';
-import { within } from '../../lib/within';
+import { within } from '../../lib/time-limit';
 import type { LabelLanguage } from '../labels/language';
 import type { AdviceFeedback, AdviceView } from './types';
 

@@ -8,8 +8,8 @@ import More from '../../app/(tabs)/more';
 import Welcome from '../../app/(auth)/welcome';
 import Add from '../../app/add';
 import SearchFood from '../../app/food/search';
-import HealthProfile from '../../app/profile/health';
 import { createDiaryApi } from '../../features/diary/api';
+import { HealthSection } from '../../features/profile/health-section';
 import { RecipeJobProvider, useRecipeJob } from '../../features/recipes/jobs';
 import { features } from '../features';
 
@@ -90,8 +90,8 @@ test('food search has no nutrient filters, recipes tab or community switch', asy
 });
 
 test('the health profile does not ask for meal calorie splits', () => {
-  show(<HealthProfile />);
-  expect(screen.getByRole('button', { name: 'Save health profile' })).toBeOnTheScreen();
+  show(<HealthSection profile={mockProfile} report={jest.fn()} />);
+  expect(screen.getByRole('button', { name: 'Save health details' })).toBeOnTheScreen();
   expect(screen.queryByLabelText('Breakfast (%)')).toBeNull();
   expectNothingHidden();
 });
