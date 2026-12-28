@@ -56,6 +56,14 @@ function MealForm({ value }: { value?: SavedMeal }) {
     queryFn: () => createDiaryApi(api).searchFoods(query, 1),
   });
 
+  /** Into the list at once; reading all its pages again must not hold up the form. */
+  async function keep(item: SavedMeal) {
+    setSaved(item);
+    await client.cancelQueries({ queryKey: ['meals'] });
+    void client.invalidateQueries({ queryKey: ['meals'] });
+    client.setQueryData<{ items: SavedMeal[] }>(['meals'],
+      (list) => list && { ...list, items: [item, ...list.items.filter(({ id }) => id !== item.id)] });
+  }
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const update = useMutation({
@@ -64,18 +72,14 @@ function MealForm({ value }: { value?: SavedMeal }) {
       return service.saveMeal({ name: name.trim(), directions, imageUrl }, saved?.id);
     },
     onSuccess: async (item) => {
-      setSaved(item);
       setImage(undefined);
-      await client.invalidateQueries({ queryKey: ['meals'] });
+      await keep(item);
     },
     onSettled: () => { saving.current = false; },
   });
   const modifyItem = useMutation({
     mutationFn: (operation: () => Promise<SavedMeal>) => operation(),
-    onSuccess: async (updated) => {
-      setSaved(updated);
-      await client.invalidateQueries({ queryKey: ['meals'] });
-    },
+    onSuccess: keep,
   });
   const quantity = Number(amount.replace(',', '.'));
   const photo = image?.uri ?? saved?.imageUrl;

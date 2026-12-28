@@ -79,10 +79,11 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     const amount = amountOf(draft[key]);
     return amount !== undefined && !(Number.isFinite(amount) && amount >= 0);
   });
-  // The server skips what is missing or null in an edit, so a saved number can be changed but not removed.
-  const emptied = nutrientFields.filter(([key]) => savedText(saved, key) && !draft[key].trim());
   // Lists would show calories worked out from the macros, while the diary would get the saved 0.
   const needsCalories = !draft.calories.trim() && macros.some(positive);
+  // The server skips what is missing or null in an edit, so a saved number can be changed but not removed.
+  const emptied = nutrientFields.filter(([key]) => savedText(saved, key) && !draft[key].trim() &&
+    !(key === 'calories' && needsCalories));
   const zeros = saved || needsCalories ? [] : mainNutrientFields.filter(([key]) => zeroWhenEmpty.includes(key) && !draft[key].trim());
   const notPositive = [['servingSize', 'Serving size'], ['servingsPerContainer', 'Servings per container']]
     .filter(([key]) => !positive(key)).map(([, label]) => label).join(', ');

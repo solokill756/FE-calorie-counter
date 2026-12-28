@@ -358,6 +358,15 @@ describe('the food form', () => {
     expect(await savedBody('POST')).toMatchObject({ calories: 160, totalCarbohydratesG: 40 });
   });
 
+  test('emptied calories next to macros only ask for calories', async () => {
+    show(<MyFood />, { edit: '1' });
+    fireEvent.changeText(await screen.findByLabelText('Calories (kcal)'), '');
+    expect(screen.getByText('Enter the calories too: this food has protein, carbs or fat.')).toBeOnTheScreen();
+    expect(screen.queryByText(/stay as they were/)).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Protein (g)'), '');
+    expect(screen.getByText(/stay as they were: Calories, Protein\./)).toBeOnTheScreen();
+  });
+
   test('says which empty fields are saved as 0, only for a new food', async () => {
     show(<MyFood />, { edit: 'new' });
     expect(screen.getByText('Left empty, these are saved as 0: Calories, Protein, Fat, Carbs, Salt, Fiber.')).toBeOnTheScreen();
@@ -510,4 +519,31 @@ test('a new meal gets its ingredients in the same form', async () => {
   fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
   expect(await screen.findByText('1.5 bowl')).toBeOnTheScreen();
   expect(sent('POST', 'api/Meal/3/items')[0][1].body).toEqual({ foodId: 1, quantity: 1.5 });
+});
+
+test('the meal form does not wait for the meal list, and opens again with the saved values', async () => {
+  show(<><SearchFood /><SavedMeals /></>, { edit: '1' });
+  fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+  await screen.findByRole('button', { name: mealRow });
+  const egg = { id: 9, foodId: 1, quantity: 1, unit: 'bowl', food: rice };
+  // The list never answers again.
+  serve((path, options) => {
+    if (path === 'api/Meal/1/items/9') return { ...meals[0], name: 'Egg rice', items: [{ ...egg, quantity: 2 }] };
+    if (path === 'api/Meal/1' && options?.method) return { ...meals[0], name: 'Egg rice', items: [egg] };
+    return path.startsWith('api/Meal') ? new Promise(() => undefined) : undefined;
+  });
+  fireEvent.changeText(await screen.findByLabelText('Meal name'), 'Egg rice');
+  press('Save meal');
+  expect(await screen.findByText('1 bowl')).toBeOnTheScreen();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save meal' })).toBeEnabled());
+  expect(screen.getByRole('button', { name: 'Egg rice, Meal, 230 kcal' })).toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Quantity for next add or update'), '2');
+  press('Update quantity');
+  expect(await screen.findByText('2 bowl')).toBeOnTheScreen();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save meal' })).toBeEnabled());
+  screen.unmount();
+  await settle();
+  show(<SavedMeals />, { edit: '1' });
+  expect(screen.getByLabelText('Meal name').props.value).toBe('Egg rice');
+  expect(screen.getByText('2 bowl')).toBeOnTheScreen();
 });
