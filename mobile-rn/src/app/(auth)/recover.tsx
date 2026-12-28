@@ -106,7 +106,7 @@ export default function Recover() {
           <Message error={sendError} />
           <Action title={send.isPending ? t.sending : t.send}
             disabled={!email.trim() || send.isPending} onPress={() => send.mutate()} />
-          <Action title={t.haveCode} variant="text" disabled={send.isPending} onPress={() => setEnterCode(true)} />
+          <Action title={t.haveCode} variant="text" disabled={send.isPending} onPress={() => { send.reset(); setEnterCode(true); }} />
         </>}
       </Screen>
     </SafeAreaView>

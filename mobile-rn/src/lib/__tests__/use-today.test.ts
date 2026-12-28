@@ -34,6 +34,20 @@ it('catches up when the app comes back to the foreground', () => {
   expect(jest.getTimerCount()).toBe(1);
 });
 
+it('is not a day late when midnight passes before the timer is set', () => {
+  watchAppState();
+  let rendered = false;
+  const { result } = renderHook(() => {
+    const today = useTodayKey();
+    if (!rendered) jest.setSystemTime(new Date(2027, 0, 1, 0, 0, 1));
+    rendered = true;
+    return today;
+  });
+  act(() => { jest.advanceTimersByTime(1); });
+  expect(result.current).toBe('2027-01-01');
+  expect(jest.getTimerCount()).toBe(1);
+});
+
 it('leaves no timer and no listener behind', () => {
   const app = watchAppState();
   renderHook(() => useTodayKey()).unmount();

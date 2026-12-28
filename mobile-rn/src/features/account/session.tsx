@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
-import { ApiError, bindApiToSession, createApiClient, type ApiClient } from '../../lib/api-client';
+import { bindApiToSession, createApiClient, type ApiClient } from '../../lib/api-client';
 import { createSessionStore } from '../../lib/session-store';
 import { createAccountApi, type UserProfile } from './api';
 
@@ -39,13 +39,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const scoped = useMemo(() => {
     const isCurrent = () => services.epoch.value === generation;
     const api = bindApiToSession(services.api, isCurrent);
-    // Sent unbound: the server's success still counts when the session ends before the reply arrives.
-    // The store is cleared only if the session is still the one that asked.
-    async function deleteAccount() {
-      if (!isCurrent()) throw new ApiError(401, 'Session changed. Please sign in again.');
-      await createAccountApi(services.api, services.store, isCurrent).deleteAccount();
-    }
-    return { api, isCurrent, account: { ...createAccountApi(api, services.store, isCurrent), deleteAccount } };
+    return { api, isCurrent, account: createAccountApi(api, services.store, isCurrent) };
   }, [services, generation]);
 
   async function restore() {

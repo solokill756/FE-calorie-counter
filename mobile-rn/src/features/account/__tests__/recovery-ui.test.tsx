@@ -154,6 +154,17 @@ describe('forgotten password, the fine print', () => {
     expect(await screen.findByText(minute)).toBeOnTheScreen();
   });
 
+  it('does not carry a failed send over to the code field', async () => {
+    server.offline = true;
+    await open(<Recover />);
+    requestCode();
+    const failed = 'Could not connect. Check your network and try again.';
+    expect(await screen.findByText(failed)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'I already have a code' }));
+    expect(await screen.findByLabelText('Reset code')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+  });
+
   it('drops the wrong-code error when the code is typed again', async () => {
     server.resetStatus = 400;
     mockParams.token = 'code-from-mail';
@@ -243,6 +254,27 @@ describe('deleting the account', () => {
     release();
     await act(async () => { expect(await outcome).toBe('deleted'); });
     expect(session.profile?.displayName).toBe('Minh');
+    expect(mockStored.get('calorie-counter.session')).toContain('"b"');
+  });
+
+  it('never deletes with the token of someone who is just signing in', async () => {
+    signedIn();
+    await open(<Probe />);
+    await waitFor(() => expect(session.profile?.id).toBe(7));
+    const lan = session.account;
+    let finishWriting = () => undefined as void;
+    jest.mocked(SecureStore.setItemAsync).mockImplementationOnce((key, value) => new Promise<void>((resolve) => {
+      finishWriting = () => { mockStored.set(key, value); resolve(); };
+    }));
+    let signingIn = Promise.resolve();
+    await act(async () => { signingIn = session.signIn('minh@example.com', 'password'); });
+    expect(SecureStore.setItemAsync).toHaveBeenCalled();
+
+    const outcome = lan.deleteAccount().then(() => 'deleted', (error: Error) => error.message);
+    await act(async () => { finishWriting(); await signingIn; });
+
+    expect(await outcome).toContain('Session changed');
+    expect(deletions()).toHaveLength(0);
     expect(mockStored.get('calorie-counter.session')).toContain('"b"');
   });
 
