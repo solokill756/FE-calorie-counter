@@ -5,11 +5,12 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
+import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
-import { nutrientFields } from '../features/nutrition/fields';
+import { mainNutrients, nutrientFields } from '../features/nutrition/fields';
+import { saltG } from '../features/nutrition/salt';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
 const sections = ['Calories', 'Nutrients', 'Macros'] as const;
@@ -21,8 +22,10 @@ const macroRows = [
   { label: 'Carbs', key: 'totalCarbs', targetKey: 'carbsG', color: '#E65100', energyPerGram: 4 },
   { label: 'Fat', key: 'totalFat', targetKey: 'fatG', color: '#6A1B9A', energyPerGram: 9 },
 ] as const;
-type NutrientKey = (typeof nutrientFields)[number][1];
-const thresholdNames: Partial<Record<NutrientKey, string>> = {
+type TotalKey = (typeof nutrientFields)[number][1];
+const mainRows = mainNutrients.flatMap((main) => nutrientFields.filter(([key]) => key === main));
+const otherRows = nutrientFields.filter(([key]) => !mainNutrients.includes(key));
+const thresholdNames: Partial<Record<TotalKey, string>> = {
   totalCarbs: 'carbs', totalProtein: 'protein', totalFat: 'fat',
   totalSodiumMg: 'sodium', totalDietaryFibersG: 'fiber', totalSugarsG: 'sugars',
   totalSaturatedFatG: 'saturatedfat', totalCholesterolMg: 'cholesterol', totalPotassiumMg: 'potassium',
@@ -77,6 +80,7 @@ export default function Nutrition() {
   const [end, setEnd] = useState(() => localDateKey(new Date()));
   const [week, setWeek] = useState(false);
   const [section, setSection] = useState<(typeof sections)[number]>('Calories');
+  const [showAll, setShowAll] = useState(false);
   const start = week ? nextDate(end, -6) : end;
   const data = useQuery({
     queryKey: ['nutrition', start, end],
@@ -101,7 +105,7 @@ export default function Nutrition() {
   const reports = data.data ?? [];
   const periodDays = week ? 7 : 1;
   const dailyGoal = targets?.targetCalories;
-  const total = (key: NutrientKey) => Math.round(reports.reduce((sum, day) =>
+  const total = (key: TotalKey) => Math.round(reports.reduce((sum, day) =>
     sum + (Number(day[key]) || 0), 0) * 100) / 100;
   const calorieTotal = total('totalCalories');
   const macroValues = macroRows.map((row) => {
@@ -116,7 +120,10 @@ export default function Nutrition() {
   });
   const maxCalories = Math.max(1, dailyGoal ?? 0, ...calorieBars.map(({ value }) => value));
 
-  function nutrientGoal(key: NutrientKey, unit: string) {
+  function nutrientGoal(key: TotalKey, unit: string) {
+    if (key === 'totalCalories') {
+      return dailyGoal ? { value: dailyGoal * periodDays, kind: 'target' as const } : undefined;
+    }
     const lookup = thresholdNames[key];
     const rule = lookup && profile?.nutritionalThresholds?.find((threshold) =>
       thresholdName(threshold.nutrient) === lookup && (!threshold.unit || threshold.unit.toLowerCase() === unit));
@@ -173,20 +180,24 @@ export default function Nutrition() {
           <Text style={styles.tableCell}>Goal</Text>
           <Text style={styles.tableCell}>Left</Text>
         </View>
-        {nutrientFields.slice(1).map(([, key, label, unit]) => {
+        {(showAll ? [...mainRows, ...otherRows] : mainRows).map(([, key, label, unit]) => {
+          // Salt is what Japanese labels and limits use; the server counts milligrams of sodium.
+          const salt = key === 'totalSodiumMg';
+          const show = (value: number) => salt ? saltG(value).toFixed(1) + ' g' : amountLabel(value, unit);
           const amount = total(key);
           const goal = nutrientGoal(key, unit);
           return <View key={key} style={styles.tableRow}>
-            <Text style={styles.tableName}>{label}</Text>
+            <Text style={styles.tableName}>{salt ? 'Salt' : label}</Text>
             <Text style={[styles.tableCell, goal?.kind === 'max' && amount > goal.value && styles.overLimit]}>
-              {amountLabel(amount, unit)}
+              {show(amount)}
             </Text>
             <Text style={styles.tableCell}>{goal
-              ? (goal.kind === 'max' ? '≤' : goal.kind === 'min' ? '≥' : '') + amountLabel(goal.value, unit)
+              ? (goal.kind === 'max' ? '≤' : goal.kind === 'min' ? '≥' : '') + show(goal.value)
               : '—'}</Text>
-            <Text style={styles.tableCell}>{goal ? amountLabel(Math.max(0, goal.value - amount), unit) : '—'}</Text>
+            <Text style={styles.tableCell}>{goal ? show(Math.max(0, goal.value - amount)) : '—'}</Text>
           </View>;
         })}
+        <Action title={showAll ? 'Show main only' : 'Show all'} variant="text" onPress={() => setShowAll(!showAll)} />
       </Card>}
       {reports.length > 0 && section === 'Macros' && <Card>
         <SectionTitle icon="pie-chart">Macros</SectionTitle>
