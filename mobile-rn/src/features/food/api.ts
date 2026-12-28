@@ -17,6 +17,7 @@ export type FoodDetails = {
   servingsPerContainer?: number;
 } & Partial<Record<string, string | number | null>>;
 type FoodInput = Omit<FoodDetails, 'id'> & { category: string };
+type MealInput = { name: string; directions?: string; imageUrl?: string };
 
 const mealNutrients = {
   calories: 'calories', totalCarbohydratesG: 'carbs', proteinG: 'protein', totalFatG: 'fat',
@@ -74,35 +75,37 @@ export function createFoodApi(api: ApiClient) {
     listMyFoods: () => allPages((page) => api.request<{ items: FoodDetails[]; total?: number }>('api/Food', {
       query: { mineOnly: true, page, pageSize: 100, includeAll: true },
     })),
-    saveFood: (body: FoodInput, id?: number) => api.request<FoodDetails>(id ? `api/Food/${id}` : 'api/Food', {
+    /** A new one can have a request id, of which the server makes one food only. The same goes for the others below. */
+    saveFood: (body: FoodInput & { requestId?: string }, id?: number) => api.request<FoodDetails>(id ? `api/Food/${id}` : 'api/Food', {
       method: id ? 'PUT' : 'POST', body,
     }),
     deleteFood: (id: number) => api.request<void>(`api/Food/${id}`, { method: 'DELETE' }),
     listMeals: () => allPages((page) => api.request<{ items: SavedMeal[]; total?: number }>('api/Meal', {
       query: { page, pageSize: 100 },
     })),
-    copyPreviousMeal: (name: string) => api.request<SavedMeal>('api/Meal/copy-previous', {
-      method: 'POST', body: { name },
+    copyPreviousMeal: (name: string, requestId?: string) => api.request<SavedMeal>('api/Meal/copy-previous', {
+      method: 'POST', body: { name, requestId },
     }),
     getMeal: (id: number) => api.request<SavedMeal>(`api/Meal/${id}`),
-    saveMeal: (body: { name: string; directions?: string; imageUrl?: string }, id?: number) =>
+    saveMeal: (body: MealInput & { requestId?: string }, id?: number) =>
       api.request<SavedMeal>(id ? `api/Meal/${id}` : 'api/Meal', { method: id ? 'PUT' : 'POST', body }),
     deleteMeal: (id: number) => api.request<void>(`api/Meal/${id}`, { method: 'DELETE' }),
-    addMealItem: (id: number, foodId: number, quantity: number) =>
-      api.request<SavedMeal>(`api/Meal/${id}/items`, { method: 'POST', body: { foodId, quantity } }),
+    addMealItem: (id: number, foodId: number, quantity: number, requestId?: string) =>
+      api.request<SavedMeal>(`api/Meal/${id}/items`, { method: 'POST', body: { foodId, quantity, requestId } }),
     updateMealItem: (id: number, itemId: number, quantity: number) =>
       api.request<SavedMeal>(`api/Meal/${id}/items/${itemId}`, { method: 'PUT', body: { quantity } }),
     removeMealItem: (id: number, itemId: number) =>
       api.request<SavedMeal>(`api/Meal/${id}/items/${itemId}`, { method: 'DELETE' }),
-    quickAdd: (date: string, meal: Meal, input: QuickAdd) =>
-      api.request<void>('api/LogFood', { method: 'POST', body: {
-        ...input, loggedOn: date, LoggedAt: parseLocalDate(date)?.toISOString(), meal, type: 'quickAdd',
+    /** `at` has the time of now unless it is given, which a repeat needs to be the same. */
+    quickAdd: (date: string, meal: Meal, input: QuickAdd, requestId?: string, at = parseLocalDate(date)) =>
+      api.request<{ id: number }>('api/LogFood', { method: 'POST', body: {
+        ...input, loggedOn: date, LoggedAt: at?.toISOString(), meal, type: 'quickAdd', requestId,
       } }),
-    logMeal: (date: string, meal: Meal, value: SavedMeal, quantity: number) =>
-      api.request<void>('api/LogFood', { method: 'POST', body: {
-        mealId: value.id, meal, loggedOn: date, LoggedAt: parseLocalDate(date)?.toISOString(),
+    logMeal: (date: string, meal: Meal, value: SavedMeal, quantity: number, requestId?: string, at = parseLocalDate(date)) =>
+      api.request<{ id: number }>('api/LogFood', { method: 'POST', body: {
+        mealId: value.id, meal, loggedOn: date, LoggedAt: at?.toISOString(),
         foodName: value.name, type: 'regular', numberOfServings: quantity, servingSize: 1, unit: 'meal',
-        ...scaledMealNutrients(value, quantity),
+        ...scaledMealNutrients(value, quantity), requestId,
       } }),
   };
 }

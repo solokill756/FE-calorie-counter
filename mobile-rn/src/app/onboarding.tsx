@@ -17,6 +17,7 @@ import { useSession } from '../features/account/session';
 import { showNumber } from '../features/diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
 import type { GoalType } from '../features/profile/api';
+import { refusalText } from '../features/profile/profile-copy';
 
 const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
 
@@ -215,7 +216,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
           <Message error={copy.calculateError} />
           <Action title={copy.retry} variant="outline" onPress={() => void preview.refetch()} />
         </>}
-        {save.error && <Message error={copy.saveError} />}
+        {save.error && <Message error={refusalText(language, save.error) ?? copy.saveError} />}
         {save.isSuccess && sessionError && <Message error={copy.reloadError} />}
       </>,
     },

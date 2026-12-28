@@ -19,7 +19,7 @@ import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
 import { ownLevels } from '../../features/nutrition/own-levels';
 import { saltG } from '../../features/nutrition/salt';
-import { createWaterApi, waterArrived } from '../../features/water/api';
+import { isCounted, useAddWater, type Glass } from '../../features/water/use-add-water';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -86,12 +86,9 @@ export default function Today() {
   // Kept by day, so a note that is being written stays with its day at midnight.
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const remove = useRemoveEntry();
+  const sendWater = useAddWater();
   const addWater = useMutation({
-    mutationFn: ({ day, before }: { day: string; before?: number }) => confirmSave({
-      api, day,
-      save: () => createWaterApi(api).add(GLASS_ML, day),
-      arrived: (diary) => waterArrived(diary, before, before === undefined ? undefined : before + GLASS_ML),
-    }),
+    mutationFn: (glass: Glass) => sendWater.add(glass),
     onSettled: (_data, error, { day }) => refreshAfterSave(error, Promise.all([
       client.invalidateQueries({ queryKey: ['water'] }), refreshDiaryViews(client, day),
     ])),
@@ -116,10 +113,12 @@ export default function Today() {
   const note = drafts[date] ?? savedNote;
   const heldByNote = useHeldDay(date, isToday, note.trim() !== savedNote);
 
+  const ownWater = addWater.variables?.day === date;
+  const counted = ownWater && isCounted(addWater.error, addWater.variables, known(data?.waterLog?.amountMl));
   const failures = [
     remove.isError && { of: 'remove', day: remove.variables.day, text: failureText(language, remove.error, 'remove') },
     copy.isError && { of: 'copy', day: copy.variables.day, text: failureText(language, copy.error, 'copy') },
-    addWater.isError && { of: 'water', day: addWater.variables.day, text: failureText(language, addWater.error) },
+    addWater.isError && !counted && { of: 'water', day: addWater.variables.day, text: failureText(language, addWater.error) },
     saveNote.isError && { of: 'note', day: saveNote.variables.day, text: failureText(language, saveNote.error) },
   ].filter((failure) => failure !== false);
   const failureOf = (of: string) => failures.find((failure) => failure.of === of && failure.day === date)?.text;
@@ -151,7 +150,8 @@ export default function Today() {
   function addGlass() {
     if (addingWater.current) return;
     addingWater.current = true;
-    addWater.mutate({ day: date, before: known(data?.waterLog?.amountMl) },
+    if (counted) sendWater.forget();
+    addWater.mutate({ day: date, amountMl: GLASS_ML, before: known(data?.waterLog?.amountMl) },
       { onSettled: () => { addingWater.current = false; } });
   }
 
@@ -204,7 +204,7 @@ export default function Today() {
               onCopy={(entries) => copy.start({ day: date, meal, entries })} />}
           </Card>)}
           <WaterRow date={date} water={data.waterLog} language={language} saving={addWater.isPending}
-            failure={failureOf('water')} onAdd={addGlass} />
+            failure={failureOf('water')} counted={counted || (ownWater && addWater.data === 'there')} onAdd={addGlass} />
           <Card>
             <Field label={t.notes} value={note} multiline maxLength={2000}
               onChangeText={(text) => setDrafts((all) => ({ ...all, [date]: text }))} />

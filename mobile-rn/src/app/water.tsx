@@ -12,9 +12,12 @@ import { failureText, keyDay, showNumber, todayCopy } from '../features/diary/to
 import { useLabelLanguage } from '../features/labels/language';
 import { hasCondition } from '../features/nutrition/own-levels';
 import { createWaterApi, waterArrived, type WaterLog } from '../features/water/api';
+import { isCounted, useAddWater, type Glass, type WaterOutcome } from '../features/water/use-add-water';
 import { waterCopy } from '../features/water/water-copy';
 import { nextDate, parseLocalDate } from '../lib/local-date';
 import { useTodayKey } from '../lib/use-today';
+
+type Change = Glass & { action: 'add' | 'set' };
 
 export default function Water() {
   const { api, profile } = useSession();
@@ -38,17 +41,20 @@ export default function Water() {
   const valid = amount.trim().length > 0 && Number.isInteger(value) && value >= 0;
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
+  const addWater = useAddWater();
   const save = useMutation({
-    mutationFn: ({ action, volume }: { action: 'add' | 'set'; volume: number }) => {
-      const before = client.getQueryData<WaterLog>(['water', entryDay])?.amountMl;
-      const added = before === undefined ? undefined : before + volume;
-      return confirmSave({
+    mutationFn: async ({ action, ...glass }: Change): Promise<WaterOutcome> => {
+      if (action === 'add') return addWater.add(glass);
+      await confirmSave({
         api, day: entryDay,
-        save: () => service[action](volume, entryDay),
-        arrived: (diary) => waterArrived(diary, before, action === 'set' ? volume : added),
+        save: () => service.set(glass.amountMl, entryDay),
+        arrived: (diary) => waterArrived(diary, glass.before, glass.amountMl),
       });
+      return 'added';
     },
-    onSuccess: () => {
+    onSuccess: (outcome) => {
+      // Nothing was added, which the open form says.
+      if (outcome === 'there') return;
       setAmount('');
       setShowEntry(false);
     },
@@ -59,6 +65,8 @@ export default function Water() {
       ]));
     },
   });
+  const counted = save.variables?.action === 'add'
+    && isCounted(save.error, save.variables, entryDay === date ? mealWater.data?.amountMl : undefined);
   const dayName = (key: string) => (parseLocalDate(key) && key !== today ? keyDay(language, key) : undefined);
   const formDay = dayName(entryDay);
   const entries = [...(history.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
@@ -66,10 +74,12 @@ export default function Water() {
   function submit(action: 'add' | 'set', volume: number) {
     if (saving.current) return;
     saving.current = true;
-    save.mutate({ action, volume });
+    if (counted) addWater.forget();
+    save.mutate({ action, day: entryDay, amountMl: volume, before: client.getQueryData<WaterLog>(['water', entryDay])?.amountMl });
   }
 
   function openEntry() {
+    if (counted) addWater.forget();
     save.reset();
     setAmount('');
     setCustom(false);
@@ -126,7 +136,9 @@ export default function Water() {
                 <Action title={t.setTotal} variant="outline" disabled={!valid || save.isPending}
                   onPress={() => submit('set', value)} />
               </>}
-              <Message error={save.error && failureText(language, save.error)} />
+              {counted || save.data === 'there'
+                ? <View accessibilityLiveRegion="polite"><Body>{words.waterCounted}</Body></View>
+                : <Message error={save.error && failureText(language, save.error)} />}
             </ScrollView>
           </SafeAreaView>
         </KeyboardAvoidingView>

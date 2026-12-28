@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { Alert, AppState, StyleSheet } from 'react-native';
 import Today from '../../../app/(tabs)/index';
@@ -14,6 +15,7 @@ const mockRequest = jest.fn();
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 let mockProfile: object;
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
@@ -64,6 +66,8 @@ beforeEach(async () => {
   // A Sunday.
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 12) });
   jest.clearAllMocks();
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   await AsyncStorage.clear();
   resetLanguageForTests();
   diaries = { '2026-12-27': eaten };
@@ -242,7 +246,7 @@ test('adds 200 ml to the day on screen, once, and opens the water history', asyn
   fireEvent.press(button('Thêm 200 ml nước'));
   fireEvent.press(button('Thêm 200 ml nước'));
   await waitFor(() => expect(button('Thêm 200 ml nước')).toBeDisabled());
-  expect(writes()).toEqual([['api/water-log/add', { method: 'POST', body: { amountMl: 200, date: '2026-12-26' } }]]);
+  expect(writes()).toEqual([['api/water-log/add', { method: 'POST', body: { amountMl: 200, date: '2026-12-26', requestId: 'request-1' } }]]);
   diaries['2026-12-26'] = { waterLog: { amountMl: 200, targetMl: 2000 } };
   await act(async () => { finish(); });
   expect(await screen.findByText('200 / 2.000 ml')).toBeOnTheScreen();
@@ -262,6 +266,36 @@ test('says so when water could not be saved, and lets it be tried again', async 
   await waitFor(() => expect(button('Thêm 200 ml nước')).toBeEnabled());
   fireEvent.press(button('Thêm 200 ml nước'));
   await waitFor(() => expect(writes()).toHaveLength(2));
+  // Nobody knows whether the first one arrived, so it is the same request.
+  expect(writes()[1]).toEqual(writes()[0]);
+});
+
+test('water with a lost answer and an unknown total is counted once, says so, and the next tap adds more', async () => {
+  let total = 600;
+  const seen = new Set<unknown>();
+  answerSave = async () => {
+    const { requestId } = mockRequest.mock.lastCall![1].body;
+    if (!seen.has(requestId)) total += 200;
+    seen.add(requestId);
+    diaries['2026-12-27'] = { ...eaten, waterLog: { amountMl: total, targetMl: 2000 } };
+    if (writes().length === 1) throw new TypeError('Network request failed');
+  };
+  diaries['2026-12-27'] = { ...eaten, waterLog: null };
+  await open();
+  const tap = async (count: number) => {
+    fireEvent.press(button('Thêm 200 ml nước'));
+    await waitFor(() => expect(writes()).toHaveLength(count));
+    await waitFor(() => expect(button('Thêm 200 ml nước')).toBeEnabled());
+  };
+  const counted = 'Nước của lần bấm trước đã được tính một lần. Bấm lại nếu bạn muốn thêm nữa.';
+  await tap(1);
+  expect(await screen.findByText(todayCopy.vi.saveUnknown)).toBeOnTheScreen();
+  await tap(2);
+  expect(await screen.findByText(counted)).toBeOnTheScreen();
+  expect(total).toBe(800);
+  await tap(3);
+  expect(await screen.findByText('1.000 / 2.000 ml')).toBeOnTheScreen();
+  expect(screen.queryByText(counted)).toBeNull();
 });
 
 test('has no button to complete the day and still edits the note of a completed one', async () => {

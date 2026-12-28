@@ -10,6 +10,7 @@ export const unstable_settings = { initialRouteName: 'welcome' };
 export default function AuthLayout() {
   const { language } = useLabelLanguage();
   const t = authCopy[language];
+  const { recover } = accountCopy[language];
   return (
     <Stack screenOptions={{
       headerStyle: { backgroundColor: colors.surface },
@@ -24,7 +25,10 @@ export default function AuthLayout() {
       <Stack.Screen name="welcome" options={{ headerShown: false }} />
       <Stack.Screen name="sign-in" options={{ title: t.signIn.title }} />
       <Stack.Screen name="register" options={{ title: t.register.title }} />
-      <Stack.Screen name="recover" options={{ title: accountCopy[language].recover.forgotTitle }} />
+      <Stack.Screen name="recover" options={({ route }) => ({
+        // The link in the mail opens the second step.
+        title: (route.params as { token?: string } | undefined)?.token ? recover.resetTitle : recover.forgotTitle,
+      })} />
     </Stack>
   );
 }

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import Water from '../../../app/water';
 import { ApiError } from '../../../lib/api-client';
 import { resetLanguageForTests } from '../../labels/language';
@@ -12,6 +13,7 @@ let mockProfile: object | null;
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 let mockTitle: string | undefined;
 jest.mock('expo-router', () => ({
   Stack: { Screen: ({ options }: { options: { title?: string } }) => { mockTitle = options.title; return null; } },
@@ -34,6 +36,8 @@ beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 11, 27, 23, 59) });
   mockRequest.mockReset();
   mockProfile = null;
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   mockRequest.mockImplementation(async (path: string) =>
     path === 'api/water-log/history' ? [] : { amountMl: 600, targetMl: 2000 });
 });
@@ -61,7 +65,7 @@ test('saves to the day on which the form was opened, also past midnight', async 
   jest.setSystemTime(new Date(2026, 11, 28, 0, 1));
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   await waitFor(() => expect(writes()).toEqual([
-    ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27' } }],
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 250, date: '2026-12-27', requestId: 'request-1' } }],
   ]));
 });
 
@@ -80,7 +84,7 @@ test('adds once when an amount is tapped twice, and reads the day again after an
   const before = reads();
   mockRequest.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) throw new Error('No connection');
-    return path === 'api/water-log/history' ? [] : { amountMl: 850, targetMl: 2000 };
+    return path === 'api/water-log/history' ? [] : { amountMl: 700, targetMl: 2000, waterLog: { amountMl: 700 } };
   });
   const add = screen.getByRole('button', { name: '+250 ml' });
   await act(async () => {
@@ -186,7 +190,7 @@ test.each([
   }
   fireEvent.press(add());
   await waitFor(() => expect(writes()).toEqual([
-    ['api/water-log/add', { method: 'POST', body: { amountMl: 50, date: '2026-12-27' } }],
+    ['api/water-log/add', { method: 'POST', body: { amountMl: 50, date: '2026-12-27', requestId: 'request-1' } }],
   ]));
   await AsyncStorage.clear();
   resetLanguageForTests();
@@ -227,4 +231,119 @@ test('says in the chosen language that saving failed, not what the server answer
   fireEvent.press(screen.getByRole('button', { name: '+250 ml' }));
   expect(await screen.findByText('保存できませんでした。もう一度お試しください。')).toBeOnTheScreen();
   expect(screen.queryByText(/amountMl/)).toBeNull();
+});
+
+describe('adding again after an unknown outcome', () => {
+  const ids = () => writes().map(([, options]) => options.body.requestId);
+  const unsure = 'Not sure whether it was saved. Please check.';
+  const counted = 'The water from your earlier tap has been counted once. Tap again to add more.';
+  let total: number;
+  let readable: boolean;
+  let stored: unknown[];
+  /** Whether a save reaches the server, and whether its answer comes back. */
+  let network: 'up' | 'no answer' | 'down';
+
+  async function open() {
+    total = 600;
+    readable = true;
+    stored = [];
+    network = 'up';
+    mockRequest.mockImplementation(async (path: string, options?: { method?: string; body: { amountMl: number; requestId?: string } }) => {
+      if (options?.method) {
+        const { amountMl, requestId } = options.body;
+        if (network !== 'down' && !stored.includes(requestId)) {
+          stored.push(requestId);
+          total += amountMl;
+        }
+        if (network === 'up') return { success: true };
+        readable = false;
+        throw new TypeError('Network request failed');
+      }
+      if (!readable) throw new TypeError('Network request failed');
+      return path === 'api/water-log/history' ? [] : { amountMl: total, targetMl: 2000, waterLog: { amountMl: total } };
+    });
+    show();
+    await screen.findByText(/^600/);
+    fireEvent.press(screen.getByRole('button', { name: 'Log water' }));
+  }
+  async function add(name = '+250 ml') {
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name })); });
+    // It ends with the form closed, or open with a sentence.
+    await waitFor(() => expect(screen.queryAllByRole('button', { name, disabled: true })).toHaveLength(0));
+  }
+  async function lose(how: 'no answer' | 'down') {
+    network = how;
+    await add();
+    await screen.findByText(unsure);
+    network = 'up';
+    readable = true;
+  }
+  const reload = async () => {
+    fireEvent.press(screen.getAllByRole('button', { name: 'Try again' })[0]);
+    await screen.findByText(new RegExp(`^${total.toLocaleString('en')}`));
+  };
+  const sheetOpen = () => screen.queryByRole('button', { name: '+250 ml' }) !== null;
+
+  test('is added by the same request when the first try never arrived', async () => {
+    await open();
+    await lose('down');
+    await add();
+    expect(ids()).toEqual(['request-1', 'request-1']);
+    expect(total).toBe(850);
+    expect(sheetOpen()).toBe(false);
+  });
+
+  test('is counted once when the first try had arrived, and says so; the next tap is another glass', async () => {
+    await open();
+    await lose('no answer');
+    await add();
+    expect(await screen.findByText(counted)).toBeOnTheScreen();
+    expect(total).toBe(850);
+    await add();
+    expect(ids()).toEqual(['request-1', 'request-1', 'request-2']);
+    expect(total).toBe(1100);
+    expect(sheetOpen()).toBe(false);
+  });
+
+  test('says so too when the total was changed elsewhere meanwhile, or set to less', async () => {
+    for (const other of [1300, 300]) {
+      await open();
+      await lose('no answer');
+      total = other;
+      await reload();
+      expect(screen.getByText(unsure)).toBeOnTheScreen();
+      await add();
+      expect(await screen.findByText(counted)).toBeOnTheScreen();
+      await add();
+      expect(total).toBe(other + 250);
+      screen.unmount();
+    }
+  });
+
+  test('says that it was counted once the total on screen has it, and then the next tap is another glass', async () => {
+    await open();
+    await lose('no answer');
+    await reload();
+    expect(screen.getByText(counted)).toBeOnTheScreen();
+    expect(screen.queryByText(unsure)).toBeNull();
+    await add();
+    expect(ids()).toEqual(['request-1', 'request-2']);
+    expect(total).toBe(1100);
+  });
+
+  test('stays unsure while the day cannot be read', async () => {
+    await open();
+    await lose('no answer');
+    readable = false;
+    await add();
+    expect(await screen.findByText(unsure)).toBeOnTheScreen();
+    expect(writes()).toHaveLength(1);
+  });
+
+  test('another amount is a new request', async () => {
+    await open();
+    await lose('down');
+    await add('+500 ml');
+    expect(ids()).toEqual(['request-1', 'request-2']);
+  });
 });

@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import { useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, IconAction, Loading, Message } from '../../components/ui';
+import { uiCopy } from '../../components/ui-copy';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import type { Meal } from '../diary/api';
-import { isRefusal } from '../diary/confirm-save';
+import { isRefusal, isReusedId } from '../diary/confirm-save';
+import { unlessRemoved, useSendOnce } from '../diary/send-once';
 import { todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
@@ -40,9 +42,17 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   const copying = useRef(false);
   const deleting = useRef(new Set<string>());
   const [deleteError, setDeleteError] = useState<Error>();
+  const { sendOnce } = useSendOnce();
   const copy = useMutation({
-    mutationFn: service.copyPreviousMeal,
+    mutationFn: async (name: string) => {
+      const listed = savedMeals.data?.items ?? [];
+      const { id } = await sendOnce({ name }, (requestId) => service.copyPreviousMeal(name, requestId),
+        (meal) => unlessRemoved(service.getMeal(meal.id)));
+      return { isNew: !listed.some((item) => item.id === id) };
+    },
     onSuccess: () => refreshFoods(client),
+    // The reply may have been lost after the meal was copied: the list shows it.
+    onError: () => void refreshFoods(client),
     onSettled: () => { copying.current = false; },
   });
   const remove = useMutation({
@@ -99,6 +109,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   const busy = disabled || remove.isPending;
   let error: string | undefined;
   if (deleteError) error = isRefusal(deleteError) ? today.removeFailed : today.removeUnknown;
+  else if (isReusedId(copy.error)) error = uiCopy[language].reused;
   else if (copy.error instanceof ApiError && copy.error.status === 404) error = t.nothingToCopy;
   else if (copy.isError) error = isRefusal(copy.error) ? today.copyFailed : t.copyUnknown;
 
@@ -123,7 +134,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
     <Message error={foods.isError && t.foodsFailed} retry={() => void foods.refetch()} />
     <Message error={savedMeals.isError && t.mealsFailed} retry={() => void savedMeals.refetch()} />
     <Message error={error} />
-    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{t.copied}</Text>}
+    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{copy.data.isNew ? t.copied : t.copiedBefore}</Text>}
     {foods.data && savedMeals.data && !entries.length && <Text style={styles.empty}>
       {needle ? foodCopy[language].search.empty : t.empty}</Text>}
     <View>

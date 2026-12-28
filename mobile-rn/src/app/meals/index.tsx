@@ -4,9 +4,11 @@ import { useRef, useState } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { Action, Card, colors, Field, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
+import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi } from '../../features/diary/api';
-import { isRefusal, READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
+import { isRefusal, isReusedId, READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
+import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type SavedMeal } from '../../features/food/api';
 import { foodCopy, foodNumber, formFailure, sizeText } from '../../features/food/food-copy';
@@ -68,8 +70,25 @@ function MealForm({ value }: { value?: SavedMeal }) {
     queryFn: () => createDiaryApi(api).searchFoods(query, 1),
   });
 
+  const { sendOnce, forget } = useSendOnce();
+  // Sent once, because another address for the same photo would be another meal to the server.
+  const sentPhoto = useRef<{ image: ImagePickerAsset; url: string }>(undefined);
+  async function photoUrl() {
+    if (!image || !profile) return undefined;
+    if (sentPhoto.current?.image !== image) {
+      const url = await uploadImage(api, image, 'meal-images', profile.id).catch(() => { throw new PhotoNotSentError(); });
+      sentPhoto.current = { image, url };
+    }
+    return sentPhoto.current.url;
+  }
+
+  /** The ingredients of a meal that are not on screen yet. */
+  const newItems = (meal: SavedMeal) => meal.items.filter(({ id }) => !saved?.items.some((item) => item.id === id));
+
   /** Into the list at once; reading all its pages again must not hold up the form. */
   async function keep(item: SavedMeal) {
+    // An ingredient whose reply was lost is on screen now: adding it again is meant.
+    if (newItems(item).length) forget();
     setSaved(item);
     await client.cancelQueries({ queryKey: ['meals'] });
     void client.invalidateQueries({ queryKey: ['meals'] });
@@ -80,15 +99,15 @@ function MealForm({ value }: { value?: SavedMeal }) {
   const saving = useRef(false);
   const update = useMutation({
     mutationFn: async () => {
-      const imageUrl = image && profile
-        ? await uploadImage(api, image, 'meal-images', profile.id).catch(() => { throw new PhotoNotSentError(); }) : undefined;
-      return service.saveMeal({ name: name.trim(), directions, imageUrl }, saved?.id);
+      const body = { name: name.trim(), directions, imageUrl: await photoUrl() };
+      return saved ? service.saveMeal(body, saved.id) : sendOnce(body,
+        (requestId) => service.saveMeal({ ...body, requestId }), ({ id }) => unlessRemoved(service.getMeal(id)));
     },
     onSuccess: async (item) => {
       setImage(undefined);
       await keep(item);
     },
-    // The reply may have been lost after the meal was stored: the list shows it, so it is not made twice.
+    // The reply may have been lost after the meal was stored: the list shows it, so the person can look.
     onError: () => void refreshFoods(client),
     onSettled: () => { saving.current = false; },
   });
@@ -99,6 +118,20 @@ function MealForm({ value }: { value?: SavedMeal }) {
     onError: () => saved && within(READ_TIMEOUT_MS, () => service.getMeal(saved.id)).then(keep, () => undefined),
   });
   const quantity = Number(amount.replace(',', '.'));
+  const addItem = (mealId: number, foodId: number) => sendOnce({ foodId, quantity }, async (requestId) => {
+    try {
+      return await service.addMealItem(mealId, foodId, quantity, requestId);
+    } catch (error) {
+      if (isRefusal(error)) throw error;
+      const meal = await within(READ_TIMEOUT_MS, () => service.getMeal(mealId)).catch(() => undefined);
+      if (meal && newItems(meal).some((item) => item.foodId === foodId)) return meal;
+      throw error;
+    }
+  }, async (answer) => {
+    const meal = await service.getMeal(mealId);
+    const added = newItems(answer).map(({ id }) => id);
+    return meal.items.some(({ id }) => added.includes(id)) ? meal : undefined;
+  });
   const photo = image?.uri ?? saved?.imageUrl;
   const validQuantity = Number.isFinite(quantity) && quantity > 0;
   const pending = update.isPending || modifyItem.isPending;
@@ -106,6 +139,7 @@ function MealForm({ value }: { value?: SavedMeal }) {
   if (photoFailed) error = profileCopy[language].account.photoError;
   else if (update.error instanceof PhotoNotSentError) error = t.photoNotSent;
   else if (update.isError) error = formFailure(language, update.error, !saved);
+  else if (isReusedId(modifyItem.error)) error = uiCopy[language].reused;
   else if (modifyItem.isError) error = isRefusal(modifyItem.error) ? t.changeFailed : t.changeUnknown;
 
   return (
@@ -161,7 +195,7 @@ function MealForm({ value }: { value?: SavedMeal }) {
             {item.calories != null && <Text style={styles.meta}>{foodNumber(language, item.calories)} kcal</Text>}
           </View>
           <IconAction label={copy.search.add(item.description)} icon="add" disabled={pending || !validQuantity}
-            onPress={() => modifyItem.mutate(() => service.addMealItem(saved.id, item.id, quantity))} />
+            onPress={() => modifyItem.mutate(() => addItem(saved.id, item.id))} />
         </View>)}
       </Card>}
     </>

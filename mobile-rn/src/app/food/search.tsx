@@ -6,11 +6,12 @@ import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Action, Card, colors, Field, IconAction, Loading, Message, Screen } from '../../components/ui';
+import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import {
   createDiaryApi, hundredths, known, meals, refreshDiaryViews, type LoggedFood, type Meal, type RecentEntry,
 } from '../../features/diary/api';
-import { UnknownOutcomeError } from '../../features/diary/confirm-save';
+import { isReusedId, UnknownOutcomeError } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
 import { logAgain } from '../../features/diary/log-again';
 import { logNew } from '../../features/diary/log-new';
@@ -86,14 +87,15 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const [foodDetail, setFoodDetail] = useState<FoodDetails>();
   const [mealDetail, setMealDetail] = useState<SavedMeal>();
   const [portions, setPortions] = useState('1');
-  const [success, setSuccess] = useState<{ text: string; foodId?: number; againKey?: string; meal: Meal }>();
+  /** `stays`: nothing was added, so the sentence must not be missed. */
+  const [success, setSuccess] = useState<{ text: string; foodId?: number; againKey?: string; meal: Meal; stays: boolean }>();
 
   useEffect(() => {
     const handle = setTimeout(() => setSearch(input.trim()), 350);
     return () => clearTimeout(handle);
   }, [input]);
   useEffect(() => {
-    if (!success) return;
+    if (!success || success.stays) return;
     const timeout = setTimeout(() => setSuccess(undefined), 2500);
     return () => clearTimeout(timeout);
   }, [success]);
@@ -116,19 +118,24 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     if (entry.kind === 'again') return logAgain({ ...place, item: entry.item });
     const sameAmount = (servings: LoggedFood['numberOfServings']) => known(servings) === hundredths(entry.amount);
     if (entry.kind === 'meal') {
+      const at = parseLocalDate(dateKey);
       const item = entry.item.nutritionSummary ? entry.item : await foodApi.getMeal(entry.item.id);
+      const nutrients = scaledMealNutrients(item, entry.amount);
       return logNew({
-        ...place, nutrients: scaledMealNutrients(item, entry.amount),
+        // With its name and numbers, which are sent too: a meal that was changed since is another entry.
+        ...place, what: ['meal', item.id, entry.amount, item.name, nutrients], nutrients,
         matches: (log) => log.mealId === item.id && sameAmount(log.numberOfServings),
-        save: () => foodApi.logMeal(dateKey, entry.meal, item, entry.amount),
+        save: (requestId) => foodApi.logMeal(dateKey, entry.meal, item, entry.amount, requestId, at),
       });
     }
     const { item, amount, size } = entry;
     const multiplier = amount * size / defaultServing(item);
+    const input = { foodId: item.id, meal: entry.meal, date: logTime(date), quantity: amount, servingSize: size };
     return logNew({
-      ...place, nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, (Number(item[key]) || 0) * multiplier])),
+      ...place, what: ['food', item.id, amount, size],
+      nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, (Number(item[key]) || 0) * multiplier])),
       matches: (log) => log.foodId === item.id && sameAmount(log.numberOfServings) && known(log.servingSize) === hundredths(size),
-      save: () => diary.logFood({ foodId: item.id, meal: entry.meal, date: logTime(date), quantity: amount, servingSize: size }),
+      save: (requestId) => diary.logFood({ ...input, requestId }),
     });
   }
   // isPending reaches the screen a moment late; this stops a second tap at once.
@@ -141,10 +148,13 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     },
     onSuccess: (saved, entry) => {
       if (saved === 'cancelled') return;
-      const describe = saved === 'there' ? t.alreadyThere : t.added;
+      const there = saved === 'there';
+      const describe = there ? t.alreadyThere : t.added;
       setSuccess({
-        text: describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay)), meal: entry.meal,
-        againKey: entry.kind === 'again' ? entry.item.key : undefined, foodId: entry.kind === 'food' ? entry.item.id : undefined,
+        text: describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay)), meal: entry.meal, stays: there,
+        // The check marks are for what was added.
+        againKey: !there && entry.kind === 'again' ? entry.item.key : undefined,
+        foodId: !there && entry.kind === 'food' ? entry.item.id : undefined,
       });
       if (entry.kind === 'meal') setMealDetail(undefined);
       else if (entry.kind === 'food' && entry.custom) setFoodDetail(undefined);
@@ -156,6 +166,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   function log(entry: LogEntry) {
     if (saving.current) return;
     saving.current = true;
+    setSuccess(undefined);
     save.mutate(entry);
   }
 
@@ -169,12 +180,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     setFoodDetail(food);
   }
   function addFood(food: FoodDetails) {
-    setSuccess(undefined);
     Keyboard.dismiss();
     log({ kind: 'food', item: food, amount: 1, size: defaultServing(food), custom: false, meal });
   }
   function eatAgain(item: RecentEntry) {
-    setSuccess(undefined);
     Keyboard.dismiss();
     log({ kind: 'again', item, meal });
   }
@@ -195,11 +204,14 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const addedId = success?.meal === meal ? success.foodId : undefined;
   let error: string | undefined;
   if (save.isError) {
+    const entry = save.variables;
     const unsure = save.error instanceof UnknownOutcomeError;
     const describe = unsure ? t.addUnknown : t.addFailed;
-    // Only "eat again" may promise that another try does not add it twice.
-    error = unsure && save.variables.kind !== 'again' ? t.saveUnknown
-      : describe(entryTitle(save.variables) || t.unnamed, mealPlace(language, save.variables.meal, otherDay));
+    // A form can be changed before the next try, which would then add a second entry.
+    const inForm = entry.kind === 'meal' || (entry.kind === 'food' && entry.custom);
+    if (isReusedId(save.error)) error = uiCopy[language].reused;
+    else if (unsure && inForm) error = t.saveUnknown;
+    else error = describe(entryTitle(entry) || t.unnamed, mealPlace(language, entry.meal, otherDay));
   }
   const results = foods.data?.pages.flatMap((page) => page.items) ?? [];
   const renderFood = (food: FoodDetails) => <FoodRow key={food.id} food={food} busy={save.isPending}

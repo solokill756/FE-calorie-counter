@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { randomUUID } from 'expo-crypto';
 import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
 import Today from '../../../app/(tabs)/index';
+import { uiCopy } from '../../../components/ui-copy';
 import { ApiError, createApiClient } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { forgetRequests } from '../request-ids';
@@ -395,6 +396,35 @@ describe('copying a meal from the day before', () => {
     await act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
     await waitFor(() => expect(writes()).toHaveLength(3));
+    expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test.each([
+    ['the copy was refused', new ApiError(400, 'No'), 'Chưa chép được. Hãy thử lại.'],
+    ['the id was used for something else', new ApiError(409, 'Used', 'common.errors.requestIdReused'), uiCopy.vi.reused],
+  ])('takes a new id after %s', async (_name, error, sentence) => {
+    answerSave = async () => { throw error; };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    expect(await screen.findByText(sentence)).toBeOnTheScreen();
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    fireEvent.press(button(copyLunch));
+    await waitFor(() => expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-2']));
+  });
+
+  test('copies again when the copy of an unanswered try was removed elsewhere', async () => {
+    answerSave = async () => { throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await screen.findByText('Chưa chép được. Hãy thử lại.');
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    answerSave = async () => {
+      if (writes().length === 2) return { ids: [98, 99] };
+      days[TODAY] = { ...days[TODAY], lunch: noodles };
+      return { ids: [11, 12] };
+    };
+    fireEvent.press(button(copyLunch));
+    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
     expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
   });
 

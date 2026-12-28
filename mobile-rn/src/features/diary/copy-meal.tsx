@@ -10,7 +10,7 @@ import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import {
   createDiaryApi, entriesForMeal, meals, nutrientsOf, refreshDiaryViews, type Diary, type LoggedFood, type Meal,
 } from './api';
-import { confirmSave, refreshAfterSave } from './confirm-save';
+import { confirmSave, mayTakeNewId, readDay, refreshAfterSave } from './confirm-save';
 import { requestKey, sentRequests } from './request-ids';
 import { todayCopy } from './today-copy';
 
@@ -42,18 +42,32 @@ export function useCopyMeal(date: string, diary?: Diary) {
     mutationFn: async ({ day, meal, entries }: Copy) => {
       const ids = entries.map(({ id }) => id);
       const key = requestKey(profile?.id, day, meal, WHOLE_MEAL);
-      const request = sentRequests.get(key) ?? { id: randomUUID() };
+      const earlier = sentRequests.get(key);
+      let request = earlier ?? { id: randomUUID() };
       const shown = client.getQueryData<Diary>(['diary', day]);
       if (!(await agreeOnce(request, language, shown, nutrientsOf(entries), profile))) return;
-      sentRequests.set(key, request);
-      await confirmSave({
-        api, day,
-        save: () => createDiaryApi(api).copyEntries({ ids, date: day, meal, requestId: request.id }),
-        arrived: (after) => {
-          const found = entriesForMeal(after, meal).length;
-          return found >= ids.length || (found === 0 ? false : undefined);
-        },
-      });
+      async function send(repeat: boolean) {
+        sentRequests.set(key, request);
+        let answer: { ids: number[] } | undefined;
+        await confirmSave({
+          api, day,
+          save: async () => { answer = await createDiaryApi(api).copyEntries({ ids, date: day, meal, requestId: request.id }); },
+          arrived: (after) => {
+            const found = entriesForMeal(after, meal).length;
+            return found >= ids.length || (found === 0 ? false : undefined);
+          },
+        }).catch((error: unknown) => {
+          if (mayTakeNewId(error, repeat)) sentRequests.delete(key);
+          throw error;
+        });
+        return answer?.ids;
+      }
+      const copied = await send(Boolean(earlier));
+      // The answer to a repeat is the one of the first time. With nothing of it left in the meal, this is another copy.
+      if (earlier && copied && !entriesForMeal(await readDay(api, day), meal).some(({ id }) => copied.includes(id))) {
+        request = { id: randomUUID(), agreed: request.agreed };
+        await send(false);
+      }
       sentRequests.delete(key);
     },
     onSettled: async (_data, error, { day }) => {

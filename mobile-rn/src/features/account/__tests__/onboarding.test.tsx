@@ -1,9 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import Onboarding from '../../../app/onboarding';
-import { resetLanguageForTests } from '../../labels/language';
+import { ApiError } from '../../../lib/api-client';
+import { resetLanguageForTests, useLabelLanguage } from '../../labels/language';
+import { profileCopy } from '../../profile/profile-copy';
 import { allergyOptions, mainGoals, type OnboardingData } from '../onboarding';
+import { onboardingCopy } from '../onboarding-copy';
 import { allergyValuesOf } from '../profile-options-copy';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -623,4 +626,26 @@ describe('underweight', () => {
 it('says where the allergies are entered that logged foods are not checked', async () => {
   await openHealthStep();
   expect(screen.getByText('App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
+});
+
+it.each(['vi', 'ja', 'en'] as const)('says in %s why the server refuses the goal or the weight', async (language) => {
+  const { result } = renderHook(() => useLabelLanguage());
+  await openHealthStep();
+  answerNone();
+  next();
+  await screen.findByText('1.850 kcal');
+  const { refusals } = profileCopy[language];
+  let reason = '';
+  mockRequest.mockImplementation(async (path) => {
+    if (path === 'onboarding/complete') throw new ApiError(400, 'English for developers', `users.errors.${reason}`);
+    return answer(path);
+  });
+  await act(async () => { press('Lưu hồ sơ'); });
+  // A reason that the app does not know.
+  expect(await screen.findByText(onboardingCopy.vi.saveError)).toBeOnTheScreen();
+  await act(async () => { result.current.setLanguage(language); });
+  for (reason of ['weightLossUnder18', 'weightLossUnderweight', 'goalWeightUnder18', 'goalWeightUnderweight'] as const) {
+    await act(async () => { press(onboardingCopy[language].save); });
+    expect(await screen.findByText(refusals[reason as keyof typeof refusals])).toBeOnTheScreen();
+  }
 });

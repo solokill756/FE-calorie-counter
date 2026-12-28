@@ -651,6 +651,28 @@ describe('saving', () => {
     expect(alerts()).toEqual(['Máy chủ không nhận thay đổi này. Hãy kiểm tra lại các mục bạn vừa sửa.']);
   });
 
+  test.each<[keyof typeof profileCopy.vi.refusals, string, () => void]>([
+    ['weightLossUnder18', goalSave, () => choose('Giảm cân')],
+    ['weightLossUnderweight', goalSave, () => choose('Giảm cân')],
+    ['customCaloriesUnder18', goalSave, () => choose('Giảm cân')],
+    ['goalWeightUnder18', bodySave, () => type(goalWeight, '58')],
+    ['goalWeightUnderweight', bodySave, () => type(goalWeight, '58')],
+  ])('says why the server refuses with %s', async (reason, part, change) => {
+    await open({ goalType: 'maintenance' });
+    mockRequest.mockImplementation(async () => { throw new ApiError(400, 'English for developers', `users.errors.${String(reason)}`); });
+    change();
+    await press(part);
+    expect(alerts()).toEqual([profileCopy.vi.refusals[reason]]);
+  });
+
+  test.each(['vi', 'ja', 'en'] as const)('the reasons in %s have no numbers and name whom to ask', (language) => {
+    for (const reason of Object.values(profileCopy[language].refusals)) {
+      expect(reason).not.toMatch(/\d/);
+      expect(reason).toMatch({ vi: /bác sĩ hoặc chuyên gia dinh dưỡng/, ja: /医師か管理栄養士/, en: /doctor or dietitian/ }[language]);
+    }
+    expect(profileCopy[language].refusals.customCaloriesUnder18).toContain(profileCopy[language].goal.auto);
+  });
+
   test('a double tap sends once, and no other part is saved before the answer', async () => {
     await open();
     let answer!: () => void;
@@ -788,6 +810,18 @@ describe('account', () => {
     expect(sent()).toEqual([['users/profile', { displayName: 'Lan Anh' }]]);
     expect(screen.getByText('Lan Anh')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Tên của bạn')).toBeNull();
+  });
+
+  test('takes a name of one character, and none that is empty', async () => {
+    await open();
+    await press('Sửa tài khoản');
+    type('Tên của bạn', '  ');
+    expect(alerts()).toEqual(['Hãy nhập tên.']);
+    expect(button('Lưu tài khoản')).toBeDisabled();
+    type('Tên của bạn', '愛');
+    expect(alerts()).toEqual([]);
+    await press('Lưu tài khoản');
+    expect(sent()).toEqual([['users/profile', { displayName: '愛' }]]);
   });
 
   test('says that the password was changed', async () => {

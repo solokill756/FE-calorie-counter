@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api-client';
-import { isRefusal } from '../diary/confirm-save';
+import { uiCopy } from '../../components/ui-copy';
+import { isRefusal, isReusedId } from '../diary/confirm-save';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { isServing } from './serving-unit';
@@ -39,6 +40,8 @@ type FoodCopy = {
     /** The name of the copy, which the person can change later. */
     copyName: (meal: string) => string;
     copied: string;
+    /** An earlier try without an answer had arrived, so nothing was copied now. */
+    copiedBefore: string;
     nothingToCopy: string;
     copyUnknown: string;
     placeholder: string;
@@ -51,7 +54,7 @@ type FoodCopy = {
   };
   form: {
     back: string;
-    /** A new food or meal whose reply was lost: saving again could make a second one. */
+    /** A new food or meal whose reply was lost: saving it again after a change makes a second one. */
     saveUnknown: string;
     refused: string;
     loadFailed: string;
@@ -139,6 +142,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       copyPrevious: 'Chép bữa đã lưu gần nhất',
       copyName: (meal) => `Bản sao ${meal.toLowerCase()}`,
       copied: 'Đã chép bữa đã lưu gần nhất vào “Của tôi”.',
+      copiedBefore: 'Bản chép của lần bấm trước đã có trong “Của tôi”. Bấm lại nếu bạn muốn chép thêm.',
       nothingToCopy: 'Bạn chưa lưu bữa ăn nào để chép.',
       copyUnknown: 'Mất kết nối, chưa rõ đã chép hay chưa.',
       placeholder: 'Tìm trong món và bữa ăn của bạn',
@@ -243,6 +247,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       copyPrevious: 'セットを複製',
       copyName: (meal) => `${meal}のコピー`,
       copied: '最後に作成した食事セットをコピーしました。',
+      copiedBefore: '前回押した分のコピーは「マイリスト」に追加済みです。さらにコピーする場合は、もう一度押してください。',
       nothingToCopy: 'コピーできる食事セットがまだありません。',
       copyUnknown: '通信が切れたため、コピーできたか確認できません。',
       placeholder: 'マイリストを検索',
@@ -347,6 +352,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       copyPrevious: 'Copy Previous Meal',
       copyName: (meal) => `Copy of ${meal}`,
       copied: 'Copied previous meal.',
+      copiedBefore: 'The copy from your earlier tap is already under “Mine”. Tap again to make another.',
       nothingToCopy: 'You have no saved meal to copy yet.',
       copyUnknown: 'The connection was lost, so it may or may not have been copied.',
       placeholder: 'Search my foods and meals',
@@ -443,6 +449,7 @@ export function sizeText(language: LabelLanguage, size?: number | string | null,
 /** What to say when a food or a saved meal was not saved. */
 export function formFailure(language: LabelLanguage, error: unknown, isNew: boolean) {
   if (!isRefusal(error)) return isNew ? foodCopy[language].form.saveUnknown : todayCopy[language].saveUnknown;
+  if (isReusedId(error)) return uiCopy[language].reused;
   if (error instanceof ApiError && [400, 422].includes(error.status)) return foodCopy[language].form.refused;
   return todayCopy[language].saveFailed;
 }

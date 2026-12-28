@@ -5,7 +5,7 @@ import { onboardingCopy } from '../account/onboarding-copy';
 import { useSession } from '../account/session';
 import { useLabelLanguage } from '../labels/language';
 import { createProfileApi } from './api';
-import { profileCopy } from './profile-copy';
+import { profileCopy, refusalText } from './profile-copy';
 
 const mutationKey = ['profile-save'];
 
@@ -39,7 +39,8 @@ export function useProfileSave<Change>(
     saving: mutation.isPending,
     saved: mutation.isSuccess,
     error,
-    errorText: error && (refused ? profileCopy[language].rejected : onboardingCopy[language].saveError),
+    errorText: error && (refusalText(language, error)
+      ?? (refused ? profileCopy[language].rejected : onboardingCopy[language].saveError)),
     reset: mutation.reset,
     save(change: Change) {
       // `busy` reaches the screen a moment late; this stops the second tap of a double tap.

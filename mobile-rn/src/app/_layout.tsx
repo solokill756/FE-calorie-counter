@@ -8,15 +8,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { initialDestination } from '../features/account/api';
 import { onboardingCopy } from '../features/account/onboarding-copy';
 import { SessionProvider, useSession } from '../features/account/session';
+import { adviceCopy } from '../features/advice/copy';
 import { todayCopy } from '../features/diary/today-copy';
+import { foodCopy } from '../features/food/food-copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { NotificationRuntime } from '../features/notifications/runtime';
+import { nutritionCopy } from '../features/nutrition/nutrition-copy';
 import { profileCopy } from '../features/profile/profile-copy';
-import { weekCopy } from '../features/progress/week-copy';
+import { weightCopy } from '../features/progress/weight-copy';
 import { RecipeJobProvider } from '../features/recipes/jobs';
+import { waterCopy } from '../features/water/water-copy';
 import { colors, Message, Screen } from '../components/ui';
 import { uiCopy } from '../components/ui-copy';
 import { features } from '../lib/features';
+
+type Route = { params?: object };
+const paramsOf = (route: Route) => (route.params ?? {}) as { edit?: string; id?: string };
+/** Read as the food and meal screens read it. */
+function isEdit(route: Route) {
+  const { edit } = paramsOf(route);
+  return Boolean(edit) && edit !== 'new';
+}
 
 function Navigation() {
   const { profile, error, restore } = useSession();
@@ -70,20 +82,22 @@ function Navigation() {
           <Stack.Screen name="exercise/index" options={{ title: 'Exercise' }} />
           <Stack.Screen name="exercise/history" options={{ title: 'History' }} />
         </Stack.Protected>
-        <Stack.Screen name="weight/form" options={{ title: weekCopy[language].weight }} />
+        <Stack.Screen name="weight/form" options={({ route }) => ({
+          title: weightCopy[language][paramsOf(route).id ? 'editTitle' : 'addTitle'],
+        })} />
         <Stack.Protected guard={features.cooking}>
           <Stack.Screen name="recipes/index" options={{ title: 'Recipes' }} />
-          <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
-          <Stack.Screen name="recipes/photo" options={{ title: 'Ingredient photo' }} />
+          <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe Detail' }} />
+          <Stack.Screen name="recipes/photo" options={{ title: 'AI recipe from photo' }} />
           <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
         </Stack.Protected>
-        <Stack.Screen name="nutrition" options={{ title: t.titles.nutrition }} />
-        <Stack.Screen name="advice" options={{ title: '' }} />
-        <Stack.Screen name="water" options={{ title: t.titles.water }} />
-        <Stack.Screen name="food/quick" options={{ title: t.titles.quick }} />
-        <Stack.Screen name="food/my" options={{ title: t.titles.food }} />
-        <Stack.Screen name="meals/index" options={{ title: t.titles.meal }} />
-        <Stack.Screen name="food/search" options={{ title: t.titles.search }} />
+        <Stack.Screen name="nutrition" options={{ title: nutritionCopy[language].title }} />
+        <Stack.Screen name="advice" options={{ title: adviceCopy[language].why }} />
+        <Stack.Screen name="water" options={{ title: waterCopy[language].title }} />
+        <Stack.Screen name="food/quick" options={{ title: foodCopy[language].quick.title }} />
+        <Stack.Screen name="food/my" options={({ route }) => ({ title: foodCopy[language].food[isEdit(route) ? 'edit' : 'create'] })} />
+        <Stack.Screen name="meals/index" options={({ route }) => ({ title: foodCopy[language].meal[isEdit(route) ? 'edit' : 'create'] })} />
+        <Stack.Screen name="food/search" options={{ title: foodCopy[language].search.title }} />
       </Stack.Protected>
     </Stack>
   );
