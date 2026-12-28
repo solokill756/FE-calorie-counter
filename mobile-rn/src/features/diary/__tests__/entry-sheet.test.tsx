@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { randomUUID } from 'expo-crypto';
 import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
 import Today from '../../../app/(tabs)/index';
+import { uiCopy } from '../../../components/ui-copy';
 import { ApiError, createApiClient } from '../../../lib/api-client';
 import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
 import { forgetRequests } from '../request-ids';
@@ -396,6 +397,19 @@ describe('copying a meal from the day before', () => {
     fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
     await waitFor(() => expect(writes()).toHaveLength(3));
     expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test.each([
+    ['the copy was refused', new ApiError(400, 'No'), 'Chưa chép được. Hãy thử lại.'],
+    ['the id was used for something else', new ApiError(409, 'Used', 'common.errors.requestIdReused'), uiCopy.vi.reused],
+  ])('takes a new id after %s', async (_name, error, sentence) => {
+    answerSave = async () => { throw error; };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    expect(await screen.findByText(sentence)).toBeOnTheScreen();
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    fireEvent.press(button(copyLunch));
+    await waitFor(() => expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-2']));
   });
 
   test('asks once about the limits for the whole meal, and not again for a retry', async () => {
