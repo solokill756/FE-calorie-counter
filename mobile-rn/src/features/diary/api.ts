@@ -2,6 +2,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, type ApiClient } from '../../lib/api-client';
 import type { FoodDetails } from '../food/api';
 import type { FoodNutrientFilters } from '../food/nutrient-filters';
+import type { Additions } from '../food/warnings';
+import { nutrientFields } from '../nutrition/fields';
+import { saltG } from '../nutrition/salt';
 import { localDateKey, nextDate } from '../../lib/local-date';
 
 export const meals = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
@@ -10,9 +13,17 @@ export const mealLabels: Record<Meal, string> = {
   breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks',
 };
 
-type FoodLog = {
+export type LoggedFood = {
   id: number;
   calories?: number | string | null;
+  sodiumMg?: number | string | null;
+  numberOfServings?: number | string | null;
+  /** None for a quick entry. */
+  servingSize?: number | string | null;
+  unit?: string | null;
+  foodId?: number | null;
+  mealId?: number | null;
+  recipeId?: number | null;
   foodName?: string | null;
   food?: { description?: string; brandName?: string };
   loggedMeal?: { name?: string };
@@ -36,7 +47,7 @@ export type Diary = {
   isCompleted?: boolean;
   exercises?: { id: string; name: string; duration: number; caloriesBurned: number }[];
   waterLog?: { amountMl: number; targetMl: number };
-  mealGroups?: { mealType: string; logs?: FoodLog[] }[];
+  mealGroups?: { mealType: string; logs?: LoggedFood[] }[];
 };
 
 type Macro = { current: number; target: number };
@@ -52,6 +63,25 @@ export type Dashboard = {
 
 export type FoodPage = { items: FoodDetails[]; total?: number };
 
+export type EntryChanges = { meal?: Meal; numberOfServings?: number; servingSize?: number };
+
+/** A food eaten lately, as it was logged the last time. */
+export type RecentEntry = {
+  id: number;
+  name: string;
+  calories?: number;
+  saltG?: number;
+  amount: { servings: number; size?: number; unit?: string };
+  nutrients: Additions;
+  /** The same for a copy of this entry, which has another id. */
+  key: string;
+};
+
+const RECENT_FOODS = 20;
+const RECENT_PAGE = 100;
+/** The name the server gives to a quick entry without one. */
+const UNNAMED_ENTRY = 'quick add';
+
 type FoodLogInput = {
   foodId: number;
   date: Date;
@@ -64,17 +94,26 @@ export function createDiaryApi(api: ApiClient) {
   return {
     getDiary: (dateKey: string, signal?: AbortSignal) => api.request<Diary>(`api/Diary/${dateKey}`, signal && { signal }),
     getDashboard: (dateKey: string) => api.request<Dashboard>('api/dashboard/today', { query: { date: dateKey } }),
-    async recentFoods(date: string, startDate = nextDate(date, -30)) {
-      const { items } = await api.request<{ items: { food?: FoodDetails | null }[] }>('api/LogFood', {
-        query: { startDate, endDate: date, page: 1, pageSize: 30 },
-      });
-      const recent = new Map<number, FoodDetails>();
-      for (const item of items) {
-        if (item.food && !recent.has(item.food.id)) recent.set(item.food.id, item.food);
-        if (recent.size === 5) break;
+    /** Different foods of the last 30 days, the newest first. */
+    async recentEntries(date: string): Promise<RecentEntry[]> {
+      const recent = new Map<string, RecentEntry>();
+      for (let page = 1; ; page += 1) {
+        const { items, total = 0 } = await api.request<{ items: LoggedFood[]; total?: number }>('api/LogFood', {
+          query: { startDate: nextDate(date, -30), endDate: date, page, pageSize: RECENT_PAGE, includeQuickAdd: true },
+        });
+        for (const log of items) {
+          const food = foodOf(log);
+          if (!recent.has(food)) recent.set(food, recentEntry(log, food));
+          if (recent.size === RECENT_FOODS) return [...recent.values()];
+        }
+        if (!items.length || page * RECENT_PAGE >= total) return [...recent.values()];
       }
-      return [...recent.values()];
     },
+    updateEntry: (id: number, changes: EntryChanges) =>
+      api.request<LoggedFood>(`api/LogFood/${id}`, { method: 'PATCH', body: changes }),
+    /** The server runs each `requestId` once; a repeat changes nothing. */
+    copyEntries: ({ ids, date, meal, requestId }: { ids: number[]; date: string; meal?: Meal; requestId: string }) =>
+      api.request<{ ids: number[] }>('api/LogFood/copy', { method: 'POST', body: { ids, loggedOn: date, meal, requestId } }),
     searchFoods: (query: string, page: number, filters?: FoodNutrientFilters) => api.request<FoodPage>('api/Food', {
       query: {
         search: query || undefined, includeAll: true, page, pageSize: 20,
@@ -103,7 +142,7 @@ export function createDiaryApi(api: ApiClient) {
   };
 }
 
-export function entryName(log: FoodLog, unnamed = 'Food') {
+export function entryName(log: LoggedFood, unnamed = 'Food') {
   return log.food?.description?.trim() || log.foodName?.trim() || log.food?.brandName ||
     log.loggedMeal?.name || log.loggedRecipe?.title || unnamed;
 }
@@ -118,6 +157,53 @@ export function entriesForMeal(diary: Diary, meal: Meal) {
 /** The value as a number, or undefined when there is none. */
 export function known(value: number | string | null | undefined) {
   return value == null || !Number.isFinite(Number(value)) ? undefined : Number(value);
+}
+
+/** The server stores a missing amount as 0, so the salt of an entry without any is not known. */
+export function knownSaltG(sodiumMg: number | string | null | undefined) {
+  const sodium = known(sodiumMg);
+  return sodium ? saltG(sodium) : undefined;
+}
+
+function foodOf(log: LoggedFood) {
+  if (log.foodId) return `food ${log.foodId}`;
+  if (log.mealId) return `meal ${log.mealId}`;
+  if (log.recipeId) return `recipe ${log.recipeId}`;
+  const name = entryName(log, '').toLowerCase();
+  return name && name !== UNNAMED_ENTRY ? `quick ${name}` : `quick, ${log.calories} kcal`;
+}
+
+function recentEntry(log: LoggedFood, food: string): RecentEntry {
+  const values = log as Record<string, unknown>;
+  return {
+    id: log.id,
+    name: entryName(log, ''),
+    calories: known(log.calories),
+    saltG: knownSaltG(log.sodiumMg),
+    amount: { servings: known(log.numberOfServings) ?? 1, size: known(log.servingSize), unit: log.unit ?? undefined },
+    nutrients: Object.fromEntries(nutrientFields.map(([key]) => [key, Number(values[key]) || 0])),
+    key: [food, log.numberOfServings, log.servingSize, log.calories].join(' · '),
+  };
+}
+
+/** The server keeps two decimals. */
+export function hundredths(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+/** Servings times serving size; a quick entry has only servings. 0 when it is not known, then it cannot be changed. */
+export function entryAmount(entry: LoggedFood) {
+  return (known(entry.numberOfServings) ?? 0) * (entry.servingSize == null ? 1 : known(entry.servingSize) ?? 0);
+}
+
+/** Energy and sodium for another amount, with the steps and rounding of the server (`rescale` in log-food.service.ts). */
+export function rescaled(entry: LoggedFood, servings: number, size?: number) {
+  const factor = hundredths(servings) * (size === undefined ? 1 : hundredths(size)) / entryAmount(entry);
+  const scale = (value: LoggedFood['calories']) => {
+    const number = known(value);
+    return number === undefined ? undefined : hundredths(number * factor);
+  };
+  return { calories: scale(entry.calories), sodiumMg: scale(entry.sodiumMg) };
 }
 
 /**

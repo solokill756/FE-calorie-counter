@@ -33,12 +33,12 @@ export function FoodTile({ title, icon, onPress, disabled = false }: {
   </Pressable>;
 }
 
-export function LogFoodSheet({ title, open, close, children }: PropsWithChildren<{
-  title: string; open: boolean; close(): void;
+export function LogFoodSheet({ title, open, close, closeLabel = 'Dismiss dialog', children }: PropsWithChildren<{
+  title: string; open: boolean; close(): void; closeLabel?: string;
 }>) {
   return <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
-    <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss dialog" style={StyleSheet.absoluteFill}
+    <KeyboardAvoidingView accessibilityViewIsModal style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} style={StyleSheet.absoluteFill}
         onPress={close} />
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>

@@ -44,6 +44,11 @@ let answerSave: () => Promise<unknown>;
 
 const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
 const button = (name: string) => screen.getByRole('button', { name });
+/** Removing is in the sheet of the entry. */
+function pressRemove(language: LabelLanguage = 'vi') {
+  fireEvent.press(button('Cơm nắm cá hồi, 180 kcal'));
+  fireEvent.press(button(todayCopy[language].remove));
+}
 
 async function open(language: LabelLanguage = 'vi') {
   await AsyncStorage.setItem('label-language', language);
@@ -292,7 +297,7 @@ test('keeps the loaded figures without a network and offers to try again', async
 test('removes an entry only after asking', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await open();
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
   expect(writes()).toHaveLength(0);
   const [title, name, choices] = alert.mock.calls[0];
   expect([title, name]).toEqual(['Xoá món này?', 'Cơm nắm cá hồi']);
@@ -321,7 +326,7 @@ test('takes an entry that is already gone as deleted', async () => {
     throw new ApiError(404, 'Not found');
   };
   await open();
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
   answerQuestion(alert, 1);
   await waitFor(() => expect(listed()).toBeNull());
   expect(screen.queryByRole('alert')).toBeNull();
@@ -334,7 +339,7 @@ test('shows what the server has after the reply to a deletion was lost', async (
     throw new TypeError('Network request failed');
   };
   await open();
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
   answerQuestion(alert, 1);
   await waitFor(() => expect(listed()).toBeNull());
   await act(async () => undefined);
@@ -345,17 +350,18 @@ test('says that a deletion failed, and asks only one question at a time', async 
   const alert = removeQuestion();
   answerSave = async () => { throw new Error('Internal server error'); };
   await open();
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
+  fireEvent.press(button('Xoá'));
   expect(alert).toHaveBeenCalledTimes(1);
   answerQuestion(alert, 0);
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  fireEvent.press(button('Xoá'));
   expect(alert).toHaveBeenCalledTimes(2);
   answerQuestion(alert, 1);
   expect(await screen.findByText('Chưa xoá được. Hãy thử lại.')).toBeOnTheScreen();
   expect(listed()).toBeOnTheScreen();
-  await waitFor(() => expect(button('Xoá Cơm nắm cá hồi')).toBeEnabled());
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  fireEvent.press(button('Cơm nắm cá hồi, 180 kcal'));
+  await waitFor(() => expect(button('Xoá')).toBeEnabled());
+  fireEvent.press(button('Xoá'));
   expect(alert).toHaveBeenCalledTimes(3);
 });
 
@@ -450,7 +456,8 @@ test.each<[LabelLanguage, string, string]>([
   const card = await screen.findByRole('button', { name: new RegExp(name) });
   expect(card.props.accessibilityLabel).not.toContain('—');
   mockRequest.mockImplementation(() => new Promise(() => undefined));
-  fireEvent.press(button(todayCopy[language].previousDay));
+  // The day before is already loaded, for copying a meal from it.
+  fireEvent.press(button(todayCopy[language].nextDay));
   expect(screen.getByLabelText(loading)).toBeOnTheScreen();
 });
 
@@ -495,7 +502,7 @@ test('does not bring an error back when the day is forgotten or changes later', 
     diaries['2026-12-27'] = { ...diaries['2026-12-27'], mealGroups: [] };
     throw lostReply();
   };
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
   answerQuestion(alert, 1);
   await waitFor(() => expect(listed()).toBeNull());
   // Set lower on the web.
@@ -559,7 +566,7 @@ test.each<[LabelLanguage, string, string]>([
   offline = true;
   fireEvent.press(button(t.addWater(200)));
   expect(await screen.findByText(saved)).toBeOnTheScreen();
-  fireEvent.press(button(t.removeEntry('Cơm nắm cá hồi')));
+  pressRemove(language);
   answerQuestion(alert, 1);
   expect(await screen.findByText(removed)).toBeOnTheScreen();
 });
@@ -643,10 +650,12 @@ test('gives the buttons back when neither the save nor the day gets an answer', 
   fireEvent.press(button('Thêm 200 ml nước'));
   fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'ăn ngoài');
   fireEvent.press(button('Lưu ghi chú'));
-  fireEvent.press(button('Xoá Cơm nắm cá hồi'));
+  pressRemove();
   answerQuestion(alert, 1);
   await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
   expect(screen.getAllByText('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.')).toHaveLength(2);
   expect(screen.getByText('Chưa rõ đã xoá chưa. Hãy kiểm tra lại.')).toBeOnTheScreen();
-  for (const name of ['Thêm 200 ml nước', 'Lưu ghi chú', 'Xoá Cơm nắm cá hồi']) expect(button(name)).toBeEnabled();
+  for (const name of ['Thêm 200 ml nước', 'Lưu ghi chú']) expect(button(name)).toBeEnabled();
+  fireEvent.press(button('Cơm nắm cá hồi, 180 kcal'));
+  expect(button('Xoá')).toBeEnabled();
 });

@@ -14,6 +14,11 @@ export class UnknownOutcomeError extends Error {
   }
 }
 
+/** Whether the server itself answered with an error, so that nothing was changed. */
+export function isRefusal(error: unknown) {
+  return error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status);
+}
+
 /**
  * Runs `save`, a change to `day`, and decides once whether it arrived. For use inside a `mutationFn`.
  * An answer of the server is final. When the reply was lost, the day is read again: with the change in it
@@ -26,7 +31,7 @@ export async function confirmSave({ api, day, save, arrived }: {
   try {
     await save();
   } catch (error) {
-    if (error instanceof ApiError && !GATEWAY_ERRORS.includes(error.status)) throw error;
+    if (isRefusal(error)) throw error;
     const diary = await within(READ_TIMEOUT_MS, (signal) => createDiaryApi(api).getDiary(day, signal))
       .catch(() => { throw new UnknownOutcomeError(); });
     const outcome = arrived(diary);

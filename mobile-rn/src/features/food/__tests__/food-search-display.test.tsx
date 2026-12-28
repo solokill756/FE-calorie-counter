@@ -18,7 +18,7 @@ jest.mock('../../diary/api', () => ({
     searchFoods: async () => ({
       items: [{ id: 1, description: 'Banana', calories: 12.34567, proteinG: 0.1 + 0.2, servingSize: 120.34567, servingUnit: 'g' }],
     }),
-    recentFoods: async () => [],
+    recentEntries: async () => [],
   }),
   logFoodAndRefresh: jest.fn().mockResolvedValue(undefined),
 }));

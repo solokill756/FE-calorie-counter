@@ -1,0 +1,339 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
+import { Alert, AppState, KeyboardAvoidingView } from 'react-native';
+import Today from '../../../app/(tabs)/index';
+import { ApiError } from '../../../lib/api-client';
+import { resetLanguageForTests, type LabelLanguage } from '../../labels/language';
+import { todayCopy } from '../today-copy';
+
+const mockRequest = jest.fn();
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: { id: 1 } }) }));
+jest.mock('../../advice/advice-card', () => ({ AdviceCard: () => null }));
+
+type Log = Record<string, unknown> & { id: number };
+const rice: Log = {
+  id: 5, foodName: 'Cơm nắm', calories: 200, sodiumMg: 500, numberOfServings: 1, servingSize: 100, unit: 'g',
+};
+const TODAY = '2026-12-27';
+const YESTERDAY = '2026-12-26';
+
+/** What the server holds: day → meal → entries. */
+let days: Record<string, Record<string, Log[]>>;
+let answerSave: (path: string, body: Record<string, unknown>) => Promise<unknown>;
+let readsFail: boolean;
+let client: QueryClient;
+
+const lostReply = () => new TypeError('Network request failed');
+const writes = () => mockRequest.mock.calls.filter(([, options]) => options?.method);
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const query = (name: string) => screen.queryByRole('button', { name });
+
+async function open(language: LabelLanguage = 'vi') {
+  await AsyncStorage.setItem('label-language', language);
+  client = new QueryClient({ defaultOptions: {
+    queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
+  } });
+  render(<QueryClientProvider client={client}><Today /></QueryClientProvider>);
+  await screen.findByText(todayCopy[language].meals.breakfast);
+}
+
+beforeEach(async () => {
+  // A Sunday.
+  jest.useFakeTimers({ now: new Date(2026, 11, 27, 12) });
+  jest.clearAllMocks();
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
+  await AsyncStorage.clear();
+  resetLanguageForTests();
+  days = { [TODAY]: { breakfast: [rice] } };
+  readsFail = false;
+  answerSave = async () => undefined;
+  mockRequest.mockReset();
+  mockRequest.mockImplementation(async (path: string, options?: { method?: string; body: Record<string, unknown> }) => {
+    if (options?.method) return answerSave(path, options.body);
+    if (readsFail) throw lostReply();
+    if (path === 'api/dashboard/today') return { calories: {} };
+    const date = path.replace('api/Diary/', '');
+    const groups = days[date] ?? {};
+    return {
+      date, targetCalories: 2000, totalCalories: 0, waterLog: { amountMl: 0, targetMl: 2000 },
+      mealGroups: ['breakfast', 'lunch', 'dinner', 'snacks'].map((mealType) => ({ mealType, logs: groups[mealType] ?? [] })),
+    };
+  });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+describe('editing an entry', () => {
+  const servings = () => screen.getByLabelText('Số phần');
+  const size = () => screen.getByLabelText('Lượng mỗi phần (g)');
+  const openRice = async () => {
+    await open();
+    fireEvent.press(button('Cơm nắm, 200 kcal'));
+  };
+
+  test('shows the amount, the meal, Save and Remove, and the new energy and salt before saving', async () => {
+    await openRice();
+    expect(screen.getByRole('header', { name: 'Cơm nắm' })).toBeOnTheScreen();
+    expect(servings().props.value).toBe('1');
+    expect(size().props.value).toBe('100');
+    expect(screen.getByRole('radio', { name: 'Bữa sáng' })).toBeChecked();
+    expect(button('Xoá')).toBeEnabled();
+    expect(button('Lưu')).toBeDisabled();
+    expect(screen.getByText('200 kcal · Muối 1,3 g')).toBeOnTheScreen();
+    fireEvent.changeText(servings(), '1,5');
+    expect(screen.getByText('300 kcal · Muối 1,9 g')).toBeOnTheScreen();
+    fireEvent.changeText(size(), '50');
+    expect(screen.getByText('150 kcal · Muối 1,0 g')).toBeOnTheScreen();
+  });
+
+  test('sends 1,5 as 1.5, once for a double tap, and closes', async () => {
+    let finish!: () => void;
+    answerSave = () => new Promise<void>((resolve) => { finish = resolve; });
+    await openRice();
+    client.setQueryData(['advice', 1], 'old');
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()).toEqual([['api/LogFood/5', { method: 'PATCH', body: { numberOfServings: 1.5 } }]]);
+    days[TODAY] = { breakfast: [{ ...rice, calories: 300, numberOfServings: 1.5 }] };
+    await act(async () => { finish(); });
+    expect(await screen.findByRole('button', { name: 'Cơm nắm, 300 kcal' })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Số phần')).toBeNull();
+    expect(client.getQueryState(['advice', 1])?.isInvalidated).toBe(true);
+  });
+
+  test.each(['0', '', 'abc', '-1', '1001', '0,004', '1,2,3'])('cannot save the amount "%s"', async (text) => {
+    await openRice();
+    fireEvent.changeText(servings(), text);
+    expect(button('Lưu')).toBeDisabled();
+    expect(screen.getByText('— kcal · Muối —')).toBeOnTheScreen();
+    fireEvent.changeText(servings(), '2');
+    expect(button('Lưu')).toBeEnabled();
+    fireEvent.changeText(size(), text === '1001' ? '100001' : text);
+    expect(button('Lưu')).toBeDisabled();
+  });
+
+  test('moves the entry to another meal', async () => {
+    answerSave = async () => { days[TODAY] = { lunch: [rice] }; };
+    await openRice();
+    fireEvent.press(screen.getByRole('radio', { name: 'Bữa trưa' }));
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toEqual([['api/LogFood/5', { method: 'PATCH', body: { meal: 'lunch' } }]]));
+    await waitFor(() => expect(query('Đóng')).toBeNull());
+    await waitFor(() => expect(client.getQueryData(['diary', TODAY])).toMatchObject({
+      mealGroups: [{ logs: [] }, { logs: [rice] }, { logs: [] }, { logs: [] }],
+    }));
+  });
+
+  test('stays open with what was typed when saving failed', async () => {
+    answerSave = async () => { throw new ApiError(500, 'Internal server error'); };
+    await openRice();
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    expect(await screen.findByText('Chưa lưu được. Hãy thử lại.')).toBeOnTheScreen();
+    expect(screen.queryByText('Internal server error')).toBeNull();
+    expect(servings().props.value).toBe('1,5');
+    await waitFor(() => expect(button('Lưu')).toBeEnabled());
+    answerSave = async () => undefined;
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+  });
+
+  test('closes when only the reply was lost', async () => {
+    answerSave = async () => {
+      days[TODAY] = { breakfast: [{ ...rice, calories: 300, numberOfServings: 1.5 }] };
+      throw lostReply();
+    };
+    await openRice();
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('can be saved again or closed when neither the save nor the day gets an answer', async () => {
+    await openRice();
+    const answer = mockRequest.getMockImplementation()!;
+    mockRequest.mockImplementation((_path: string, options?: { method?: string }) =>
+      options?.method ? Promise.reject(lostReply()) : new Promise(() => undefined));
+    fireEvent.changeText(servings(), '1,5');
+    fireEvent.press(button('Lưu'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(11_000); });
+    expect(screen.getByText('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.')).toBeOnTheScreen();
+    expect(button('Huỷ')).toBeEnabled();
+    mockRequest.mockImplementation(answer);
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Số phần')).toBeNull());
+  });
+
+  test('says that the entry is gone instead of asking to try again', async () => {
+    answerSave = async () => { days[TODAY] = {}; throw new ApiError(404, 'Log entry not found'); };
+    await openRice();
+    fireEvent.changeText(servings(), '2');
+    fireEvent.press(button('Lưu'));
+    expect(await screen.findByText('Món này không còn trong nhật ký.')).toBeOnTheScreen();
+    expect(button('Lưu')).toBeDisabled();
+    fireEvent.press(button('Huỷ'));
+    expect(screen.queryByLabelText('Số phần')).toBeNull();
+  });
+
+  test('offers no serving size for a quick entry and does not call its salt 0', async () => {
+    days[TODAY] = { snacks: [{ id: 6, foodName: 'Trà', calories: 90, sodiumMg: 0, numberOfServings: 1, servingSize: null }] };
+    await open();
+    fireEvent.press(button('Trà, 90 kcal'));
+    expect(screen.queryByLabelText(/Lượng mỗi phần/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Bữa phụ' })).toBeChecked();
+    fireEvent.changeText(servings(), '2');
+    expect(screen.getByText('180 kcal · Muối —')).toBeOnTheScreen();
+    expect(screen.getByLabelText('180 kcal · Muối chưa biết')).toBeOnTheScreen();
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toEqual([['api/LogFood/6', { method: 'PATCH', body: { numberOfServings: 2 } }]]));
+  });
+
+  test('rounds like the server: the amounts first, then the figures', async () => {
+    days[TODAY] = { breakfast: [{ ...rice, calories: 100, sodiumMg: null, numberOfServings: 3, servingSize: 33.33 }] };
+    await open();
+    fireEvent.press(button('Cơm nắm, 100 kcal'));
+    expect(size().props.value).toBe('33,33');
+    // 0.015 is stored as 0.02 servings: 100 * 0.02 / 3 = 0.67.
+    fireEvent.changeText(servings(), '0,015');
+    expect(screen.getByText('1 kcal · Muối —')).toBeOnTheScreen();
+  });
+
+  test('keeps the day it was opened for past midnight', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
+    await openRice();
+    jest.setSystemTime(new Date(2026, 11, 28, 0, 1));
+    act(() => { listen.mock.calls.forEach(([, listener]) => listener('active')); });
+    await screen.findByText('Hôm nay · T2 28/12', { includeHiddenElements: true });
+    expect(screen.getByText('CN 27/12')).toBeOnTheScreen();
+    fireEvent.changeText(servings(), '2');
+    mockRequest.mockClear();
+    fireEvent.press(button('Lưu'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith(`api/Diary/${TODAY}`, undefined));
+  });
+
+  test('removes the entry from the sheet, after asking', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await openRice();
+    fireEvent.press(button('Xoá'));
+    expect(writes()).toHaveLength(0);
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Xoá món này?', 'Cơm nắm']);
+    act(() => alert.mock.calls[0][2]![1].onPress!());
+    expect(screen.queryByLabelText('Số phần')).toBeNull();
+    await waitFor(() => expect(writes()).toEqual([['api/LogFood/5', { method: 'DELETE' }]]));
+  });
+
+  test.each<[LabelLanguage, string[], string]>([
+    ['vi', ['Số phần', 'Lượng mỗi phần (g)'], '1,5'],
+    ['ja', ['数量（食分）', '1食分の量（g）'], '1.5'],
+    ['en', ['Servings', 'Serving size (g)'], '1.5'],
+  ])('is labelled in %s and keeps the screen behind it out of reach', async (language, labels, typed) => {
+    const t = todayCopy[language];
+    days[TODAY] = { breakfast: [{ ...rice, numberOfServings: 1.5 }] };
+    await open(language);
+    fireEvent.press(button('Cơm nắm, 200 kcal'));
+    expect(screen.getByLabelText(labels[0]).props.value).toBe(typed);
+    expect(screen.getByLabelText(labels[1]).props.value).toBe('100');
+    expect(screen.getByLabelText(t.meal)).toBeOnTheScreen();
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.accessibilityViewIsModal).toBe(true);
+    fireEvent.press(button(t.close));
+    expect(screen.queryByLabelText(labels[0])).toBeNull();
+  });
+});
+
+describe('copying a meal from the day before', () => {
+  const copyLunch = 'Bữa trưa: Chép bữa này từ hôm qua';
+  const noodles: Log[] = [{ ...rice, id: 11, foodName: 'Phở' }, { ...rice, id: 12, foodName: 'Trà' }];
+  beforeEach(() => { days[YESTERDAY] = { breakfast: [{ ...rice, id: 10 }], lunch: noodles }; });
+
+  test('is offered only for an empty meal that had food the day before', async () => {
+    await open();
+    expect(await screen.findByRole('button', { name: copyLunch })).toBeOnTheScreen();
+    expect(screen.getAllByText('Chép bữa này từ hôm qua')).toHaveLength(1);
+  });
+
+  test('copies once for a double tap, to the day and meal on screen', async () => {
+    let finish!: () => void;
+    answerSave = () => new Promise<void>((resolve) => { finish = resolve; });
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    fireEvent.press(button(copyLunch));
+    await waitFor(() => expect(button(copyLunch)).toBeDisabled());
+    expect(writes()).toEqual([['api/LogFood/copy', { method: 'POST', body: {
+      ids: [11, 12], loggedOn: TODAY, meal: 'lunch', requestId: 'request-1',
+    } }]]);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    days[TODAY] = { ...days[TODAY], lunch: noodles };
+    await act(async () => { finish(); });
+    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    expect(query(copyLunch)).toBeNull();
+  });
+
+  test('tries again with the same id, also after another day was opened, and uses a new one after success', async () => {
+    answerSave = async () => { throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    expect(await screen.findByText('Chưa chép được. Hãy thử lại.')).toBeOnTheScreen();
+    await waitFor(() => expect(button(copyLunch)).toBeEnabled());
+    fireEvent.press(button('Ngày trước'));
+    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    fireEvent.press(button('Ngày sau'));
+    answerSave = async () => { days[TODAY] = { ...days[TODAY], lunch: noodles }; };
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await screen.findByRole('button', { name: 'Phở, 200 kcal' });
+    // Emptied again: this copy is a new one.
+    days[TODAY] = { breakfast: [rice] };
+    await act(async () => { await client.invalidateQueries({ queryKey: ['diary', TODAY] }); });
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    await waitFor(() => expect(writes()).toHaveLength(3));
+    expect(writes().map(([, options]) => options.body.requestId)).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('shows the copied food without an error when only the reply was lost', async () => {
+    answerSave = async () => { days[TODAY] = { ...days[TODAY], lunch: noodles }; throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    expect(await screen.findByRole('button', { name: 'Phở, 200 kcal' })).toBeOnTheScreen();
+    await act(async () => undefined);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('does not claim either way when the day cannot be read after a lost reply', async () => {
+    answerSave = async () => { readsFail = true; throw lostReply(); };
+    await open();
+    fireEvent.press(await screen.findByRole('button', { name: copyLunch }));
+    expect(await screen.findByText(todayCopy.vi.copyUnknown)).toBeOnTheScreen();
+    expect(screen.queryByText('Chưa chép được. Hãy thử lại.')).toBeNull();
+  });
+
+  test.each<[LabelLanguage, string, string]>([
+    ['vi', 'Chép bữa này từ hôm qua', 'Chép bữa này từ T7 26/12'],
+    ['ja', '昨日のこの食事をコピー', '12/26(土)のこの食事をコピー'],
+    ['en', 'Copy this meal from yesterday', 'Copy this meal from Sat, Dec 26'],
+  ])('names the day before when the day on screen is not today, in %s', async (language, onToday, onOther) => {
+    const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
+    await open(language);
+    expect(await screen.findByText(onToday)).toBeOnTheScreen();
+    jest.setSystemTime(new Date(2026, 11, 28, 7));
+    act(() => { listen.mock.calls.forEach(([, listener]) => listener('active')); });
+    fireEvent.press(await screen.findByRole('button', { name: todayCopy[language].previousDay }));
+    expect(await screen.findByText(onOther)).toBeOnTheScreen();
+    expect(screen.queryByText(onToday)).toBeNull();
+    fireEvent.press(screen.getByText(onOther));
+    await waitFor(() => expect(writes()[0][1].body).toMatchObject({ loggedOn: TODAY, ids: [11, 12] }));
+  });
+});

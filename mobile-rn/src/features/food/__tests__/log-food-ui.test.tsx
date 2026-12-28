@@ -32,7 +32,7 @@ jest.mock('../../diary/api', () => ({
   ...jest.requireActual('../../diary/api'),
   createDiaryApi: () => ({
     searchFoods: (...args: Parameters<typeof mockSearchFoods>) => mockSearchFoods(...args),
-    recentFoods: async () => [],
+    recentEntries: async () => [],
   }),
   logFoodAndRefresh: jest.fn().mockResolvedValue(undefined),
 }));
