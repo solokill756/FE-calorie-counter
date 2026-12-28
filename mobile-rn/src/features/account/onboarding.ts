@@ -59,10 +59,9 @@ export function createOnboardingApi(api: ApiClient) {
         method: 'PATCH', body: { goalType, activityLevel, barriers },
       });
       await api.request('onboarding/complete', { method: 'POST', body: {} });
-      // Setup cannot clear a stored goal weight, the profile can once setup is complete. Failing here does not undo setup.
-      if (clearGoalWeight) {
-        await api.request('users/health-profile', { method: 'PATCH', body: { goalWeightKg: null } }).catch(() => undefined);
-      }
+      // Setup cannot clear a stored goal weight, the profile can once setup is complete. A failure fails the save, so that
+      // nobody keeps a goal weight they removed without knowing.
+      if (clearGoalWeight) await api.request('users/health-profile', { method: 'PATCH', body: { goalWeightKg: null } });
     },
   };
 }

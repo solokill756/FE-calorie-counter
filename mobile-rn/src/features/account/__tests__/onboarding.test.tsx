@@ -356,6 +356,28 @@ it('shows the under-18 notice only after the age is left, and blocks before that
   expect(screen.getByText(/Bạn dưới 18 tuổi/)).toBeOnTheScreen();
 });
 
+it('splits typed allergies at the Japanese middle dot', async () => {
+  await openHealthStep();
+  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'エビ・カニ･ソバ');
+  press('Không có bệnh', 'radio');
+  next();
+  await save();
+  expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ barriers: ['Shellfish', 'Buckwheat (soba)'] });
+});
+
+it('says why Next is off when the age is typed last and still has the focus', async () => {
+  await open();
+  next();
+  press('Nữ', 'radio');
+  type('Chiều cao (cm)', '160');
+  type('Cân nặng (kg)', '65');
+  type('Cân nặng mục tiêu (kg, không bắt buộc)', '60');
+  fireEvent(screen.getByLabelText('Tuổi'), 'focus');
+  type('Tuổi', '15');
+  expect(screen.getByText(minorWeight)).toBeOnTheScreen();
+  expect(nextButton()).toBeDisabled();
+});
+
 it('moves one step for two taps in a row, also when every step is filled in', async () => {
   mockDraft = fullDraft;
   await open();
@@ -416,26 +438,44 @@ it('says that the saved profile could not be reloaded', async () => {
   expect(screen.queryByText('Network request failed')).toBeNull();
 });
 
-it.each([['the server accepts', false], ['the server refuses', true]])(
-  'clears a stored goal weight after setup when %s', async (_, refused) => {
-    mockDraft = fullDraft;
-    mockRequest.mockImplementation(async (path, options) => {
-      if (refused && path === 'users/health-profile') throw new Error('No connection');
-      return answer(path, options);
-    });
-    await open();
-    next();
-    type('Cân nặng mục tiêu (kg, không bắt buộc)', '');
-    next();
-    press('Vận động nhẹ', 'radio');
-    next();
-    next();
-    await save();
-    const paths = mockRequest.mock.calls.map(([path]) => path);
-    expect(paths.indexOf('users/health-profile')).toBeGreaterThan(paths.indexOf('onboarding/complete'));
-    expect(bodyOf('users/health-profile')).toEqual([{ goalWeightKg: null }]);
-    expect(screen.queryByRole('alert')).toBeNull();
+async function clearGoalWeightAndSave() {
+  mockDraft = fullDraft;
+  await open();
+  next();
+  type('Cân nặng mục tiêu (kg, không bắt buộc)', '');
+  next();
+  press('Vận động nhẹ', 'radio');
+  next();
+  next();
+  await screen.findByText('1850 kcal');
+  press('Lưu hồ sơ');
+}
+
+it('clears a stored goal weight after setup', async () => {
+  await clearGoalWeightAndSave();
+  await waitFor(() => expect(mockRestore).toHaveBeenCalled());
+  const paths = mockRequest.mock.calls.map(([path]) => path);
+  expect(paths.indexOf('users/health-profile')).toBeGreaterThan(paths.indexOf('onboarding/complete'));
+  expect(bodyOf('users/health-profile')).toEqual([{ goalWeightKg: null }]);
+});
+
+it('says so when the goal weight could not be cleared, and clears it on the next Save', async () => {
+  let failed = false;
+  mockRequest.mockImplementation(async (path, options) => {
+    if (path === 'users/health-profile' && !failed) {
+      failed = true;
+      throw new Error('No connection');
+    }
+    return answer(path, options);
   });
+  await clearGoalWeightAndSave();
+  expect(await screen.findByText('Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.')).toBeOnTheScreen();
+  expect(mockRestore).not.toHaveBeenCalled();
+  press('Lưu hồ sơ');
+  await waitFor(() => expect(mockRestore).toHaveBeenCalled());
+  expect(bodyOf('onboarding/basic-info')).toHaveLength(2);
+  expect(bodyOf('users/health-profile')).toEqual([{ goalWeightKg: null }, { goalWeightKg: null }]);
+});
 
 it.each([
   ['Cân nặng (kg)', '19', false], ['Cân nặng (kg)', '20', true], ['Cân nặng (kg)', '401', false],
@@ -454,6 +494,11 @@ it.each([
   ['そば', 'Buckwheat (soba)'], ['卵', 'Eggs'], ['Đậu phộng', 'Peanuts'], [' đậu phộng '.normalize('NFD'), 'Peanuts'],
   ['ＥＧＧＳ', 'Eggs'], ['hạnh nhân', 'Tree nuts'], ['óc chó', 'Tree nuts'], ['soba', 'Buckwheat (soba)'],
   ['えび', 'Shellfish'], ['xoài', 'xoài'],
+  ['エビ', 'Shellfish'], ['ｴﾋﾞ', 'Shellfish'], ['カニ', 'Shellfish'], ['ソバ', 'Buckwheat (soba)'], ['ゴマ', 'Sesame'],
+  ['蕎麦', 'Buckwheat (soba)'], ['たまご', 'Eggs'], ['タマゴ', 'Eggs'], ['玉子', 'Eggs'], ['牛乳', 'Milk or lactose'],
+  ['クルミ', 'Tree nuts'], ['Egg', 'Eggs'], ['peanut', 'Peanuts'], ['lạc', 'Peanuts'],
+  // Fish and shellfish both, so no single group is right. A longer word is not the listed one.
+  ['hải sản', 'hải sản'], ['eggplant', 'eggplant'], ['マンゴー', 'マンゴー'],
 ])('stores the typed allergy %s as %s', (typed, stored) => {
   expect(allergyValue(typed)).toBe(stored);
 });
