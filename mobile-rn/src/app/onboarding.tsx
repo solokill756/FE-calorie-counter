@@ -1,175 +1,249 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Body, Card, colors, Field, Loading, type MaterialIconName, Message, Screen } from '../components/ui';
-import { activityOptions, conditions, createOnboardingApi, genderOptions, type OnboardingData } from '../features/account/onboarding';
+import { Action, Body, Card, colors, Field, type MaterialIconName, Message, Screen, SectionTitle } from '../components/ui';
+import {
+  activityOptions, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, type OnboardingData,
+} from '../features/account/onboarding';
+import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
+import { allergyValue, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
 import { useSession } from '../features/account/session';
-import { goalOptions, type GoalType } from '../features/profile/api';
+import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
+import type { GoalType } from '../features/profile/api';
 
-const allergyOptions = ['Peanuts', 'Tree nuts', 'Milk or lactose', 'Eggs', 'Fish', 'Shellfish', 'Soy', 'Wheat or gluten', 'Sesame'];
-const mealOptions = ['never', 'rarely', 'occasionally', 'frequently', 'always'];
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
-const isPositive = (value: number) => Number.isFinite(value) && value > 0;
+const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
+
+const parse = (value: string) => /^\d+([.,]\d+)?$/.test(value.trim()) ? Number(value.trim().replace(',', '.')) : NaN;
+const format = (value: number | null | undefined, language: LabelLanguage) =>
+  value ? String(value).replace('.', language === 'vi' ? ',' : '.') : '';
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const unique = (values: string[]) => values.filter((value, index) => values.findIndex((other) => same(value, other)) === index);
+// An empty stored list may mean "never asked", so it is not taken as "none".
+const answered = (values: string[] | undefined, stored: (value: string) => string) =>
+  values?.length ? unique(values.map(stored)) : null;
+const validKg = (value: string) => parse(value) >= 20 && parse(value) <= 400;
+/** The offered options, then the chosen values that are not among them. */
+const choices = (options: readonly string[], selected: string[] | null) =>
+  unique([...options, ...(selected ?? [])]);
+const toggle = (selected: string[] | null, value: string) => {
+  const values = selected ?? [];
+  const next = values.some((item) => same(item, value))
+    ? values.filter((item) => !same(item, value)) : [...values, value];
+  return next.length ? next : null;
+};
 
 export default function Onboarding() {
   const { api, profile } = useSession();
+  const { language } = useLabelLanguage();
+  const copy = onboardingCopy[language];
   const draft = useQuery({
     queryKey: ['onboarding', profile?.id],
     queryFn: () => createOnboardingApi(api).draft(),
   });
-  if (draft.isPending) return <Screen title="Set up your profile"><Loading /></Screen>;
-  if (draft.error) {
-    return <Screen title="Set up your profile"><Message error={draft.error} retry={() => void draft.refetch()} /></Screen>;
-  }
-  return <OnboardingForm draft={draft.data?.draftData} />;
+  if (draft.data) return <OnboardingForm draft={draft.data.draftData} />;
+  return (
+    <Screen title={copy.setup}>
+      {draft.error ? <>
+        <Message error={copy.loadError} />
+        <Action title={copy.retry} onPress={() => void draft.refetch()} />
+      </> : <ActivityIndicator accessibilityLabel={copy.loading} color={colors.action} />}
+    </Screen>
+  );
 }
 
 function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
-  const { api, profile, restore, signOut } = useSession();
+  const { api, profile, restore, signOut, error: sessionError } = useSession();
+  const { language, setLanguage } = useLabelLanguage();
+  const copy = onboardingCopy[language];
+  const options = profileOptionsCopy[language];
   const [stepIndex, setStepIndex] = useState(0);
   const [name, setName] = useState(draft?.displayName ?? profile?.displayName ?? '');
-  const [gender, setGender] = useState(draft?.gender ?? '');
-  const [age, setAge] = useState(draft?.age ? String(draft.age) : '');
-  const [height, setHeight] = useState(draft?.heightCm ? String(draft.heightCm) : '');
-  const [weight, setWeight] = useState(draft?.currentWeightKg ? String(draft.currentWeightKg) : '');
-  const [goalWeight, setGoalWeight] = useState(draft?.goalWeightKg ? String(draft.goalWeightKg) : '');
-  const [activityLevel, setActivityLevel] = useState(draft?.activityLevel ?? '');
-  const [goalType, setGoal] = useState<GoalType>(draft?.goalType ?? 'maintenance');
-  const [selectedConditions, setConditions] = useState<string[]>(draft?.conditionTypes ?? []);
-  const [mealFrequency, setFrequency] = useState(draft?.mealFrequency ?? '');
-  const [allergies, setAllergies] = useState(draft?.barriers?.join(', ') ?? '');
-  const parse = (value: string) => Number(value.trim().replace(',', '.'));
+  const [chosenGoal, setGoal] = useState<GoalType>(mainGoals.find((goal) => goal === draft?.goalType) ?? 'maintenance');
+  const [gender, setGender] = useState<string>(genderOptions.find((value) => value === draft?.gender) ?? '');
+  // Numbers stay undefined until typed, so that a saved one follows the language.
+  const [ageText, setAge] = useState<string>();
+  const [heightText, setHeight] = useState<string>();
+  const [weightText, setWeight] = useState<string>();
+  const [goalWeightText, setGoalWeight] = useState<string>();
+  // Not taken from the draft: the question used to leave workouts out, so it is asked again.
+  const [activityLevel, setActivityLevel] = useState('');
+  const [ageFocused, setAgeFocused] = useState(false);
+  const steppedAt = useRef(0);
+  const storedGoalWeight = useRef(Boolean(draft?.goalWeightKg));
+  // null: not answered yet. []: the person said "none".
+  const [allergies, setAllergies] = useState(() => answered(draft?.barriers, allergyValue));
+  const [otherAllergy, setOtherAllergy] = useState('');
+  const [selectedConditions, setConditions] = useState(
+    () => answered(draft?.conditionTypes, (value) => conditions.find(([key]) => same(key, value))?.[0] ?? value));
+
+  const age = ageText ?? format(draft?.age, language);
+  const height = heightText ?? format(draft?.heightCm, language);
+  const weight = weightText ?? format(draft?.currentWeightKg, language);
+  const goalWeight = goalWeightText ?? format(draft?.goalWeightKg, language);
+  const validAge = /^\d+$/.test(age.trim()) && parse(age) >= 1 && parse(age) <= 130;
+  const validHeight = parse(height) >= 1 && parse(height) <= 300;
+  const validWeight = validKg(weight);
+  const validGoalWeight = !goalWeight.trim() || validKg(goalWeight);
+  const invalidNumber = (age.trim() && !validAge) || (height.trim() && !validHeight) ||
+    (weight.trim() && !validWeight) || !validGoalWeight;
+  const minor = validAge && parse(age) < adultAge;
+  const losingAsMinor = minor && chosenGoal === 'weight_loss';
+  const goalType: GoalType = losingAsMinor ? 'maintenance' : chosenGoal;
+  const lowGoalAsMinor = minor && validWeight && parse(goalWeight) < parse(weight);
+  // Only the sentences wait for the age to be finished ("3" on the way to "35"), what is allowed does not.
+  const typingAge = stepIndex === 1 && ageFocused;
+
+  const typed = otherAllergy.split(/[,、，]/).map((value) => value.trim()).filter(Boolean);
+  const barriers = typed.length
+    ? unique([...(allergies ?? []), ...typed.map(allergyValue)]) : allergies;
+
   const data: OnboardingData = {
     displayName: name.trim(), gender, age: parse(age), heightCm: parse(height), currentWeightKg: parse(weight),
     goalWeightKg: goalWeight.trim() ? parse(goalWeight) : undefined,
-    goalType, activityLevel, conditionTypes: selectedConditions, mealFrequency: mealFrequency || undefined,
-    barriers: [...new Set(allergies.split(',').map((value) => value.trim()).filter(Boolean))],
+    goalType, activityLevel, conditionTypes: selectedConditions ?? [], barriers: barriers ?? [],
   };
-  const valid = Boolean(data.displayName && data.gender && data.activityLevel &&
-    [data.age, data.heightCm, data.currentWeightKg, data.goalWeightKg ?? 1].every(isPositive));
-  const service = createOnboardingApi(api);
-  const preview = useMutation({ mutationFn: () => service.preview(data) });
-  const save = useMutation({ mutationFn: () => service.save(data), onSuccess: restore });
-  const estimatedCalories = preview.data?.nutritionPlan?.targetCalories ?? preview.data?.targetCalories;
+  const bodyReady = Boolean(gender && validAge && validHeight && validWeight && validGoalWeight && !lowGoalAsMinor);
+  const healthReady = barriers !== null && selectedConditions !== null;
+  const valid = Boolean(data.displayName && bodyReady && activityLevel && healthReady);
 
-  const busy = save.isPending || preview.isPending;
-  const steps: {
-    title: string;
-    icon: MaterialIconName;
-    heading: string;
-    description?: string;
-    content: ReactNode;
-    ready?: boolean;
-  }[] = [
-    {
-      title: 'Welcome', icon: 'person-outline', heading: 'First, what can we call you?',
-      description: 'We’d like to get to know you better.', ready: Boolean(data.displayName),
-      content: <Field label="Preferred first name" value={name} onChangeText={setName}
-        autoComplete="given-name" autoCapitalize="words" />,
+  const service = createOnboardingApi(api);
+  const isReview = stepIndex === 4;
+  const preview = useQuery({
+    queryKey: ['onboarding-preview', profile?.id, data.gender, data.age, data.heightCm, data.currentWeightKg,
+      data.goalWeightKg, data.activityLevel, data.goalType, data.conditionTypes],
+    queryFn: () => service.preview(data),
+    enabled: isReview && valid,
+  });
+  const save = useMutation({
+    mutationFn: () => {
+      const clearGoalWeight = !data.goalWeightKg && storedGoalWeight.current;
+      if (data.goalWeightKg) storedGoalWeight.current = true;
+      return service.save(data, clearGoalWeight);
     },
+    onSuccess: restore,
+  });
+  const estimatedCalories = preview.data?.nutritionPlan?.targetCalories ?? preview.data?.targetCalories;
+  const busy = save.isPending;
+  const minorNotice = losingAsMinor && !typingAge && <Text accessibilityRole="alert" style={styles.note}>{copy.minor}</Text>;
+
+  const steps: (typeof copy.steps.goal & { icon: MaterialIconName; content: ReactNode; ready: boolean })[] = [
     {
-      title: 'Goals', icon: 'flag', heading: `Hey, ${data.displayName}. Let’s start with your goal.`,
-      description: 'Choose one primary goal.',
-      content: goalOptions.map(([value, label]) => (
-        <Choice key={value} label={label} selected={goalType === value} onPress={() => setGoal(value)} />
-      )),
-    },
-    {
-      title: 'Goals', icon: 'no-food', heading: 'Do you have any food allergies or intolerances?',
-      description: 'Select all that apply so we can tailor meal recommendations.',
+      ...copy.steps.goal, icon: 'flag', ready: Boolean(data.displayName),
       content: <>
-        {allergyOptions.map((label) => {
-          const selected = data.barriers?.some((value) => value.toLowerCase() === label.toLowerCase()) ?? false;
-          return <Choice key={label} label={label} selected={selected} multiple onPress={() => {
-            const values = data.barriers ?? [];
-            setAllergies((selected ? values.filter((value) => value.toLowerCase() !== label.toLowerCase()) : [...values, label]).join(', '));
-          }} />;
-        })}
-        <Field label="Food allergies (comma-separated)" value={allergies} onChangeText={setAllergies} />
-      </>,
-    },
-    {
-      title: 'Health', icon: 'medical-services', heading: 'Any medical conditions?',
-      description: 'This helps us adjust your nutrition targets.',
-      content: <>
-        <Choice label="None — I have no conditions to report" selected={selectedConditions.length === 0}
-          onPress={() => setConditions([])} />
-        {conditions.map(([value, label]) => (
-          <Choice key={value} label={label} selected={selectedConditions.includes(value)} multiple
-            onPress={() => setConditions((current) => current.includes(value)
-              ? current.filter((condition) => condition !== value) : [...current, value])} />
-        ))}
-      </>,
-    },
-    {
-      title: 'Goals', icon: 'restaurant-menu', heading: 'How often do you plan your meals in advance?',
-      description: 'Planning helps you stay on track with your goals.',
-      content: mealOptions.map((value) => (
-        <Choice key={value} label={capitalize(value)} selected={mealFrequency === value} onPress={() => setFrequency(value)} />
-      )),
-    },
-    {
-      title: 'Goals', icon: 'directions-run', heading: 'What is your baseline activity level?',
-      description: 'Exclude workouts. Those are counted separately.', ready: Boolean(data.activityLevel),
-      content: activityOptions.map(([value, label]) => (
-        <Choice key={value} label={label} selected={activityLevel === value} onPress={() => setActivityLevel(value)} />
-      )),
-    },
-    {
-      title: 'You', icon: 'person-outline', heading: 'Tell us a little bit about yourself',
-      description: 'This helps us calculate your personalized calorie needs.', ready: Boolean(gender && isPositive(data.age)),
-      content: <>
-        <Body>Sex for nutrition calculation</Body>
-        <View style={styles.gender}>
-          {genderOptions.map((value) => (
-            <View key={value} style={styles.genderOption}>
-              <Choice label={capitalize(value)} selected={gender === value} onPress={() => setGender(value)} />
+        <SectionTitle>{copy.language}</SectionTitle>
+        <View style={styles.row}>
+          {languages.map((value) => (
+            <View key={value} style={styles.rowOption}>
+              <Choice label={languageNames[value]} selected={language === value} onPress={() => setLanguage(value)} />
             </View>
           ))}
         </View>
-        <Field label="Age" value={age} onChangeText={setAge} keyboardType="number-pad" />
+        <Field label={copy.name} value={name} onChangeText={setName} maxLength={120}
+          autoComplete="given-name" autoCapitalize="words" />
+        <SectionTitle>{copy.goal}</SectionTitle>
+        {mainGoals.filter((goal) => !(minor && goal === 'weight_loss')).map((goal) => (
+          <Choice key={goal} label={options.goals[goal]} selected={goalType === goal} onPress={() => setGoal(goal)} />
+        ))}
+        {minorNotice}
       </>,
     },
     {
-      title: 'You', icon: 'straighten', heading: 'Just a few more questions',
-      description: 'Your measurements help us calculate your daily calorie goal.', ready: valid,
+      ...copy.steps.body, icon: 'straighten', ready: bodyReady,
       content: <>
-        <Field label="Height (cm)" value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
-        <Field label="Current weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
-        <Field label="Goal weight (kg)" value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" />
+        <Body>{copy.sex}</Body>
+        <View style={styles.row}>
+          {genderOptions.map((value) => (
+            <View key={value} style={styles.rowOption}>
+              <Choice label={options.sex[value]} selected={gender === value} onPress={() => setGender(value)} />
+            </View>
+          ))}
+        </View>
+        <Field label={copy.age} value={age} onChangeText={setAge} keyboardType="number-pad"
+          onFocus={() => setAgeFocused(true)} onBlur={() => setAgeFocused(false)} />
+        <Field label={copy.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
+        <Field label={copy.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
+        <Field label={copy.goalWeight} value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" />
+        {lowGoalAsMinor && !typingAge && <Message error={copy.minorGoalWeight} />}
+        {Boolean(invalidNumber) && <Message error={copy.invalidNumber} />}
+        {minorNotice}
       </>,
     },
     {
-      title: 'Your plan', icon: 'celebration', heading: `One step closer, ${data.displayName}!`,
-      description: 'Review your estimated daily calorie goal and save your profile.',
+      ...copy.steps.activity, icon: 'directions-run', ready: Boolean(activityLevel),
+      content: activityOptions.map(([value]) => (
+        <Choice key={value} label={options.activity[value]} selected={activityLevel === value}
+          onPress={() => setActivityLevel(value)} />
+      )),
+    },
+    {
+      ...copy.steps.health, icon: 'medical-services', ready: healthReady,
       content: <>
-        {estimatedCalories != null && <Card>
-          <Text style={styles.planLabel}>Your daily net calorie goal is</Text>
-          <Text style={styles.planValue}>{estimatedCalories} kcal</Text>
-        </Card>}
-        <Message error={preview.error ?? save.error} />
+        <SectionTitle>{copy.allergies}</SectionTitle>
+        <Choice label={copy.none} accessibilityLabel={copy.noAllergies} selected={barriers?.length === 0}
+          onPress={() => { setAllergies([]); setOtherAllergy(''); }} />
+        {choices(allergyOptions, allergies).map((value) => (
+          <Choice key={value} label={optionLabel(options.allergies, value)} multiple
+            selected={barriers?.some((item) => same(item, value)) ?? false}
+            onPress={() => { setAllergies(toggle(barriers, value)); setOtherAllergy(''); }} />
+        ))}
+        <Field label={copy.otherAllergy} value={otherAllergy} onChangeText={setOtherAllergy} />
+        <SectionTitle>{copy.conditions}</SectionTitle>
+        <Choice label={copy.none} accessibilityLabel={copy.noConditions} selected={selectedConditions?.length === 0}
+          onPress={() => setConditions([])} />
+        {choices(conditions.map(([value]) => value), selectedConditions).map((value) => (
+          <Choice key={value} label={optionLabel(options.conditions, value)} multiple
+            selected={selectedConditions?.includes(value) ?? false}
+            onPress={() => setConditions(toggle(selectedConditions, value))} />
+        ))}
+        {selectedConditions?.some((value) => conditionsWithoutLimit.includes(value)) &&
+          <Text accessibilityRole="alert" style={styles.note}>{options.noConditionLimit}</Text>}
+      </>,
+    },
+    {
+      ...copy.steps.result, icon: 'celebration', ready: valid,
+      content: <>
+        {minorNotice}
+        <Card>
+          <Text style={styles.planLabel}>{options.goals[goalType]}</Text>
+          <Text style={styles.planLabel}>{copy.dailyCalories}</Text>
+          <Text style={styles.planValue}>
+            {preview.isFetching ? copy.calculating : estimatedCalories != null ? `${estimatedCalories} kcal` : '—'}
+          </Text>
+        </Card>
+        {preview.error && !preview.isFetching && <>
+          <Message error={copy.calculateError} />
+          <Action title={copy.retry} variant="outline" onPress={() => void preview.refetch()} />
+        </>}
+        {save.error && <Message error={copy.saveError} />}
+        {save.isSuccess && sessionError && <Message error={copy.reloadError} />}
       </>,
     },
   ];
   const step = steps[stepIndex];
-  const isReview = stepIndex === steps.length - 1;
+
+  // The second tap of a double tap lands on the next step's button.
+  const justStepped = () => Date.now() - steppedAt.current < 500;
+
+  function goTo(index: number) {
+    if (justStepped()) return;
+    steppedAt.current = Date.now();
+    Keyboard.dismiss();
+    setAgeFocused(false);
+    setStepIndex(index);
+  }
 
   function goBack() {
-    if (isReview) {
-      preview.reset();
-      save.reset();
-    }
-    Keyboard.dismiss();
-    setStepIndex((index) => Math.max(0, index - 1));
+    save.reset();
+    goTo(Math.max(0, stepIndex - 1));
   }
 
   function confirmSignOut() {
-    Alert.alert('Log out?', 'You can sign back in to set up your profile.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: () => void signOut().catch(() => undefined) },
+    Alert.alert(copy.logOutTitle, copy.logOutMessage, [
+      { text: copy.cancel, style: 'cancel' },
+      { text: copy.logOut, style: 'destructive', onPress: () => void signOut().catch(() => undefined) },
     ]);
   }
 
@@ -181,19 +255,19 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         headerTitleStyle: { fontSize: 18, fontWeight: '600' },
         headerBackVisible: false,
         headerLeft: stepIndex > 0 ? () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Previous step" disabled={busy}
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.previousStep} disabled={busy}
             style={styles.headerButton} onPress={goBack}>
             <MaterialIcons name="arrow-back" size={24} color={colors.ink} />
           </Pressable>
         ) : undefined,
         headerRight: () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Sign out" disabled={busy}
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.signOut} disabled={busy}
             style={styles.headerButton} onPress={confirmSignOut}>
             <MaterialIcons name="logout" size={24} color={colors.error} />
           </Pressable>
         ),
       }} />
-      <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel="Profile setup progress"
+      <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={copy.progress}
         accessibilityValue={{ min: 0, max: steps.length, now: stepIndex + 1 }}>
         <View style={[styles.progressFill, { width: `${(stepIndex + 1) / steps.length * 100}%` }]} />
       </View>
@@ -206,20 +280,16 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         <View style={styles.fields}>{step.content}</View>
       </Screen>
       <View style={styles.footer}>
-        {isReview && <Action title={preview.isPending ? 'Calculating…' : 'Preview nutrition goals'} variant="outline"
-          disabled={!valid || busy} onPress={() => preview.mutate()} />}
         <View style={styles.footerRow}>
-          {stepIndex > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Go back a step"
+          {stepIndex > 0 && <Pressable accessibilityRole="button" accessibilityLabel={copy.back}
             disabled={busy} style={[styles.footerBack, busy && styles.pressed]} onPress={goBack}>
             <MaterialIcons name="arrow-back" size={24} color={colors.ink} />
           </Pressable>}
           <View style={styles.primaryButton}>
-            {isReview ? <Action title={save.isPending ? 'Saving…' : 'Save profile'}
-              disabled={!valid || busy} onPress={() => save.mutate()} />
-              : <Action title="Next" disabled={step.ready === false} onPress={() => {
-                Keyboard.dismiss();
-                setStepIndex((index) => Math.min(index + 1, steps.length - 1));
-              }} />}
+            {isReview ? <Action title={save.isPending ? copy.saving : copy.save}
+              disabled={!valid || busy || preview.isFetching}
+              onPress={() => { if (!justStepped()) save.mutate(); }} />
+              : <Action title={copy.next} disabled={!step.ready} onPress={() => goTo(stepIndex + 1)} />}
           </View>
         </View>
       </View>
@@ -227,14 +297,16 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   );
 }
 
-function Choice({ label, selected, multiple = false, onPress }: {
+function Choice({ label, accessibilityLabel, selected, multiple = false, onPress }: {
   label: string;
+  accessibilityLabel?: string;
   selected: boolean;
   multiple?: boolean;
   onPress(): void;
 }) {
   return (
     <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress} style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
       <Text style={[styles.choiceText, selected && styles.selectedText]}>{label}</Text>
       <MaterialIcons name={selected ? 'check-circle' : multiple ? 'check-box-outline-blank' : 'radio-button-unchecked'}
@@ -255,8 +327,9 @@ const styles = StyleSheet.create({
   heading: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.ink },
   description: { fontSize: 15, lineHeight: 21, color: colors.muted },
   fields: { gap: 10, marginTop: 8 },
-  gender: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  genderOption: { flex: 1, minWidth: 110 },
+  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  rowOption: { flex: 1, minWidth: 110 },
+  note: { fontSize: 15, lineHeight: 21, color: colors.ink },
   choice: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16,
     paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   selected: { borderColor: colors.action, backgroundColor: colors.background },

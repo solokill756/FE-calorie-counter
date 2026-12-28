@@ -11,11 +11,19 @@ export type OnboardingData = {
   conditionTypes: string[];
   activityLevel: string;
   goalType: GoalType;
-  mealFrequency?: string;
   barriers?: string[];
 };
 
 export const genderOptions = ['male', 'female'] as const;
+
+export const mainGoals = ['weight_loss', 'maintenance', 'weight_gain', 'muscle_gain'] as const;
+
+// Stored on the server as written here, whatever the language on screen. The server's allergen code reads these words.
+export const allergyNames = ['Peanuts', 'Tree nuts', 'Milk or lactose', 'Eggs', 'Fish', 'Shellfish', 'Soy',
+  'Wheat or gluten', 'Sesame', 'Buckwheat (soba)'] as const;
+export const allergyOptions: readonly string[] = allergyNames;
+
+export const adultAge = 18;
 
 export const activityOptions = [
   ['sedentary', 'Sedentary'],
@@ -44,13 +52,17 @@ export function createOnboardingApi(api: ApiClient) {
         activityLevel: input.activityLevel, goalType: input.goalType, conditionTypes: input.conditionTypes,
       } },
     ),
-    async save({ conditionTypes, goalType, activityLevel, mealFrequency, barriers, ...basic }: OnboardingData) {
+    async save({ conditionTypes, goalType, activityLevel, barriers, ...basic }: OnboardingData, clearGoalWeight = false) {
       await api.request('onboarding/basic-info', { method: 'PATCH', body: basic });
       await api.request('onboarding/health-profile', { method: 'PATCH', body: { conditionTypes } });
       await api.request('onboarding/goal-preferences', {
-        method: 'PATCH', body: { goalType, activityLevel, mealFrequency, barriers },
+        method: 'PATCH', body: { goalType, activityLevel, barriers },
       });
       await api.request('onboarding/complete', { method: 'POST', body: {} });
+      // Setup cannot clear a stored goal weight, the profile can once setup is complete. Failing here does not undo setup.
+      if (clearGoalWeight) {
+        await api.request('users/health-profile', { method: 'PATCH', body: { goalWeightKg: null } }).catch(() => undefined);
+      }
     },
   };
 }

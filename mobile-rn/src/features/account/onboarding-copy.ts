@@ -1,0 +1,187 @@
+import type { LabelLanguage } from '../labels/language';
+
+type Heading = { title: string; heading: string; description?: string };
+
+type OnboardingCopy = {
+  setup: string;
+  signOut: string;
+  logOutTitle: string;
+  logOutMessage: string;
+  cancel: string;
+  logOut: string;
+  previousStep: string;
+  back: string;
+  progress: string;
+  loading: string;
+  retry: string;
+  next: string;
+  save: string;
+  saving: string;
+  language: string;
+  steps: { goal: Heading; body: Heading; activity: Heading; health: Heading; result: Heading };
+  name: string;
+  goal: string;
+  sex: string;
+  age: string;
+  height: string;
+  weight: string;
+  goalWeight: string;
+  invalidNumber: string;
+  minorGoalWeight: string;
+  loadError: string;
+  calculateError: string;
+  saveError: string;
+  reloadError: string;
+  allergies: string;
+  otherAllergy: string;
+  noAllergies: string;
+  conditions: string;
+  noConditions: string;
+  none: string;
+  minor: string;
+  calculating: string;
+  dailyCalories: string;
+};
+
+export const languageNames: Record<LabelLanguage, string> = { vi: 'Tiếng Việt', ja: '日本語', en: 'English' };
+
+export const onboardingCopy: Record<LabelLanguage, OnboardingCopy> = {
+  vi: {
+    setup: 'Thiết lập hồ sơ',
+    signOut: 'Đăng xuất',
+    logOutTitle: 'Đăng xuất?',
+    logOutMessage: 'Bạn có thể đăng nhập lại để thiết lập hồ sơ.',
+    cancel: 'Huỷ',
+    logOut: 'Đăng xuất',
+    previousStep: 'Bước trước',
+    back: 'Quay lại bước trước',
+    progress: 'Tiến độ thiết lập hồ sơ',
+    loading: 'Đang tải',
+    retry: 'Thử lại',
+    next: 'Tiếp',
+    save: 'Lưu hồ sơ',
+    saving: 'Đang lưu…',
+    language: 'Ngôn ngữ',
+    steps: {
+      goal: { title: 'Mục tiêu', heading: 'Tên và mục tiêu của bạn', description: 'Chọn một mục tiêu chính.' },
+      body: { title: 'Cơ thể', heading: 'Một chút về bạn', description: 'Dùng để tính mức calo mỗi ngày.' },
+      activity: { title: 'Vận động', heading: 'Bạn vận động ở mức nào?', description: 'Tính cả tập luyện' },
+      health: { title: 'Sức khoẻ', heading: 'Dị ứng và bệnh', description: 'App không thay cho bác sĩ.' },
+      result: { title: 'Kết quả', heading: 'Kết quả của bạn', description: 'Xem lại rồi lưu hồ sơ.' },
+    },
+    name: 'Tên của bạn',
+    goal: 'Mục tiêu',
+    sex: 'Giới tính dùng để tính dinh dưỡng',
+    age: 'Tuổi',
+    height: 'Chiều cao (cm)',
+    weight: 'Cân nặng (kg)',
+    goalWeight: 'Cân nặng mục tiêu (kg, không bắt buộc)',
+    invalidNumber: 'Kiểm tra lại: tuổi là số nguyên từ 1 đến 130, chiều cao từ 1 đến 300 cm, cân nặng từ 20 đến 400 kg.',
+    minorGoalWeight: 'Dưới 18 tuổi, app không nhận cân nặng mục tiêu thấp hơn cân nặng hiện tại, hãy sửa hoặc để trống.',
+    loadError: 'Chưa tải được phần thiết lập. Kiểm tra kết nối rồi thử lại.',
+    calculateError: 'Chưa tính được kết quả. Kiểm tra kết nối rồi thử lại.',
+    saveError: 'Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.',
+    reloadError: 'Đã lưu nhưng chưa tải lại được hồ sơ. Kiểm tra kết nối rồi thử lại.',
+    allergies: 'Dị ứng thực phẩm',
+    otherAllergy: 'Dị ứng khác (cách nhau bằng dấu phẩy)',
+    noAllergies: 'Không có dị ứng',
+    conditions: 'Bệnh đang có',
+    noConditions: 'Không có bệnh',
+    none: 'Không có',
+    minor: 'Bạn dưới 18 tuổi nên app không đặt mục tiêu giảm cân. Mục tiêu đã chuyển thành giữ cân.',
+    calculating: 'Đang tính…',
+    dailyCalories: 'Calo mỗi ngày',
+  },
+  ja: {
+    setup: 'プロフィール設定',
+    signOut: 'ログアウト',
+    logOutTitle: 'ログアウトしますか？',
+    logOutMessage: 'もう一度ログインすると、プロフィールを設定できます。',
+    cancel: 'キャンセル',
+    logOut: 'ログアウト',
+    previousStep: '前のステップ',
+    back: '前のステップに戻る',
+    progress: 'プロフィール設定の進み具合',
+    loading: '読み込み中',
+    retry: '再試行',
+    next: '次へ',
+    save: 'プロフィールを保存',
+    saving: '保存中…',
+    language: '言語',
+    steps: {
+      goal: { title: '目標', heading: 'お名前と目標を教えてください', description: '主な目標を一つ選んでください。' },
+      body: { title: '体', heading: 'あなたについて', description: '1日のカロリーの計算に使います。' },
+      activity: { title: '活動', heading: 'ふだんの活動量は？', description: '運動も含めて選んでください' },
+      health: { title: '健康', heading: 'アレルギーと病気', description: 'このアプリは医師の代わりにはなりません。' },
+      result: { title: '結果', heading: '計算結果', description: '確認してプロフィールを保存してください。' },
+    },
+    name: 'お名前',
+    goal: '目標',
+    sex: '栄養計算に使う性別',
+    age: '年齢',
+    height: '身長（cm）',
+    weight: '体重（kg）',
+    goalWeight: '目標体重（kg、任意）',
+    invalidNumber: '入力を確認してください。年齢は1〜130の整数、身長は1〜300cm、体重は20〜400kgです。',
+    minorGoalWeight: '18歳未満の場合、今の体重より低い目標体重は設定できないため、直すか空欄にしてください。',
+    loadError: '設定を読み込めませんでした。接続を確認して、もう一度お試しください。',
+    calculateError: '計算できませんでした。接続を確認して、もう一度お試しください。',
+    saveError: 'プロフィールを保存できませんでした。接続を確認して、もう一度お試しください。',
+    reloadError: '保存しましたが、プロフィールを再読み込みできませんでした。接続を確認して、もう一度お試しください。',
+    allergies: '食物アレルギー',
+    otherAllergy: 'その他のアレルギー（読点で区切る）',
+    noAllergies: 'アレルギーなし',
+    conditions: '現在の病気',
+    noConditions: '病気なし',
+    none: 'なし',
+    minor: '18歳未満のため、減量の目標は設定しません。目標を「体重を維持する」に変更しました。',
+    calculating: '計算中…',
+    dailyCalories: '1日のカロリー',
+  },
+  en: {
+    setup: 'Set up your profile',
+    signOut: 'Sign out',
+    logOutTitle: 'Log out?',
+    logOutMessage: 'You can sign back in to set up your profile.',
+    cancel: 'Cancel',
+    logOut: 'Log out',
+    previousStep: 'Previous step',
+    back: 'Go back a step',
+    progress: 'Profile setup progress',
+    loading: 'Loading',
+    retry: 'Try again',
+    next: 'Next',
+    save: 'Save profile',
+    saving: 'Saving…',
+    language: 'Language',
+    steps: {
+      goal: { title: 'Goal', heading: 'Your name and goal', description: 'Choose one primary goal.' },
+      body: { title: 'Body', heading: 'A little about you', description: 'Used to work out your daily calories.' },
+      activity: { title: 'Activity', heading: 'How active are you?', description: 'Include your workouts' },
+      health: { title: 'Health', heading: 'Allergies and conditions', description: 'This app does not replace a doctor.' },
+      result: { title: 'Result', heading: 'Your result', description: 'Check it, then save your profile.' },
+    },
+    name: 'Your name',
+    goal: 'Goal',
+    sex: 'Sex for nutrition calculation',
+    age: 'Age',
+    height: 'Height (cm)',
+    weight: 'Weight (kg)',
+    goalWeight: 'Goal weight (kg, optional)',
+    invalidNumber: 'Check your numbers: age is a whole number from 1 to 130, height 1 to 300 cm, weight 20 to 400 kg.',
+    minorGoalWeight: 'Under 18, the app takes no goal weight below your current weight, so change it or leave it empty.',
+    loadError: 'Setup could not be loaded. Check your connection and try again.',
+    calculateError: 'Your result could not be calculated. Check your connection and try again.',
+    saveError: 'Your profile could not be saved. Check your connection and try again.',
+    reloadError: 'Saved, but your profile could not be reloaded. Check your connection and try again.',
+    allergies: 'Food allergies',
+    otherAllergy: 'Other allergies (comma-separated)',
+    noAllergies: 'None, no allergies',
+    conditions: 'Medical conditions',
+    noConditions: 'None, no conditions',
+    none: 'None',
+    minor: 'You are under 18, so the app sets no weight-loss goal. Your goal is now to maintain weight.',
+    calculating: 'Calculating…',
+    dailyCalories: 'Daily calories',
+  },
+};
