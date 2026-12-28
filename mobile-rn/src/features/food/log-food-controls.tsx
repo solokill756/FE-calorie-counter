@@ -76,6 +76,7 @@ export function Servings({ value, change, disabled }: { value: string; change(va
   const { language } = useLabelLanguage();
   const label = todayCopy[language].servings;
   const t = foodCopy[language].portion;
+  const { fontScale } = useWindowDimensions();
   const amount = positiveAmount(value);
   const step = (by: number) => change(typedNumber(language, hundredths(Math.max(STEP, amount + by))));
   return <View style={styles.servings}>
@@ -83,7 +84,7 @@ export function Servings({ value, change, disabled }: { value: string; change(va
     <View style={styles.stepper}>
       <StepButton label={t.less} icon="remove" disabled={disabled || amount <= STEP} onPress={() => step(-STEP)} />
       <TextInput accessibilityLabel={label} editable={!disabled} keyboardType="decimal-pad" selectTextOnFocus
-        value={value} onChangeText={change} style={styles.amount} />
+        value={value} onChangeText={change} style={[styles.amount, { width: 84 * fontScale }]} />
       <StepButton label={t.more} icon="add" disabled={disabled} onPress={() => step(STEP)} />
     </View>
   </View>;
@@ -194,7 +195,7 @@ export function FoodRow({ food, first, saltLimitG, labelled = false, added, busy
 const styles = StyleSheet.create({
   search: { minHeight: 54, paddingLeft: 16, paddingRight: 6, gap: 8, flexDirection: 'row', alignItems: 'center',
     borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 27, backgroundColor: colors.background },
-  searchInput: { flex: 1, minHeight: 52, color: colors.ink, fontSize: 17 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 52, color: colors.ink, fontSize: 17 },
   smaller: { fontSize: 15 },
   columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
   column: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
@@ -211,9 +212,10 @@ const styles = StyleSheet.create({
   chosenText: { color: colors.onAction },
   servings: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   servingsLabel: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   step: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
-  amount: { minWidth: 68, minHeight: 52, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.inputBorder,
+  // In a browser a field is as wide as twenty letters unless it is told how wide to be.
+  amount: { flexShrink: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.inputBorder,
     backgroundColor: colors.background, color: colors.ink, fontSize: 20, fontWeight: '600', textAlign: 'center' },
   sheetTitle: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
   page: { flex: 1, backgroundColor: colors.background },

@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: colors.waterButton },
   addText: { color: colors.onWaterButton, fontSize: 15, lineHeight: 21, fontWeight: '600', textAlign: 'center' },
   dimmed: { opacity: 0.65 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, minHeight: 44 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, minHeight: 44, paddingVertical: 4 },
   day: { fontSize: 15, lineHeight: 22 },
   amount: { fontSize: 15, lineHeight: 22, fontWeight: '600' },
 });

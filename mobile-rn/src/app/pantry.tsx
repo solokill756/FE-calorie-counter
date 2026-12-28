@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   heading: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   search: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderColor: colors.inputBorder, borderWidth: 1, backgroundColor: colors.background },
   iconButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  searchInput: { flex: 1, minHeight: 46, paddingRight: 12, color: colors.ink, fontSize: 14 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 46, paddingRight: 12, color: colors.ink, fontSize: 14 },
   results: { borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden' },
   result: { minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   resultName: { flex: 1, fontSize: 14, color: colors.ink },

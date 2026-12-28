@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bar, Ring } from '../../components/figures';
-import { Action, Card, colors, Field, IconAction, Loading, Message, Text } from '../../components/ui';
+import { AboveKeyboard, Action, Card, colors, Field, IconAction, Loading, Message, Text } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { AdviceCard } from '../../features/advice/advice-card';
 import {
@@ -249,7 +249,7 @@ export default function Today() {
         <IconAction label={t.nextDay} icon="chevron-right" color={colors.muted} onPress={() => goTo(1)} />
       </View>
       {heldByNote && <Text accessibilityLiveRegion="polite" style={styles.held}>{t.noteUnsaved}</Text>}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+      <AboveKeyboard><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.action} colors={[colors.action]}
           progressBackgroundColor={colors.surface}
@@ -314,7 +314,7 @@ export default function Today() {
             <Message error={failureOf('note')} />
           </Card>
         </>}
-      </ScrollView>
+      </ScrollView></AboveKeyboard>
       {editing && <EntrySheet key={editing.entry.id} {...editing} removing={remove.isPending}
         onRemove={(name) => confirmRemoval(editing, name)} onClose={() => setTapped(undefined)} />}
     </SafeAreaView>
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   mealTexts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 6 },
   mealTitle: { fontSize: 17, lineHeight: 25, fontWeight: '600' },
   mealEnergy: { color: colors.muted, fontSize: 14, lineHeight: 24 },
-  entry: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  entry: { minHeight: 58, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   entryTexts: { flex: 1 },
   entryText: { fontSize: 16, lineHeight: 23 },
   entryDetails: { color: colors.muted, fontSize: 13, lineHeight: 19 },

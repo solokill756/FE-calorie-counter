@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   selectedText: { fontSize: 13, color: colors.onAction, fontWeight: '600' },
   search: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderColor: colors.inputBorder, borderWidth: 1, backgroundColor: colors.background },
   searchIcon: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  searchInput: { flex: 1, minHeight: 46, paddingRight: 12, color: colors.ink, fontSize: 14 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 46, paddingRight: 12, color: colors.ink, fontSize: 14 },
   caption: { fontSize: 12, lineHeight: 17, color: colors.muted },
   checkboxRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 6 },
   ingredientName: { flex: 1, fontSize: 14, color: colors.ink },

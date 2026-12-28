@@ -28,7 +28,7 @@ export function NutrientRow({ language, name, amount, verdict, isOverLimit = fal
 
 const styles = StyleSheet.create({
   withBar: { gap: 7, paddingVertical: 9 },
-  plain: { minHeight: 44, justifyContent: 'center' },
+  plain: { minHeight: 44, paddingVertical: 6, justifyContent: 'center' },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   name: { flexShrink: 1, fontSize: 15, lineHeight: 22 },
   strong: { fontSize: 16, lineHeight: 23, fontWeight: '500' },

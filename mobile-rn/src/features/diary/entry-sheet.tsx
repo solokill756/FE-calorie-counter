@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   servingsLabel: { flexShrink: 1, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   step: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.control },
-  count: { flexShrink: 1, minHeight: 52, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, borderWidth: 1,
+  count: { flexShrink: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, borderWidth: 1,
     borderColor: colors.inputBorder, backgroundColor: colors.background, fontSize: 22, fontWeight: '600', textAlign: 'center' },
   meals: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   meal: { flexGrow: 1, maxWidth: '100%', minHeight: 44, paddingHorizontal: 8, paddingVertical: 6, alignItems: 'center',

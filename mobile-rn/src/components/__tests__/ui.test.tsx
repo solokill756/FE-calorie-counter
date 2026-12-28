@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Modal, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { resetLanguageForTests } from '../../features/labels/language';
 import { ApiError } from '../../lib/api-client';
-import { Action, Card, ChoiceTabs, colors, Field, Loading, Message, PickRow, Sheet, Text, TextInput } from '../ui';
+import { Action, Card, ChoiceTabs, colors, Field, Loading, Message, PickRow, Screen, Sheet, Text, TextInput } from '../ui';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -172,4 +172,22 @@ it('gives a card the background of what it holds', () => {
   render(<><Card><Text>a</Text></Card><Card tone="advice"><Text>b</Text></Card></>);
   const cards = screen.toJSON() as unknown as { props: { style: StyleProp<ViewStyle> } }[];
   expect(cards.map((card) => styleOf(card))).toMatchObject([{ backgroundColor: colors.surface }, { backgroundColor: colors.advice }]);
+});
+
+describe.each([['android'], ['ios']] as const)('above the keyboard on %s', (os) => {
+  let system: jest.ReplaceProperty<typeof Platform.OS>;
+  beforeEach(() => { system = jest.replaceProperty(Platform, 'OS', os); });
+  afterEach(() => { system.restore(); });
+
+  it('lifts a sheet', () => {
+    render(<Sheet onClose={jest.fn()} closeLabel="Đóng"><Text>nội dung</Text></Sheet>);
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe('padding');
+  });
+
+  it('makes room in a screen once: around it on Android, by the scroll view itself on an iPhone', () => {
+    render(<Screen><Text>nội dung</Text></Screen>);
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props).toMatchObject({ behavior: 'padding', enabled: os === 'android' });
+    // Does nothing on Android.
+    expect(screen.UNSAFE_getByType(ScrollView).props.automaticallyAdjustKeyboardInsets).toBe(true);
+  });
 });

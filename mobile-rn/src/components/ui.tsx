@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { HeaderHeightContext } from '@react-navigation/elements';
 import {
   createContext, useContext, useEffect, useState, type ComponentProps, type PropsWithChildren, type ReactNode, type Ref,
 } from 'react';
@@ -67,12 +68,25 @@ export function switchColors(on: boolean) {
 /** Whether the parts lie on a card or a sheet, where a pill in the colour of that card would not be seen. */
 const OnCard = createContext(false);
 
+/**
+ * Keeps a field above the keyboard, around a scroll view that fills the screen. Android no longer makes the window smaller for
+ * the keyboard. On an iPhone the scroll view makes the room itself, with `automaticallyAdjustKeyboardInsets`.
+ */
+export function AboveKeyboard({ children }: PropsWithChildren) {
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  return <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} keyboardVerticalOffset={headerHeight}
+    style={styles.page}>{children}</KeyboardAvoidingView>;
+}
+
 export function Screen({ children, title, scrollRef }: PropsWithChildren<{ title?: string; scrollRef?: Ref<ScrollView> }>) {
   return (
-    <ScrollView ref={scrollRef} style={styles.background} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      {title && <Text accessibilityRole="header" style={styles.heading}>{title}</Text>}
-      {children}
-    </ScrollView>
+    <AboveKeyboard>
+      <ScrollView ref={scrollRef} style={styles.page} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets>
+        {title && <Text accessibilityRole="header" style={styles.heading}>{title}</Text>}
+        {children}
+      </ScrollView>
+    </AboveKeyboard>
   );
 }
 
@@ -87,7 +101,7 @@ export function Sheet({ children, onClose, closeLabel, closable = true }: PropsW
   onClose(): void; closeLabel: string; closable?: boolean;
 }>) {
   return <Modal transparent animationType="slide" onRequestClose={() => { if (closable) onClose(); }}>
-    <KeyboardAvoidingView accessibilityViewIsModal style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView accessibilityViewIsModal style={styles.backdrop} behavior="padding">
       <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} disabled={!closable} style={StyleSheet.absoluteFill}
         onPress={onClose} />
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
@@ -240,7 +254,7 @@ export function Loading({ label }: { label?: string }) {
 const styles = StyleSheet.create({
   text: { color: colors.ink },
   screen: { padding: 16, gap: 12, flexGrow: 1 },
-  background: { backgroundColor: colors.background },
+  page: { flex: 1, backgroundColor: colors.background },
   heading: { fontSize: 24, lineHeight: 32, fontWeight: '600', marginBottom: 4 },
   body: { fontSize: 16, lineHeight: 23 },
   card: { gap: 10, padding: 18, backgroundColor: colors.surface, borderRadius: 24 },
