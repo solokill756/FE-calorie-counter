@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { Action, Card, colors, Field, IconAction, Text } from '../../components/ui';
+import { Action, colors, Field, IconAction } from '../../components/ui';
 import { ApiError } from '../../lib/api-client';
 import { pickImage, uploadImage } from '../../lib/media-upload';
 import { accountCopy } from '../account/account-copy';
@@ -10,7 +10,7 @@ import { onboardingCopy } from '../account/onboarding-copy';
 import { useSession } from '../account/session';
 import { useLabelLanguage } from '../labels/language';
 import type { ProfilePatch } from './api';
-import { Note, SaveRow } from './parts';
+import { CloseForm, Note, SaveRow, Section } from './parts';
 import { profileCopy } from './profile-copy';
 import { type SectionProps, useReportPending } from './unsaved';
 import { useProfileSave } from './use-profile-save';
@@ -23,6 +23,7 @@ export function AccountSection({ profile, report }: SectionProps) {
   const { api } = useSession();
   const { language } = useLabelLanguage();
   const copy = profileCopy[language].account;
+  const { rows, saved } = profileCopy[language];
   const setup = onboardingCopy[language];
   const recover = accountCopy[language].recover;
   const [open, setOpen] = useState(false);
@@ -30,11 +31,11 @@ export function AccountSection({ profile, report }: SectionProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [done, setDone] = useState<string>();
-  const { typing, watch } = useTyping<'name' | 'email' | 'password'>();
+  const { typing, watch, stopTyping } = useTyping<'name' | 'email' | 'password'>();
   const save = useProfileSave<{ patch: ProfilePatch; image?: ImagePickerAsset }>((service, { patch, image }) => (image
     ? service.updateProfileWithPhoto(patch, () => uploadImage(api, image, 'avatar-images', profile.id))
     : service.updateProfile(patch)), () => {
-    setDone(edits.password ? copy.passwordChanged : profileCopy[language].saved);
+    setDone(edits.password ? copy.passwordChanged : saved);
     close();
   });
 
@@ -61,6 +62,7 @@ export function AccountSection({ profile, report }: SectionProps) {
     setEdits({});
     setPasswordVisible(false);
     setPhotoFailed(false);
+    stopTyping();
   }
   function edit(change: Edits) {
     save.reset();
@@ -74,19 +76,19 @@ export function AccountSection({ profile, report }: SectionProps) {
 
   const photo = edits.image?.uri ?? profile.avatarUrl;
   return (
-    <Card>
-      <View style={styles.hero}>
-        <View style={styles.avatar}>
-          {photo ? <Image source={{ uri: photo }} accessibilityLabel={copy.photo} style={styles.image} />
-            : <MaterialIcons name="person" size={32} color={colors.action} />}
-        </View>
-        <View style={styles.identity}>
-          <Text accessibilityRole="header" style={styles.name}>{profile.displayName.trim() || '—'}</Text>
-          {profile.email && <Text style={styles.email}>{profile.email}</Text>}
-        </View>
-      </View>
+    <Section title={rows.account} editLabel={copy.edit} open={open}
+      lines={[[profile.displayName.trim(), profile.email].filter(Boolean).join(' · ') || '—']}
+      onOpen={() => { save.reset(); setDone(undefined); setOpen(true); }}>
       {open ? <>
-        <Action title={copy.choosePhoto} icon="camera-alt" variant="soft" disabled={save.saving} onPress={choosePhoto} />
+        <View style={styles.photo}>
+          <View style={styles.avatar}>
+            {photo ? <Image source={{ uri: photo }} accessibilityLabel={copy.photo} style={styles.image} />
+              : <MaterialIcons name="person" size={32} color={colors.action} />}
+          </View>
+          <View style={styles.choose}>
+            <Action title={copy.choosePhoto} icon="camera-alt" variant="soft" disabled={save.saving} onPress={choosePhoto} />
+          </View>
+        </View>
         <Field label={setup.name} value={name} onChangeText={(value) => edit({ name: value })} maxLength={120} {...watch('name')}
           autoComplete="name" editable={!save.saving} />
         <Field label={recover.email} value={email} onChangeText={(value) => edit({ email: value })} autoCapitalize="none"
@@ -100,21 +102,16 @@ export function AccountSection({ profile, report }: SectionProps) {
         <SaveRow title={copy.save} problem={problems.find((problem) => problem.name !== typing)?.text} error={error}
           saving={save.saving} saved={false}
           disabled={!changed || problems.length > 0 || save.busy} onPress={() => save.save({ patch, image: edits.image })} />
-        <Action title={setup.cancel} variant="text" disabled={save.saving} onPress={() => { save.reset(); close(); }} />
-      </> : <>
-        {done && <Note>{done}</Note>}
-        <Action title={copy.edit} variant="soft" onPress={() => { save.reset(); setDone(undefined); setOpen(true); }} />
-      </>}
-    </Card>
+        <CloseForm changed={changed} disabled={save.saving} onPress={() => { save.reset(); close(); }} />
+      </> : done && <Note>{done}</Note>}
+    </Section>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 4 },
-  identity: { flex: 1, gap: 4 },
-  name: { fontSize: 18, color: colors.ink, fontWeight: '600' },
-  email: { fontSize: 14, color: colors.muted },
-  avatar: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: colors.control,
+  photo: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  choose: { flex: 1 },
+  avatar: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: colors.surface,
     alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
 });

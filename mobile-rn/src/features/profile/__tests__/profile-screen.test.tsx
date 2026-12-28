@@ -99,7 +99,23 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(50); });
 
+const forms = Object.values(profileCopy).flatMap(({ rows }) => [rows.editBody, rows.editGoal, rows.editHealth, rows.editTime]);
+
+/** The profile with every form open, which most tests are about. */
 async function open(change: Partial<UserProfile> = {}, url = '/profile') {
+  const app = await openClosed(change, url);
+  openForms();
+  return app;
+}
+
+function openForms() {
+  for (const name of forms) {
+    const edit = screen.queryByRole('button', { name });
+    if (edit) fireEvent.press(edit);
+  }
+}
+
+async function openClosed(change: Partial<UserProfile> = {}, url = '/profile') {
   mockProfile = { ...full, ...change };
   const app = renderRouter({
     _layout: RootLayout,
@@ -151,7 +167,8 @@ describe('body', () => {
 
   test('shows stored numbers in the language, and unknown ones as empty or a dash', async () => {
     await open();
-    expect(screen.getByText('60,5 kg')).toBeOnTheScreen();
+    // On top of the page and in the form.
+    expect(screen.getAllByText('60,5 kg')).toHaveLength(2);
     expect(screen.getByLabelText(goalWeight).props.value).toBe('55,5');
     act(() => mockSetProfile({ ...full, age: null, currentWeightKg: null, goalWeightKg: null, nutritionTargets: null }));
     expect(screen.getByLabelText('Tuổi').props.value).toBe('');
@@ -506,7 +523,7 @@ describe('goal and calories', () => {
 });
 
 describe('health', () => {
-  const other = 'Dị ứng khác (cách nhau bằng dấu phẩy)';
+  const other = 'Dị ứng khác';
 
   test('keeps conditions and allergies it does not know', async () => {
     await open();
@@ -769,6 +786,7 @@ describe('saving', () => {
     await press('Thử lại');
     await act(async () => { answers[1]({ ...full, age: 42 }); });
     await settle();
+    openForms();
     expect(screen.getByLabelText('Tuổi').props.value).toBe('42');
   });
 
@@ -793,9 +811,11 @@ describe('saving', () => {
     // Another person's profile is refused too.
     mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? { ...full, id: 99 } : {}));
     await press('Thử lại');
+    openForms();
     expect(screen.queryByRole('button', { name: healthSave })).toBeNull();
     mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? full : {}));
     await press('Thử lại');
+    openForms();
     expect(screen.getByRole('checkbox', { name: 'legacy condition' })).toBeChecked();
   });
 });
@@ -808,7 +828,7 @@ describe('account', () => {
     type('Tên của bạn', 'Lan Anh');
     await press('Lưu tài khoản');
     expect(sent()).toEqual([['users/profile', { displayName: 'Lan Anh' }]]);
-    expect(screen.getByText('Lan Anh')).toBeOnTheScreen();
+    expect(screen.getByText('Lan Anh · lan@example.com')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Tên của bạn')).toBeNull();
   });
 
@@ -880,7 +900,7 @@ describe('leaving', () => {
   test.each<[string, () => void | Promise<void>]>([
     ['a refused number', () => type('Tuổi', '999')],
     ['own calories', () => { choose('Tự đặt'); type('Calo tự đặt (kcal)', '1500'); }],
-    ['an allergy', () => type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'tôm')],
+    ['an allergy', () => type('Dị ứng khác', 'tôm')],
     ['a reminder time', () => type('Giờ (0–23)', '19')],
     ['a new name', async () => { await press('Sửa tài khoản'); type('Tên của bạn', 'Mai'); }],
   ])('asks for %s too', async (_, change) => {
@@ -1039,13 +1059,161 @@ describe('reminder', () => {
 });
 
 test('the goal entry of the menu opens the screen at the goal', async () => {
-  const app = await open({}, '/more');
+  const app = await openClosed({}, '/more');
   await press('Mục tiêu');
   expect(app.getPathnameWithParams()).toBe('/profile?section=goal');
   const [list] = screen.UNSAFE_getAllByType(ScrollView).slice(-1);
   const scrollTo = jest.spyOn(list.instance as ScrollView, 'scrollTo').mockImplementation(() => undefined);
   fireEvent(screen.getByRole('radio', { name: 'Tăng cơ' }), 'layout', { nativeEvent: { layout: { y: 640 } } });
   expect(scrollTo).toHaveBeenCalledWith({ y: 640, animated: false });
+  // The other forms stay closed.
+  expect(screen.queryByLabelText('Tuổi')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+describe('the page before anything is opened', () => {
+  const texts = (...expected: string[]) => { for (const text of expected) expect(screen.getByText(text)).toBeOnTheScreen(); };
+
+  test('says what is stored', async () => {
+    await openClosed({ conditionTypes: ['diabetes'], barriers: ['Eggs', 'Mango'] });
+    expect(screen.getByLabelText('Calo mỗi ngày, 1.850, kcal, app tính')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Cân nặng, 60,5 kg, mục tiêu 55,5 kg')).toBeOnTheScreen();
+    texts('Lan · lan@example.com', 'Nữ · 39 tuổi · 165 cm', 'Vận động nhẹ', 'Giữ cân', 'Đạm 90,5 g · Béo 60 g · Bột đường 210 g',
+      'Dị ứng: Trứng, Mango', 'Bệnh: Tiểu đường', 'Giờ nhắc: 20:00');
+    expect(screen.queryByRole('button', { name: /^Lưu/ })).toBeNull();
+    expect(alerts()).toEqual([]);
+  });
+
+  test('says so when nothing is known, and makes nothing up', async () => {
+    await openClosed({
+      age: null, gender: null, heightCm: null, currentWeightKg: null, goalWeightKg: null, activityLevel: null, goalType: undefined,
+      nutritionTargets: null, conditionTypes: [], barriers: [],
+    });
+    expect(screen.getByLabelText('Calo mỗi ngày, chưa biết')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Cân nặng, chưa biết')).toBeOnTheScreen();
+    // Two tiles, two lines of the body and the goal.
+    expect(screen.getAllByText('—')).toHaveLength(5);
+    texts('Dị ứng: không có', 'Bệnh: không có', 'Nếu bạn chưa khai mục này, hãy chọn lại cho đúng.');
+  });
+
+  test('names calories the person set', async () => {
+    await openClosed({ nutritionTargets: { ...full.nutritionTargets!, customCalories: true } });
+    expect(screen.getByLabelText('Calo mỗi ngày, 1.850, kcal, tự đặt')).toBeOnTheScreen();
+  });
+
+  const thinNote = 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy hỏi bác sĩ nếu bạn muốn giảm.';
+  const minorGoal = 'Dưới 18 tuổi, app không đặt mục tiêu giảm cân. Hãy chọn mục tiêu khác ở phần Mục tiêu rồi lưu.';
+  const own = { nutritionTargets: { ...full.nutritionTargets!, customCalories: true } };
+  test.each<[string, Partial<UserProfile>]>([
+    ['a loss goal under 18', { age: 16, goalType: 'weight_loss', goalWeightKg: null }],
+    ['a low goal weight under 18', { age: 16 }],
+    ['own calories under 18', { age: 16, goalWeightKg: null, ...own }],
+    ['a loss goal at a low weight', { currentWeightKg: 49, goalWeightKg: 45, goalType: 'weight_loss' }],
+    ['a low weight', { currentWeightKg: 49, goalWeightKg: null }],
+    ['a kidney disease', { conditionTypes: ['kidney_disease'] }],
+    ['an older name of an allergy', { barriers: ['tôm'] }],
+    ['nothing of the kind', {}],
+  ])('warns about %s as the forms do', async (_, change) => {
+    await openClosed(change);
+    const closed = alerts();
+    openForms();
+    expect(alerts()).toEqual(closed);
+  });
+
+  test('warns in words', async () => {
+    await openClosed({ age: 16, goalType: 'weight_loss', goalWeightKg: null });
+    expect(alerts()).toEqual([minorGoal, minorGoal]);
+    act(() => mockSetProfile({ ...full, currentWeightKg: 49, goalWeightKg: 45 }));
+    expect(alerts()).toEqual([thinNote, thinNote]);
+  });
+
+  test.each<[string, Partial<UserProfile>]>([
+    ['under 18', { age: 16 }], ['at a low weight', { currentWeightKg: 49, goalWeightKg: 45 }],
+  ])('does not hold up a goal weight that the app refuses %s', async (_, change) => {
+    await openClosed(change);
+    expect(screen.queryByText(/^mục tiêu .* kg$/)).toBeNull();
+  });
+
+  test('says next to an allergy that logged foods are not checked', async () => {
+    const note = /không kiểm tra món bạn ghi/;
+    await openClosed({ barriers: ['Eggs'] });
+    expect(screen.getByText(note)).toBeOnTheScreen();
+    act(() => mockSetProfile({ ...full, barriers: [] }));
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  test('has no protein where the app has no level', async () => {
+    await openClosed({ conditionTypes: ['thyroid'] });
+    texts('Béo 60 g · Bột đường 210 g');
+    // With the goal and with the health, as in the forms.
+    expect(screen.getAllByText('App không có mức riêng cho bệnh này. Hãy hỏi bác sĩ.')).toHaveLength(2);
+    expect(screen.queryByText(/Đạm/)).toBeNull();
+  });
+});
+
+describe('closing a form', () => {
+  beforeEach(() => { jest.spyOn(Alert, 'alert').mockImplementation(() => undefined); });
+
+  test.each<[string, string, () => void, () => void]>([
+    ['the body', 'Sửa phần cơ thể', () => type('Tuổi', '16'), () => expect(screen.getByLabelText('Tuổi').props.value).toBe('39')],
+    ['the goal', 'Sửa phần mục tiêu', () => choose('Giảm cân'), () => expect(screen.getByRole('radio', { name: 'Giữ cân' })).toBeChecked()],
+    ['the health', 'Sửa phần sức khoẻ', () => type('Dị ứng khác', 'tôm'), () => {
+      expect(screen.getByLabelText('Dị ứng khác').props.value).toBe('');
+      expect(screen.getByRole('checkbox', { name: 'Tôm, cua, sò, ốc' })).not.toBeChecked();
+    }],
+    ['the time', 'Sửa giờ nhắc', () => type('Giờ (0–23)', '7'), () => expect(screen.getByLabelText('Giờ (0–23)').props.value).toBe('20')],
+  ])('with changes gives them up: %s', async (_, edit, change, unchanged) => {
+    await openClosed();
+    await press(edit);
+    expect(screen.getByRole('button', { name: 'Đóng' })).toBeOnTheScreen();
+    change();
+    await press('Huỷ');
+    expect(sent()).toEqual([]);
+    expect(alerts()).toEqual([]);
+    await press(edit);
+    unchanged();
+    act(() => router.back());
+    await settle();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(screen.getByText('home')).toBeOnTheScreen();
+  });
+
+  test('is not possible while it is being saved', async () => {
+    await openClosed();
+    await press('Sửa phần cơ thể');
+    mockRequest.mockImplementation(() => new Promise(() => undefined));
+    type('Tuổi', '40');
+    await press(bodySave);
+    expect(button('Huỷ')).toBeDisabled();
+  });
+
+  test('a field that had the focus does not keep a warning back later', async () => {
+    await openClosed();
+    await press('Sửa phần cơ thể');
+    fireEvent(screen.getByLabelText('Chiều cao (cm)'), 'focus');
+    type('Chiều cao (cm)', '301');
+    await press('Huỷ');
+    await press('Sửa phần cơ thể');
+    type('Chiều cao (cm)', '301');
+    expect(alerts()).toEqual([invalidNumber]);
+  });
+
+  test('after saving shows what is stored now', async () => {
+    await openClosed();
+    await press('Sửa phần cơ thể');
+    type('Tuổi', '40');
+    await press(bodySave);
+    expect(screen.getByText('Đã lưu.')).toBeOnTheScreen();
+    await press('Đóng');
+    expect(screen.getByText('Nữ · 40 tuổi · 165 cm')).toBeOnTheScreen();
+  });
+});
+
+test.each([['Dinh dưỡng', '/nutrition'], ['Nước', '/water'], ['Mở hồ sơ', '/profile']])('the menu opens %s', async (name, path) => {
+  await openClosed({}, '/more');
+  const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
+  await press(name);
+  expect(push).toHaveBeenCalledWith(path);
 });
 
 test('says where the allergies are entered that logged foods are not checked', async () => {
@@ -1066,7 +1234,7 @@ test('changes language at once and keeps what was typed', async () => {
   choose('日本語');
   expect(screen.getByRole('button', { name: '体の情報を保存' })).toBeEnabled();
   expect(screen.getByText('食塩')).toBeOnTheScreen();
-  expect(screen.getByText('60.5 kg')).toBeOnTheScreen();
+  expect(screen.getAllByText('60.5 kg')).toHaveLength(2);
   await press('体の情報を保存');
   expect(sent()).toEqual([['users/health-profile', { goalWeightKg: 54.5 }]]);
   choose('English');

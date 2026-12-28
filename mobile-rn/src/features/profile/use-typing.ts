@@ -7,5 +7,7 @@ export function useTyping<Name extends string>() {
     onFocus: () => setTyping(name),
     onBlur: () => setTyping((current) => (current === name ? undefined : current)),
   });
-  return { typing, watch };
+  /** For a field that goes away with the focus in it: it is never left. */
+  const stopTyping = () => setTyping(undefined);
+  return { typing, watch, stopTyping };
 }

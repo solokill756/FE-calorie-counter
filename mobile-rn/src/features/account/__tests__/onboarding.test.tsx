@@ -56,6 +56,8 @@ const press = (name: string | RegExp, role: 'button' | 'radio' | 'checkbox' = 'b
   later();
   fireEvent.press(screen.getByRole(role, { name }));
 };
+/** The calories of the last step, as they are heard. */
+const calculated = /^Calo mỗi ngày: 1\.850 kcal, để /;
 /** Two taps with no time in between. */
 const doubleTap = (name: string) => {
   later();
@@ -64,7 +66,7 @@ const doubleTap = (name: string) => {
   if (second) fireEvent.press(second);
 };
 const save = async () => {
-  await screen.findByText('1.850 kcal');
+  await screen.findByLabelText(calculated);
   press('Lưu hồ sơ');
   await waitFor(() => expect(mockRestore).toHaveBeenCalled());
 };
@@ -78,7 +80,7 @@ function fillBody(age = '30') {
   type('Tuổi', age);
   type('Chiều cao (cm)', '160,5');
   type('Cân nặng (kg)', '65,5');
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '60.5');
+  type('Mục tiêu (kg)', '60.5');
 }
 
 function answerNone() {
@@ -108,7 +110,7 @@ it('goes through five steps and saves without a meal frequency', async () => {
   press('Không có bệnh', 'radio');
   next();
 
-  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByLabelText(calculated)).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Tiếp' })).toBeNull();
   await save();
   expect(bodyOf('users/health-profile')).toEqual([]);
@@ -128,13 +130,14 @@ it.each([
     next: '次へ', headings: ['お名前と目標を教えてください', 'あなたについて', 'ふだんの活動量は？', 'アレルギーと病気', '計算結果'],
     goal: '体重を減らす', sex: '女性', age: '年齢', height: '身長（cm）', weight: '体重（kg）',
     activity: ['ほとんど動かない（座っていることが多い）', '少し動く', 'ふつうに動く', 'よく動く', 'とてもよく動く'],
-    noAllergies: 'アレルギーなし', noConditions: '病気なし', result: '1日のカロリー', save: 'プロフィールを保存',
+    noAllergies: 'アレルギーなし', noConditions: '病気なし', result: '1日のカロリー', calories: '1日のカロリー: 1,850 kcal（体重を維持する）', save: 'プロフィールを保存',
   }],
   ['en', {
     next: 'Next', headings: ['Your name and goal', 'A little about you', 'How active are you?', 'Allergies and conditions', 'Your result'],
     goal: 'Lose weight', sex: 'Female', age: 'Age', height: 'Height (cm)', weight: 'Weight (kg)',
     activity: ['Sedentary', 'Lightly active', 'Moderately active', 'Very active', 'Extremely active'],
-    noAllergies: 'None, no allergies', noConditions: 'None, no conditions', result: 'Daily calories', save: 'Save profile',
+    noAllergies: 'None, no allergies', noConditions: 'None, no conditions', result: 'Daily calories',
+    calories: 'Daily calories: 1,850 kcal, to maintain weight', save: 'Save profile',
   }],
 ])('shows every step in %s', async (language, text) => {
   await AsyncStorage.setItem('label-language', language);
@@ -157,7 +160,8 @@ it.each([
   press(text.next);
   expect(screen.getByText(text.headings[4])).toBeOnTheScreen();
   expect(screen.getByText(text.result)).toBeOnTheScreen();
-  expect(await screen.findByText('1,850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByLabelText(text.calories)).toBeOnTheScreen();
+  expect(screen.getByText('1,850')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: text.save })).toBeOnTheScreen();
 });
 
@@ -186,16 +190,16 @@ it('does not read an emptied answer as "none"', async () => {
   expect(nextButton()).toBeEnabled();
   press('Đậu phộng', 'checkbox');
   expect(nextButton()).toBeDisabled();
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'xoài');
+  type('Dị ứng khác', 'xoài');
   expect(nextButton()).toBeEnabled();
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', '');
+  type('Dị ứng khác', '');
   expect(nextButton()).toBeDisabled();
 });
 
 it('sends the same stored values whatever the language', async () => {
   await openHealthStep();
   press('Kiều mạch (mì soba)', 'checkbox');
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'xoài, kiwi');
+  type('Dị ứng khác', 'xoài, kiwi');
   press('Tiểu đường', 'checkbox');
   next();
   await save();
@@ -217,7 +221,7 @@ it('keeps the weight under 18 and says why', async () => {
   press('Giảm cân', 'radio');
   next();
   fillBody('17');
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '');
+  type('Mục tiêu (kg)', '');
   fireEvent(screen.getByLabelText('Tuổi'), 'blur');
   expect(screen.getByText(reason)).toBeOnTheScreen();
 
@@ -232,9 +236,8 @@ it('keeps the weight under 18 and says why', async () => {
   next();
 
   expect(screen.getByText(reason)).toBeOnTheScreen();
-  expect(screen.getByText('Giữ cân')).toBeOnTheScreen();
-  expect(screen.queryByText('Giảm cân')).toBeNull();
-  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByLabelText('Calo mỗi ngày: 1.850 kcal, để giữ cân')).toBeOnTheScreen();
+  expect(screen.queryByText(/giảm cân$/i)).toBeNull();
   expect(bodyOf('onboarding/preview-nutrition')).toEqual([expect.objectContaining({ goalType: 'maintenance' })]);
   await save();
   expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ goalType: 'maintenance' });
@@ -278,7 +281,7 @@ it('keeps an old draft, and saves it again after the second call failed', async 
     }
     return answer(path, options);
   });
-  await screen.findByText('1.850 kcal');
+  await screen.findByLabelText(calculated);
   press('Lưu hồ sơ');
   expect(await screen.findByText('Chưa lưu được hồ sơ. Kiểm tra kết nối rồi thử lại.')).toBeOnTheScreen();
   expect(screen.queryByText('No connection')).toBeNull();
@@ -305,7 +308,7 @@ it('starts empty from the null fields of a new account', async () => {
   await open();
   expect(screen.getByRole('radio', { name: 'Giữ cân' })).toBeChecked();
   next();
-  for (const label of ['Tuổi', 'Chiều cao (cm)', 'Cân nặng (kg)', 'Cân nặng mục tiêu (kg, không bắt buộc)']) {
+  for (const label of ['Tuổi', 'Chiều cao (cm)', 'Cân nặng (kg)', 'Mục tiêu (kg)']) {
     expect(screen.getByLabelText(label).props.value).toBe('');
   }
   expect(nextButton()).toBeDisabled();
@@ -335,10 +338,10 @@ it('does not go on with a goal below the weight of someone under 18', async () =
   expect(nextButton()).toBeDisabled();
   fireEvent(screen.getByLabelText('Tuổi'), 'blur');
   expect(screen.getByText(minorWeight)).toBeOnTheScreen();
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '65,5');
+  type('Mục tiêu (kg)', '65,5');
   expect(screen.queryByText(minorWeight)).toBeNull();
   expect(nextButton()).toBeEnabled();
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '');
+  type('Mục tiêu (kg)', '');
   expect(nextButton()).toBeEnabled();
 });
 
@@ -349,7 +352,7 @@ it('shows the under-18 notice only after the age is left, and blocks before that
   press('Nữ', 'radio');
   type('Chiều cao (cm)', '160');
   type('Cân nặng (kg)', '65');
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '60');
+  type('Mục tiêu (kg)', '60');
   fireEvent(screen.getByLabelText('Tuổi'), 'focus');
   type('Tuổi', '3');
   expect(screen.queryByRole('alert')).toBeNull();
@@ -361,7 +364,7 @@ it('shows the under-18 notice only after the age is left, and blocks before that
 
 it('splits typed allergies at the Japanese middle dot', async () => {
   await openHealthStep();
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'エビ・カニ･ソバ');
+  type('Dị ứng khác', 'エビ・カニ･ソバ');
   press('Không có bệnh', 'radio');
   next();
   await save();
@@ -374,7 +377,7 @@ it('says why Next is off when the age is typed last and still has the focus', as
   press('Nữ', 'radio');
   type('Chiều cao (cm)', '160');
   type('Cân nặng (kg)', '65');
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '60');
+  type('Mục tiêu (kg)', '60');
   fireEvent(screen.getByLabelText('Tuổi'), 'focus');
   type('Tuổi', '15');
   expect(screen.getByText(minorWeight)).toBeOnTheScreen();
@@ -391,13 +394,13 @@ it('moves one step for two taps in a row, also when every step is filled in', as
   next();
   doubleTap('Tiếp');
   expect(screen.getByText('Kết quả của bạn')).toBeOnTheScreen();
-  expect(await screen.findByText('1.850 kcal')).toBeOnTheScreen();
+  expect(await screen.findByLabelText(calculated)).toBeOnTheScreen();
   expect(bodyOf('onboarding/basic-info')).toEqual([]);
 
   // Coming back, the result is already known and Save is on screen for the second tap.
   press('Quay lại bước trước');
   doubleTap('Tiếp');
-  await screen.findByText('1.850 kcal');
+  await screen.findByLabelText(calculated);
   expect(bodyOf('onboarding/basic-info')).toEqual([]);
 });
 
@@ -445,12 +448,12 @@ async function clearGoalWeightAndSave() {
   mockDraft = fullDraft;
   await open();
   next();
-  type('Cân nặng mục tiêu (kg, không bắt buộc)', '');
+  type('Mục tiêu (kg)', '');
   next();
   press('Vận động nhẹ', 'radio');
   next();
   next();
-  await screen.findByText('1.850 kcal');
+  await screen.findByLabelText(calculated);
   press('Lưu hồ sơ');
 }
 
@@ -482,8 +485,8 @@ it('says so when the goal weight could not be cleared, and clears it on the next
 
 it.each([
   ['Cân nặng (kg)', '19', false], ['Cân nặng (kg)', '20', true], ['Cân nặng (kg)', '401', false],
-  ['Cân nặng mục tiêu (kg, không bắt buộc)', '19', false], ['Cân nặng mục tiêu (kg, không bắt buộc)', '400', true],
-  ['Cân nặng mục tiêu (kg, không bắt buộc)', '401', false],
+  ['Mục tiêu (kg)', '19', false], ['Mục tiêu (kg)', '400', true],
+  ['Mục tiêu (kg)', '401', false],
 ])('takes %s of %s: %s', async (label, value, accepted) => {
   await open();
   next();
@@ -514,7 +517,7 @@ it.each(['hải sản', 'Đồ biển', 'seafood', 'シーフード', 'しーふ
 
 it('ticks both for hải sản, and unticking fish leaves shellfish', async () => {
   await openHealthStep();
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'hải sản, cá');
+  type('Dị ứng khác', 'hải sản, cá');
   const fish = () => screen.getByRole('checkbox', { name: 'Cá' });
   const shellfish = () => screen.getByRole('checkbox', { name: 'Tôm, cua, sò, ốc' });
   expect(fish()).toBeChecked();
@@ -537,7 +540,7 @@ it('reads a stored "seafood" as both, once each', async () => {
 
 it('ticks the listed allergies that were typed in another language', async () => {
   await openHealthStep();
-  type('Dị ứng khác (cách nhau bằng dấu phẩy)', 'そば、卵, Đậu phộng, xoài');
+  type('Dị ứng khác', 'そば、卵, Đậu phộng, xoài');
   for (const name of ['Kiều mạch (mì soba)', 'Trứng', 'Đậu phộng']) expect(screen.getByRole('checkbox', { name })).toBeChecked();
   press('Không có bệnh', 'radio');
   next();
@@ -551,10 +554,46 @@ it('shares the goals and allergies that Profile offers', () => {
   expect(allergyOptions).toHaveLength(10);
 });
 
+describe('the result', () => {
+  const plan = { targetCalories: 1850, proteinG: 126.4, fatG: 56, carbsG: 181 };
+  const answerWith = (preview: object) => mockRequest.mockImplementation(async (path, options) =>
+    (path === 'onboarding/preview-nutrition' ? preview : answer(path, options)));
+
+  it('shows the levels the server gives, and no salt, which it does not give here', async () => {
+    mockDraft = fullDraft;
+    answerWith(plan);
+    await openResult();
+    await screen.findByLabelText(calculated);
+    for (const text of ['Đạm', '126,4 g', 'Béo', '56 g', 'Bột đường', '181 g']) expect(screen.getByText(text)).toBeOnTheScreen();
+    expect(screen.queryByText(/Muối/)).toBeNull();
+    expect(screen.getByTestId('ring-fill', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it.each([
+    ['the server leaves it out', { ...plan, proteinG: null }], ['the server still sends one', plan],
+  ])('has no protein with a kidney disease when %s', async (_, preview) => {
+    mockDraft = { ...fullDraft, conditionTypes: ['kidney_disease'] };
+    answerWith(preview);
+    await openResult();
+    await screen.findByLabelText(calculated);
+    expect(screen.queryByText('Đạm')).toBeNull();
+    expect(screen.getByText('56 g')).toBeOnTheScreen();
+  });
+
+  it('says that the calories are not known, and draws nothing for them', async () => {
+    mockDraft = fullDraft;
+    answerWith({});
+    await openResult();
+    expect(await screen.findByLabelText('Calo mỗi ngày: chưa biết kcal, để giữ cân')).toBeOnTheScreen();
+    expect(screen.queryByTestId('ring-fill', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(/ g$/)).toBeNull();
+  });
+});
+
 describe('underweight', () => {
   const reason = 'Cân nặng của bạn đang dưới mức khuyên dùng, nên app không đặt mục tiêu giảm cân. Hãy hỏi bác sĩ nếu bạn muốn giảm.';
   const change = 'Hãy sửa hoặc để trống cân nặng mục tiêu.';
-  const target = 'Cân nặng mục tiêu (kg, không bắt buộc)';
+  const target = 'Mục tiêu (kg)';
   // 160 cm: 18.5 is 47.36 kg.
   async function fill(weight: string, goalWeight = '') {
     await open();
@@ -633,7 +672,7 @@ it.each(['vi', 'ja', 'en'] as const)('says in %s why the server refuses the goal
   await openHealthStep();
   answerNone();
   next();
-  await screen.findByText('1.850 kcal');
+  await screen.findByLabelText(calculated);
   const { refusals } = profileCopy[language];
   let reason = '';
   mockRequest.mockImplementation(async (path) => {

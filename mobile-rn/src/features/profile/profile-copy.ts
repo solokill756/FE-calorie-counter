@@ -81,7 +81,24 @@ type ProfileCopy = {
     saveError: string;
     settingsError: string;
   };
-  appSettings: string;
+  /** The page itself: the figures on top, and each part while its form is closed. */
+  rows: {
+    byApp: string;
+    byYou: string;
+    weight: string;
+    goalWeight: (kg: string) => string;
+    account: string;
+    edit: string;
+    /** What a screen reader says for `edit`, which these contain. */
+    editBody: string;
+    editGoal: string;
+    editHealth: string;
+    editTime: string;
+    age: (years: string) => string;
+    allergies: (names: string[]) => string;
+    conditions: (names: string[]) => string;
+    time: (time: string) => string;
+  };
 };
 
 export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
@@ -171,7 +188,15 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       saveError: 'Chưa lưu được lời nhắc. Hãy thử lại.',
       settingsError: 'Không mở được cài đặt điện thoại. Hãy tự mở phần cài đặt.',
     },
-    appSettings: 'Cài đặt app',
+    rows: {
+      byApp: 'kcal, app tính', byYou: 'kcal, tự đặt', weight: 'Cân nặng', goalWeight: (kg) => `mục tiêu ${kg} kg`,
+      account: 'Tài khoản', edit: 'Sửa', editBody: 'Sửa phần cơ thể', editGoal: 'Sửa phần mục tiêu',
+      editHealth: 'Sửa phần sức khoẻ', editTime: 'Sửa giờ nhắc',
+      age: (years) => `${years} tuổi`,
+      allergies: (names) => `Dị ứng: ${names.join(', ') || 'không có'}`,
+      conditions: (names) => `Bệnh: ${names.join(', ') || 'không có'}`,
+      time: (time) => `Giờ nhắc: ${time}`,
+    },
   },
   ja: {
     title: 'プロフィール',
@@ -259,7 +284,15 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       saveError: 'お知らせを保存できませんでした。もう一度お試しください。',
       settingsError: 'スマートフォンの設定を開けませんでした。設定アプリを直接開いてください。',
     },
-    appSettings: 'アプリの設定',
+    rows: {
+      byApp: 'kcal（アプリが計算）', byYou: 'kcal（自分で設定）', weight: '体重', goalWeight: (kg) => `目標 ${kg} kg`,
+      account: 'アカウント', edit: '編集', editBody: '体の情報を編集', editGoal: '目標を編集',
+      editHealth: '健康の情報を編集', editTime: 'お知らせの時刻を編集',
+      age: (years) => `${years}歳`,
+      allergies: (names) => `アレルギー：${names.join('、') || 'なし'}`,
+      conditions: (names) => `病気：${names.join('、') || 'なし'}`,
+      time: (time) => `お知らせの時刻：${time}`,
+    },
   },
   en: {
     title: 'Profile',
@@ -347,7 +380,15 @@ export const profileCopy: Record<LabelLanguage, ProfileCopy> = {
       saveError: 'The reminder could not be saved. Please try again.',
       settingsError: 'The phone settings could not be opened. Please open them yourself.',
     },
-    appSettings: 'App settings',
+    rows: {
+      byApp: 'kcal, set by the app', byYou: 'kcal, set by you', weight: 'Weight', goalWeight: (kg) => `goal ${kg} kg`,
+      account: 'Account', edit: 'Edit', editBody: 'Edit body details', editGoal: 'Edit goal',
+      editHealth: 'Edit health details', editTime: 'Edit reminder time',
+      age: (years) => `${years} years old`,
+      allergies: (names) => `Allergies: ${names.join(', ') || 'none'}`,
+      conditions: (names) => `Conditions: ${names.join(', ') || 'none'}`,
+      time: (time) => `Reminder time: ${time}`,
+    },
   },
 };
 

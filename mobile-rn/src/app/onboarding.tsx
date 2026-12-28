@@ -2,26 +2,24 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  Action, Body, Card, colors, Field, Message, Screen, SectionTitle, Text, type MaterialIconName,
-} from '../components/ui';
+import { Ring } from '../components/figures';
+import { Action, Body, Card, colors, Field, Message, PickRow, Screen, SectionTitle, Text } from '../components/ui';
 import {
   choices, formatNumber as format, parseNumber as parse, same, splitTyped, toggled, unique, validAge, validHeight, validKg,
 } from '../features/account/form-values';
 import {
   activityLevels, adultAge, allergyOptions, conditions, createOnboardingApi, genderOptions, mainGoals, underweight, type OnboardingData,
 } from '../features/account/onboarding';
-import { languageNames, onboardingCopy } from '../features/account/onboarding-copy';
+import { onboardingCopy } from '../features/account/onboarding-copy';
 import { allergyValuesOf, conditionsWithoutLimit, optionLabel, profileOptionsCopy } from '../features/account/profile-options-copy';
 import { useSession } from '../features/account/session';
-import { showNumber } from '../features/diary/today-copy';
-import { type LabelLanguage, useLabelLanguage } from '../features/labels/language';
+import { shortNumber, showNumber, spoken } from '../features/diary/today-copy';
+import { useLabelLanguage } from '../features/labels/language';
 import type { GoalType } from '../features/profile/api';
-import { refusalText } from '../features/profile/profile-copy';
-
-const languages: readonly LabelLanguage[] = ['vi', 'ja', 'en'];
+import { Choice, Choices, Heading, Hint, LanguagePills, Pills } from '../features/profile/parts';
+import { profileCopy, refusalText } from '../features/profile/profile-copy';
 
 // An empty stored list may mean "never asked", so it is not taken as "none".
 const answered = (values: string[] | undefined, stored: (value: string) => string | string[]) =>
@@ -52,9 +50,10 @@ export default function Onboarding() {
 
 function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const { api, profile, restore, signOut, error: sessionError } = useSession();
-  const { language, setLanguage } = useLabelLanguage();
+  const { language } = useLabelLanguage();
   const copy = onboardingCopy[language];
   const options = profileOptionsCopy[language];
+  const { fontScale } = useWindowDimensions();
   const [stepIndex, setStepIndex] = useState(0);
   const [name, setName] = useState(draft?.displayName ?? profile?.displayName ?? '');
   const [chosenGoal, setGoal] = useState<GoalType>(mainGoals.find((goal) => goal === draft?.goalType) ?? 'maintenance');
@@ -106,6 +105,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const bodyReady = Boolean(gender && ageOk && heightOk && weightOk && goalWeightOk && !lowGoalWeight);
   const healthReady = barriers !== null && selectedConditions !== null;
   const valid = Boolean(data.displayName && bodyReady && activityLevel && healthReady);
+  const noLevels = selectedConditions?.some((value) => conditionsWithoutLimit.includes(value)) ?? false;
 
   const service = createOnboardingApi(api);
   const isReview = stepIndex === 4;
@@ -124,96 +124,117 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
     onSuccess: restore,
   });
   const estimatedCalories = preview.data?.nutritionPlan?.targetCalories ?? preview.data?.targetCalories;
+  const calories = showNumber(language, estimatedCalories ?? undefined);
+  const plan = { ...preview.data, ...preview.data?.nutritionPlan };
+  // The server gives no limit for salt before the profile is saved, and with some conditions no level for protein.
+  const macros = ([
+    { name: 'protein', grams: noLevels ? null : plan.proteinG, color: colors.protein },
+    { name: 'fat', grams: plan.fatG, color: colors.fat },
+    { name: 'carbs', grams: plan.carbsG, color: colors.carbs },
+  ] as const).flatMap(({ grams, ...macro }) => (grams ? [{ ...macro, grams }] : []));
   const busy = save.isPending;
   const notice = minor ? losing && !typingAge && copy.minor : thin && (losing || lowGoalWeight) && copy.underweight;
+  const goalText = <Text style={styles.resultText}>{copy.forGoal(options.goals[goalType])}</Text>;
+  // Two fields share a row until the text of the phone is large.
+  const half = [styles.half, { flexBasis: 130 * fontScale }];
   const noLossNotice = notice && <Text accessibilityRole="alert" style={styles.note}>{notice}</Text>;
 
-  const steps: (typeof copy.steps.goal & { icon: MaterialIconName; content: ReactNode; ready: boolean })[] = [
+  const steps: (typeof copy.steps.goal & { content: ReactNode; ready: boolean })[] = [
     {
-      ...copy.steps.goal, icon: 'flag', ready: Boolean(data.displayName),
+      ...copy.steps.goal, ready: Boolean(data.displayName),
       content: <>
         <SectionTitle>{copy.language}</SectionTitle>
-        <View style={styles.row}>
-          {languages.map((value) => (
-            <View key={value} style={styles.rowOption}>
-              <Choice label={languageNames[value]} selected={language === value} onPress={() => setLanguage(value)} />
-            </View>
-          ))}
-        </View>
+        <LanguagePills />
         <Field label={copy.name} value={name} onChangeText={setName} maxLength={120}
           autoComplete="given-name" autoCapitalize="words" />
         <SectionTitle>{copy.goal}</SectionTitle>
-        {mainGoals.filter((goal) => !(noLoss && goal === 'weight_loss')).map((goal) => (
-          <Choice key={goal} label={options.goals[goal]} selected={goalType === goal} onPress={() => setGoal(goal)} />
-        ))}
+        <View accessibilityRole="radiogroup" accessibilityLabel={copy.goal} style={styles.answers}>
+          {mainGoals.filter((goal) => !(noLoss && goal === 'weight_loss')).map((goal) => (
+            <PickRow key={goal} label={options.goals[goal]} selected={goalType === goal} onPress={() => setGoal(goal)} />
+          ))}
+        </View>
         {thin ? <Text accessibilityRole="alert" style={styles.note}>{copy.underweight}</Text> : noLossNotice}
       </>,
     },
     {
-      ...copy.steps.body, icon: 'straighten', ready: bodyReady,
+      ...copy.steps.body, ready: bodyReady,
       content: <>
         <Body>{copy.sex}</Body>
-        <View style={styles.row}>
-          {genderOptions.map((value) => (
-            <View key={value} style={styles.rowOption}>
-              <Choice label={options.sex[value]} selected={gender === value} onPress={() => setGender(value)} />
-            </View>
-          ))}
+        <Pills label={copy.sex} options={options.sex} value={gender} onChange={setGender} />
+        <View style={styles.pair}>
+          <View style={half}><Field label={copy.age} value={age} onChangeText={setAge} keyboardType="number-pad"
+            onFocus={() => setAgeFocused(true)} onBlur={() => setAgeFocused(false)} /></View>
+          <View style={half}><Field label={copy.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" /></View>
         </View>
-        <Field label={copy.age} value={age} onChangeText={setAge} keyboardType="number-pad"
-          onFocus={() => setAgeFocused(true)} onBlur={() => setAgeFocused(false)} />
-        <Field label={copy.height} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
-        <Field label={copy.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
-        <Field label={copy.goalWeight} value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" />
+        <View style={styles.pair}>
+          <View style={half}><Field label={copy.weight} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" /></View>
+          <View style={half}><Field label={copy.goalWeight} hint={copy.optional} value={goalWeight} onChangeText={setGoalWeight}
+            keyboardType="decimal-pad" /></View>
+        </View>
         {lowGoalWeight && !typingAge && <Message error={minor ? copy.minorGoalWeight : copy.changeGoalWeight} />}
         {Boolean(invalidNumber) && <Message error={copy.invalidNumber} />}
         {noLossNotice}
       </>,
     },
     {
-      ...copy.steps.activity, icon: 'directions-run', ready: Boolean(activityLevel),
-      content: activityLevels.map((value) => (
-        <Choice key={value} label={options.activity[value]} selected={activityLevel === value}
-          onPress={() => setActivityLevel(value)} />
-      )),
+      ...copy.steps.activity, ready: Boolean(activityLevel),
+      content: <View accessibilityRole="radiogroup" accessibilityLabel={copy.steps.activity.heading} style={styles.answers}>
+        {activityLevels.map((value) => (
+          <PickRow key={value} label={options.activity[value]} selected={activityLevel === value}
+            onPress={() => setActivityLevel(value)} />
+        ))}
+      </View>,
     },
     {
-      ...copy.steps.health, icon: 'medical-services', ready: healthReady,
+      ...copy.steps.health, ready: healthReady,
       content: <>
         <SectionTitle>{copy.allergies}</SectionTitle>
-        <Text style={styles.note}>{copy.allergyNote}</Text>
-        <Choice label={copy.none} accessibilityLabel={copy.noAllergies} selected={barriers?.length === 0}
-          onPress={() => { setAllergies([]); setOtherAllergy(''); }} />
-        {choices(allergyOptions, allergies).map((value) => (
-          <Choice key={value} label={optionLabel(options.allergies, value)} multiple
-            selected={barriers?.some((item) => same(item, value)) ?? false}
-            onPress={() => { setAllergies(toggle(barriers, value)); setOtherAllergy(''); }} />
-        ))}
-        <Field label={copy.otherAllergy} value={otherAllergy} onChangeText={setOtherAllergy} />
+        <Hint>{copy.allergyNote}</Hint>
+        <Choices>
+          <Choice label={copy.none} accessibilityLabel={copy.noAllergies} selected={barriers?.length === 0}
+            onPress={() => { setAllergies([]); setOtherAllergy(''); }} />
+          {choices(allergyOptions, allergies).map((value) => (
+            <Choice key={value} label={optionLabel(options.allergies, value)} multiple
+              selected={barriers?.some((item) => same(item, value)) ?? false}
+              onPress={() => { setAllergies(toggle(barriers, value)); setOtherAllergy(''); }} />
+          ))}
+        </Choices>
+        <Field label={copy.otherAllergy} hint={copy.otherAllergyHint} value={otherAllergy} onChangeText={setOtherAllergy} />
         <SectionTitle>{copy.conditions}</SectionTitle>
-        <Choice label={copy.none} accessibilityLabel={copy.noConditions} selected={selectedConditions?.length === 0}
-          onPress={() => setConditions([])} />
-        {choices(conditions, selectedConditions).map((value) => (
-          <Choice key={value} label={optionLabel(options.conditions, value)} multiple
-            selected={selectedConditions?.includes(value) ?? false}
-            onPress={() => setConditions(toggle(selectedConditions, value))} />
-        ))}
-        {selectedConditions?.some((value) => conditionsWithoutLimit.includes(value)) &&
-          <Text accessibilityRole="alert" style={styles.note}>{options.noConditionLimit}</Text>}
+        <Choices>
+          <Choice label={copy.none} accessibilityLabel={copy.noConditions} selected={selectedConditions?.length === 0}
+            onPress={() => setConditions([])} />
+          {choices(conditions, selectedConditions).map((value) => (
+            <Choice key={value} label={optionLabel(options.conditions, value)} multiple
+              selected={selectedConditions?.includes(value) ?? false}
+              onPress={() => setConditions(toggle(selectedConditions, value))} />
+          ))}
+        </Choices>
+        {noLevels && <Text accessibilityRole="alert" style={styles.note}>{options.noConditionLimit}</Text>}
       </>,
     },
     {
-      ...copy.steps.result, icon: 'celebration', ready: valid,
+      ...copy.steps.result, ready: valid,
       content: <>
         {noLossNotice}
-        <Card>
-          <Text style={styles.planLabel}>{options.goals[goalType]}</Text>
-          <Text style={styles.planLabel}>{copy.dailyCalories}</Text>
-          <Text style={styles.planValue}>
-            {preview.isFetching ? copy.calculating
-              : estimatedCalories != null ? `${showNumber(language, estimatedCalories)} kcal` : '—'}
-          </Text>
-        </Card>
+        <View accessible accessibilityLabel={`${copy.dailyCalories}: ${preview.isFetching ? copy.calculating
+          : spoken(language, `${calories} ${copy.forGoal(options.goals[goalType])}`)}`} style={styles.result}>
+          <Text style={styles.resultText}>{copy.dailyCalories}</Text>
+          <Ring value={preview.isFetching ? undefined : estimatedCalories} max={estimatedCalories} color={colors.action} size={210}>
+            {preview.isFetching ? <Text style={styles.resultText}>{copy.calculating}</Text> : <>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.calories}>{calories}</Text>
+              {fontScale <= 1.3 && goalText}
+            </>}
+          </Ring>
+          {(preview.isFetching || fontScale > 1.3) && goalText}
+        </View>
+        {!preview.isFetching && macros.length > 0 && <Card>
+          {macros.map(({ name, grams, color }) => <View key={name} accessible style={styles.macro}>
+            <View style={[styles.dot, { backgroundColor: color }]} />
+            <Text style={styles.macroName}>{profileCopy[language].goal[name]}</Text>
+            <Text style={styles.macroGrams}>{`${shortNumber(language, grams)} g`}</Text>
+          </View>)}
+        </Card>}
         {preview.error && !preview.isFetching && <>
           <Message error={copy.calculateError} />
           <Action title={copy.retry} variant="soft" onPress={() => void preview.refetch()} />
@@ -251,7 +272,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safe}>
       <Stack.Screen options={{
-        title: step.title,
+        title: copy.step(stepIndex + 1, steps.length),
         headerBackVisible: false,
         headerLeft: stepIndex > 0 ? () => (
           <Pressable accessibilityRole="button" accessibilityLabel={copy.previousStep} disabled={busy}
@@ -268,14 +289,10 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
       }} />
       <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={copy.progress}
         accessibilityValue={{ min: 0, max: steps.length, now: stepIndex + 1 }}>
-        <View style={[styles.progressFill, { width: `${(stepIndex + 1) / steps.length * 100}%` }]} />
+        {steps.map((_, index) => <View key={index} style={[styles.progressPart, index <= stepIndex && styles.progressDone]} />)}
       </View>
       <Screen key={stepIndex}>
-        <View style={styles.intro}>
-          <View style={styles.icon}><MaterialIcons name={step.icon} size={25} color={colors.onAction} /></View>
-          <Text accessibilityRole="header" style={styles.heading}>{step.heading}</Text>
-          {step.description && <Text style={styles.description}>{step.description}</Text>}
-        </View>
+        <Heading title={step.heading} note={step.description} />
         <View style={styles.fields}>{step.content}</View>
       </Screen>
       <View style={styles.footer}>
@@ -296,51 +313,28 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   );
 }
 
-function Choice({ label, accessibilityLabel, selected, multiple = false, onPress }: {
-  label: string;
-  accessibilityLabel?: string;
-  selected: boolean;
-  multiple?: boolean;
-  onPress(): void;
-}) {
-  return (
-    <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }}
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress} style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
-      <Text style={[styles.choiceText, selected && styles.selectedText]}>{label}</Text>
-      <MaterialIcons name={selected ? 'check-circle' : multiple ? 'check-box-outline-blank' : 'radio-button-unchecked'}
-        color={selected ? colors.onAction : colors.inputBorder} size={22} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   headerButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  progress: { height: 4, marginHorizontal: 24, marginVertical: 12, backgroundColor: colors.track,
-    borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: colors.action },
-  intro: { gap: 8 },
-  icon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.action,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  heading: { fontSize: 26, lineHeight: 34, fontWeight: '700', color: colors.ink },
-  description: { fontSize: 15, lineHeight: 21, color: colors.muted },
-  fields: { gap: 10, marginTop: 8 },
-  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  rowOption: { flex: 1, minWidth: 110 },
-  note: { fontSize: 15, lineHeight: 21, color: colors.ink },
-  choice: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16,
-    paddingVertical: 12, borderRadius: 22, backgroundColor: colors.surface },
-  selected: { backgroundColor: colors.action },
-  pressed: { opacity: 0.72 },
-  choiceText: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.ink },
-  selectedText: { fontWeight: '600', color: colors.onAction },
-  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16, gap: 12,
-    backgroundColor: colors.background },
-  footerRow: { flexDirection: 'row', gap: 16, alignItems: 'center' },
-  footerBack: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+  progress: { flexDirection: 'row', gap: 6, marginHorizontal: 24, marginTop: 4, marginBottom: 8 },
+  progressPart: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.track },
+  progressDone: { backgroundColor: colors.action },
+  fields: { gap: 12 },
+  answers: { gap: 10 },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  half: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
+  note: { fontSize: 15, lineHeight: 21 },
+  result: { alignItems: 'center', gap: 10, paddingBottom: 8 },
+  resultText: { fontSize: 15, lineHeight: 20, textAlign: 'center', color: colors.muted },
+  calories: { fontSize: 48, lineHeight: 57, fontWeight: '600', letterSpacing: -1 },
+  macro: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 38 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  macroName: { flex: 1, fontSize: 16, lineHeight: 22 },
+  macroGrams: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  footerRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  footerBack: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.control },
+  pressed: { opacity: 0.65 },
   primaryButton: { flex: 1 },
-  planLabel: { color: colors.muted, fontSize: 15, textAlign: 'center' },
-  planValue: { color: colors.action, fontSize: 36, fontWeight: '700', textAlign: 'center' },
 });
