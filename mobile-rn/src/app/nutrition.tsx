@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { File, Paths } from 'expo-file-system';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
@@ -10,6 +9,7 @@ import { useSession } from '../features/account/session';
 import { knownTotals, type Diary } from '../features/diary/api';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
+import { createExport } from '../features/nutrition/export-files';
 import { mainNutrientFields, nutrientFields, otherNutrientFields } from '../features/nutrition/fields';
 import { nutrientKey, ownLevels } from '../features/nutrition/own-levels';
 import { saltG } from '../features/nutrition/salt';
@@ -96,15 +96,8 @@ export default function Nutrition() {
       const logs = await service.logs(start, end);
       if (!logs.length) throw new Error('There are no foods to export for this period.');
       if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable on this device.');
-      const file = new File(Paths.cache, `nutrition-${start}-${end}-${Date.now()}.csv`);
-      try {
-        file.create();
-        file.write(nutritionCsv(logs));
-        await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
-      } finally {
-        // It holds what was eaten, so it does not stay on the phone.
-        if (file.exists) file.delete();
-      }
+      await Sharing.shareAsync(createExport(`${start}-${end}`, nutritionCsv(logs)),
+        { mimeType: 'text/csv', dialogTitle: 'Nutrition export' });
     },
   });
   const { targets, limits } = ownLevels(profile);

@@ -580,6 +580,19 @@ describe('underweight', () => {
     expect(bodyOf('onboarding/goal-preferences')[0]).toMatchObject({ goalType: 'maintenance' });
   });
 
+  it('says why the choice is missing to someone who never chose it', async () => {
+    await open();
+    press('Giữ cân', 'radio');
+    next();
+    fillBody();
+    type('Chiều cao (cm)', '160');
+    type('Cân nặng (kg)', '47');
+    expect(screen.queryByText(reason)).toBeNull();
+    press('Quay lại bước trước');
+    expect(screen.queryByRole('radio', { name: 'Giảm cân' })).toBeNull();
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+  });
+
   it('takes no goal weight below the current one until it is changed or removed', async () => {
     await fill('47', '45');
     expect(screen.getAllByText(reason)).toHaveLength(1);

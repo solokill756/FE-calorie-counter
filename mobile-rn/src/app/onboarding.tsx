@@ -143,7 +143,7 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
         {mainGoals.filter((goal) => !(noLoss && goal === 'weight_loss')).map((goal) => (
           <Choice key={goal} label={options.goals[goal]} selected={goalType === goal} onPress={() => setGoal(goal)} />
         ))}
-        {noLossNotice}
+        {thin ? <Text accessibilityRole="alert" style={styles.note}>{copy.underweight}</Text> : noLossNotice}
       </>,
     },
     {

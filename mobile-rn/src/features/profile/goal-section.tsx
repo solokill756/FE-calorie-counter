@@ -72,7 +72,7 @@ export function GoalSection({ profile, report }: SectionProps) {
             disabled={save.saving} onPress={() => edit({ goal: value })} />
         ))}
       </Choices>
-      {thin && losing && <Note>{onboardingCopy[language].underweight}</Note>}
+      {thin && <Note>{onboardingCopy[language].underweight}</Note>}
       <Body>{copy.calories}</Body>
       <Choices label={copy.calories}>
         <Choice label={copy.auto} selected={!custom} disabled={save.saving} onPress={() => edit({ custom: false })} />
