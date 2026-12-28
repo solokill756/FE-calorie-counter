@@ -14,7 +14,6 @@ type UiCopy = {
   /** Under the name of the app while it starts. */
   tagline: string;
   /** Headers of screens until they set their own. */
-  titles: { nutrition: string; water: string; quick: string; food: string; meal: string; search: string };
 };
 
 export const uiCopy: Record<LabelLanguage, UiCopy> = {
@@ -27,9 +26,6 @@ export const uiCopy: Record<LabelLanguage, UiCopy> = {
     failed: 'Có lỗi xảy ra. Hãy thử lại.',
     reused: 'Lần này chưa lưu, vì nội dung khác với lần gửi trước. Hãy xem lần trước đã được lưu chưa rồi lưu lại.',
     tagline: 'TRỢ LÝ DINH DƯỠNG AI',
-    titles: {
-      nutrition: 'Dinh dưỡng', water: 'Lịch sử nước', quick: 'Thêm nhanh', food: 'Món ăn', meal: 'Bữa ăn', search: 'Tìm món',
-    },
   },
   ja: {
     retry: 'もう一度試す',
@@ -40,9 +36,6 @@ export const uiCopy: Record<LabelLanguage, UiCopy> = {
     failed: 'エラーが発生しました。もう一度お試しください。',
     reused: '前回送信した内容と異なるため、今回は保存されませんでした。前回の分が保存されているか確認してから、もう一度保存してください。',
     tagline: 'AI栄養コーチ',
-    titles: {
-      nutrition: '栄養', water: '水分の履歴', quick: 'クイック追加', food: '食品', meal: '食事セット', search: '食品を探す',
-    },
   },
   en: {
     retry: 'Try again',
@@ -53,9 +46,6 @@ export const uiCopy: Record<LabelLanguage, UiCopy> = {
     failed: 'Something went wrong. Please try again.',
     reused: 'This was not saved, because it differs from what was sent before. Check whether the earlier one was saved, then save again.',
     tagline: 'AI NUTRITION COACH',
-    titles: {
-      nutrition: 'Nutrition', water: 'Water history', quick: 'Quick add', food: 'Food', meal: 'Meal', search: 'Find food',
-    },
   },
 };
 
