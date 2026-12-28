@@ -6,6 +6,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, ChoiceTabs, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi, refreshDiaryViews } from '../../features/diary/api';
+import { useSendOnce } from '../../features/diary/send-once';
 import { createExerciseApi, type Exercise } from '../../features/exercise/api';
 import { localDateKey, parseLocalDate } from '../../lib/local-date';
 
@@ -36,9 +37,10 @@ export default function ExerciseCatalog() {
     mutationFn: service.deleteExercise,
     onSuccess: () => client.invalidateQueries({ queryKey: ['exercises'] }),
   });
+  const { sendOnce } = useSendOnce();
   const log = useMutation({
     mutationFn: ({ id, duration, when }: { id: number; duration: number; when: Date }) =>
-      service.addLog(id, duration, when.toISOString()),
+      sendOnce({ id, duration, day: localDateKey(when) }, (requestId) => service.addLog(id, duration, when.toISOString(), requestId)),
     onSuccess: async (_, { when }) => {
       await Promise.all([client.invalidateQueries({ queryKey: ['exercise-logs'] }),
         refreshDiaryViews(client, localDateKey(when))]);
@@ -122,10 +124,13 @@ function ExerciseEditor({ exercise, close }: { exercise?: Exercise; close(): voi
   const [rate, setRate] = useState(exercise?.defaultCalPerMin == null ? '' : String(exercise.defaultCalPerMin));
   const parse = (value: string) => value.trim() ? Number(value.replace(',', '.')) : undefined;
   const valid = [parse(met), parse(rate)].every((value) => value === undefined || (Number.isFinite(value) && value > 0));
+  const { sendOnce } = useSendOnce();
   const save = useMutation({
-    mutationFn: () => createExerciseApi(api).save({
-      name: name.trim(), type, notes, met: parse(met), defaultCalPerMin: parse(rate),
-    }, exercise?.id),
+    mutationFn: () => {
+      const body = { name: name.trim(), type, notes, met: parse(met), defaultCalPerMin: parse(rate) };
+      const service = createExerciseApi(api);
+      return exercise ? service.save(body, exercise.id) : sendOnce(body, (requestId) => service.save({ ...body, requestId }));
+    },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['exercises'] });
       close();

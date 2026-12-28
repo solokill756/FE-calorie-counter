@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api-client';
-import { isRefusal } from '../diary/confirm-save';
+import { uiCopy } from '../../components/ui-copy';
+import { isRefusal, isReusedId } from '../diary/confirm-save';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { isServing } from './serving-unit';
@@ -51,7 +52,7 @@ type FoodCopy = {
   };
   form: {
     back: string;
-    /** A new food or meal whose reply was lost: saving again could make a second one. */
+    /** A new food or meal whose reply was lost: saving it again after a change makes a second one. */
     saveUnknown: string;
     refused: string;
     loadFailed: string;
@@ -443,6 +444,7 @@ export function sizeText(language: LabelLanguage, size?: number | string | null,
 /** What to say when a food or a saved meal was not saved. */
 export function formFailure(language: LabelLanguage, error: unknown, isNew: boolean) {
   if (!isRefusal(error)) return isNew ? foodCopy[language].form.saveUnknown : todayCopy[language].saveUnknown;
+  if (isReusedId(error)) return uiCopy[language].reused;
   if (error instanceof ApiError && [400, 422].includes(error.status)) return foodCopy[language].form.refused;
   return todayCopy[language].saveFailed;
 }

@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import { useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, IconAction, Loading, Message } from '../../components/ui';
+import { uiCopy } from '../../components/ui-copy';
 import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import type { Meal } from '../diary/api';
-import { isRefusal } from '../diary/confirm-save';
+import { isRefusal, isReusedId } from '../diary/confirm-save';
+import { useSendOnce } from '../diary/send-once';
 import { todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
@@ -40,8 +42,9 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   const copying = useRef(false);
   const deleting = useRef(new Set<string>());
   const [deleteError, setDeleteError] = useState<Error>();
+  const { sendOnce } = useSendOnce();
   const copy = useMutation({
-    mutationFn: service.copyPreviousMeal,
+    mutationFn: (name: string) => sendOnce({ name }, (requestId) => service.copyPreviousMeal(name, requestId)),
     onSuccess: () => refreshFoods(client),
     onSettled: () => { copying.current = false; },
   });
@@ -99,6 +102,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   const busy = disabled || remove.isPending;
   let error: string | undefined;
   if (deleteError) error = isRefusal(deleteError) ? today.removeFailed : today.removeUnknown;
+  else if (isReusedId(copy.error)) error = uiCopy[language].reused;
   else if (copy.error instanceof ApiError && copy.error.status === 404) error = t.nothingToCopy;
   else if (copy.isError) error = isRefusal(copy.error) ? today.copyFailed : t.copyUnknown;
 

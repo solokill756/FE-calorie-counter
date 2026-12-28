@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
+import { useSendOnce } from '../../features/diary/send-once';
 import { todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
 import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
@@ -113,12 +114,17 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   }
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
+  const { sendOnce } = useSendOnce();
   const save = useMutation({
-    mutationFn: () => createFoodApi(api).saveFood({
-      description: draft.description.trim(), category: draft.description.trim(),
-      brandName: draft.brandName.trim(), servingUnit: savedUnit(servingUnit), servingSize: amountOf(draft.servingSize),
-      servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
-    }, saved?.id),
+    mutationFn: () => {
+      const body = {
+        description: draft.description.trim(), category: draft.description.trim(),
+        brandName: draft.brandName.trim(), servingUnit: savedUnit(servingUnit), servingSize: amountOf(draft.servingSize),
+        servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
+      };
+      const service = createFoodApi(api);
+      return saved ? service.saveFood(body, saved.id) : sendOnce(body, (requestId) => service.saveFood({ ...body, requestId }));
+    },
     onSuccess: async (item) => {
       await refreshFoods(client);
       client.setQueryData<{ items: FoodDetails[] }>(['foods', 'mine'],
@@ -126,7 +132,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     },
     onError: () => {
       saving.current = false;
-      // The reply may have been lost after the food was stored: the list shows it, so it is not made twice.
+      // The reply may have been lost after the food was stored: the list shows it, so the person can look.
       void refreshFoods(client);
     },
   });

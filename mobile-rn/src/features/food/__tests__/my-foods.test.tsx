@@ -1,27 +1,33 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactElement } from 'react';
 import { Alert } from 'react-native';
 import MyFood from '../../../app/food/my';
 import SearchFood from '../../../app/food/search';
 import SavedMeals from '../../../app/meals';
+import { uiCopy } from '../../../components/ui-copy';
 import { ApiError } from '../../../lib/api-client';
+import { pickImage, uploadImage } from '../../../lib/media-upload';
 import { todayCopy } from '../../diary/today-copy';
 import { foodCopy } from '../food-copy';
 
 type Options = { method?: string; body?: Record<string, unknown>; query?: Record<string, unknown> };
 const mockRequest = jest.fn();
+let mockProfile: object | null;
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
+jest.mock('../../../lib/media-upload', () => ({ pickImage: jest.fn(), uploadImage: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
   useLocalSearchParams: jest.fn(),
 }));
-jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: null }) }));
-jest.mock('../warning-dialog', () => ({ confirmNutritionLog: jest.fn().mockResolvedValue(true) }));
+jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: mockProfile }) }));
+jest.mock('../warning-dialog', () => ({ agreeOnce: async () => true }));
 
 const rice = { id: 1, description: 'Rice', brandName: 'Akita', calories: 150, servingSize: 1, servingUnit: 'bowl',
   servingsPerContainer: 1, proteinG: 2.5, sodiumMg: 435, sugarsG: null, potassiumMg: null };
@@ -73,6 +79,9 @@ const mealRow = 'Rice and egg, Meal, 230 kcal';
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockProfile = null;
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   foods = [rice, { id: 2, description: 'Miso soup', servingSize: 1, servingUnit: 'cup' }];
   meals = [{ id: 1, name: 'Rice and egg', items: [{ id: 9, foodId: 1, quantity: 1 }], nutritionSummary: { calories: 230 } }];
   client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false, staleTime: 15_000 }, mutations: { gcTime: Infinity } } });
@@ -345,7 +354,7 @@ describe('the food form', () => {
     press('Fewer nutrients');
     expect(await savedBody('POST')).toEqual({
       description: 'Onigiri', category: 'Onigiri', brandName: '', servingSize: 1, servingUnit: 'serving', servingsPerContainer: 1,
-      calories: 180, proteinG: 4.5, sodiumMg: 433, sugarsG: 0, potassiumMg: 80,
+      calories: 180, proteinG: 4.5, sodiumMg: 433, sugarsG: 0, potassiumMg: 80, requestId: 'request-1',
     });
   });
 
@@ -522,7 +531,7 @@ test('a new meal gets its ingredients in the same form', async () => {
   fireEvent.changeText(screen.getByLabelText('Quantity for next add or update'), '1,5');
   fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
   expect(await screen.findByText('1.5 bowl')).toBeOnTheScreen();
-  expect(sent('POST', 'api/Meal/3/items')[0][1].body).toEqual({ foodId: 1, quantity: 1.5 });
+  expect(sent('POST', 'api/Meal/3/items')[0][1].body).toEqual({ foodId: 1, quantity: 1.5, requestId: 'request-2' });
 });
 
 test('the meal form does not wait for the meal list, and opens again with the saved values', async () => {
@@ -590,5 +599,142 @@ describe('after a lost reply', () => {
     expect(await screen.findByText(foodCopy.en.meal.changeUnknown)).toBeOnTheScreen();
     expect(screen.getByText('1.5 bowl')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Add Rice' })).toBeEnabled();
+  });
+});
+
+describe('saving again after an unknown outcome', () => {
+  const lost = () => { throw new TypeError('Network request failed'); };
+  const bodies = (path: string) => sent('POST', path).map(([, options]) => options.body);
+  const ids = (path: string) => bodies(path).map(({ requestId }) => requestId);
+  const ready = (name: string) => waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+
+  test('an unchanged food goes with the same id, a changed one with another', async () => {
+    serve((_, options) => (options?.method ? lost() : undefined));
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    press('Save food');
+    await screen.findByText(foodCopy.en.form.saveUnknown);
+    await ready('Save food');
+    press('Save food');
+    await waitFor(() => expect(sent('POST')).toHaveLength(2));
+    expect(bodies('api/Food')[1]).toEqual(bodies('api/Food')[0]);
+    await ready('Save food');
+    fireEvent.changeText(screen.getByLabelText('Brand'), 'Akita');
+    press('Save food');
+    await waitFor(() => expect(ids('api/Food')).toEqual(['request-1', 'request-1', 'request-2']));
+  });
+
+  test('an edit has no id', async () => {
+    show(<MyFood />, { edit: '1' });
+    fireEvent.changeText(await screen.findByLabelText('Food name'), 'Brown rice');
+    press('Save food');
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+    expect(sent('PUT')[0][1].body).not.toHaveProperty('requestId');
+  });
+
+  test('a meal goes with the same id and the photo that was sent before', async () => {
+    mockProfile = { id: 1 };
+    jest.mocked(pickImage).mockResolvedValue({ uri: 'file:///bento.jpg' } as never);
+    let uploads = 0;
+    jest.mocked(uploadImage).mockImplementation(async () => `https://images/${uploads += 1}.jpg`);
+    serve((path, options) => (path === 'api/Meal' && options?.method ? lost() : undefined));
+    show(<SavedMeals />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Meal name'), 'Bento');
+    await act(async () => press('Choose meal photo'));
+    press('Save meal');
+    await screen.findByText(foodCopy.en.form.saveUnknown);
+    await ready('Save meal');
+    press('Save meal');
+    await waitFor(() => expect(sent('POST')).toHaveLength(2));
+    expect(bodies('api/Meal')).toEqual([1, 2].map(() => (
+      { name: 'Bento', directions: '', imageUrl: 'https://images/1.jpg', requestId: 'request-1' })));
+  });
+
+  async function openIngredients(answer: (options: Options) => unknown) {
+    let readable = false;
+    serve((path, options) => {
+      if (path === 'api/Meal/1/items') return answer(options!);
+      if (path === 'api/Meal/1' && !readable) return lost();
+      return path === 'api/Food' ? { items: [rice], total: 1 } : undefined;
+    });
+    client.setQueryData(['meals'], { items: meals });
+    show(<SavedMeals />, { edit: '1' });
+    fireEvent.changeText(await screen.findByLabelText('Find an ingredient'), 'rice');
+    press('Search ingredients');
+    await screen.findByRole('button', { name: 'Add Rice' });
+    return () => { readable = true; };
+  }
+  const add = async (count: number) => {
+    await ready('Add Rice');
+    press('Add Rice');
+    await waitFor(() => expect(sent('POST')).toHaveLength(count));
+    await ready('Add Rice');
+  };
+  const egg = { id: 9, foodId: 1, quantity: 1 };
+  const second = { id: 10, foodId: 1, quantity: 1, unit: 'bowl', food: rice };
+
+  test('an ingredient goes with the same id, and the meal is read again because the answer is the one of the first time', async () => {
+    let fails = true;
+    const readable = await openIngredients(() => (fails ? lost() : { ...meals[0], name: 'Old answer' }));
+    await add(1);
+    fails = false;
+    readable();
+    meals = [{ ...meals[0], items: [egg, second] }];
+    await add(2);
+    expect(await screen.findByText('1 bowl')).toBeOnTheScreen();
+    await add(3);
+    expect(ids('api/Meal/1/items')).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('an ingredient that is on screen after all is not in the way of a second one', async () => {
+    const readable = await openIngredients(() => { meals = [{ ...meals[0], items: [egg, second] }]; return lost(); });
+    readable();
+    await add(1);
+    expect(await screen.findByText('1 bowl')).toBeOnTheScreen();
+    await add(2);
+    expect(ids('api/Meal/1/items')).toEqual(['request-1', 'request-2']);
+  });
+
+  test('adds an ingredient once for a double tap', async () => {
+    await openIngredients(() => meals[0]);
+    const button = screen.getByRole('button', { name: 'Add Rice' });
+    await act(async () => { fireEvent.press(button); fireEvent.press(button); });
+    expect(sent('POST')).toHaveLength(1);
+  });
+
+  test('copying the previous meal goes with the same id until it is answered', async () => {
+    let fails = true;
+    serve((path) => (path === 'api/Meal/copy-previous' && fails ? lost() : undefined));
+    show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    await screen.findByRole('button', { name: mealRow });
+    press('Copy Previous Meal');
+    await screen.findByText(foodCopy.en.mine.copyUnknown);
+    fails = false;
+    await ready('Copy Previous Meal');
+    press('Copy Previous Meal');
+    await screen.findByText('Copied previous meal.');
+    await ready('Copy Previous Meal');
+    press('Copy Previous Meal');
+    await waitFor(() => expect(ids('api/Meal/copy-previous')).toEqual(['request-1', 'request-1', 'request-2']));
+  });
+
+  test('says so when the server knows the id from something else', async () => {
+    const reused = () => { throw new ApiError(409, 'Already used', 'common.errors.requestIdReused'); };
+    serve((_, options) => (options?.method ? reused() : undefined));
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    press('Save food');
+    expect(await screen.findByText(uiCopy.en.reused)).toBeOnTheScreen();
+    screen.unmount();
+    await openIngredients(reused);
+    press('Add Rice');
+    expect(await screen.findByText(uiCopy.en.reused)).toBeOnTheScreen();
+    screen.unmount();
+    serve((path) => (path === 'api/Meal/copy-previous' ? reused() : undefined));
+    show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    press('Copy Previous Meal');
+    expect(await screen.findByText(uiCopy.en.reused)).toBeOnTheScreen();
   });
 });

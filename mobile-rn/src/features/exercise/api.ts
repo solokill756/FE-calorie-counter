@@ -21,11 +21,13 @@ export function createExerciseApi(api: ApiClient) {
     }),
     logs: (page: number, range?: { from: string; to: string }) =>
       api.request<Page<ExerciseLog>>('api/exercise-logs', { query: { page, limit: 20, ...range } }),
-    save: (body: Omit<Exercise, 'id'>, id?: number) =>
+    save: (body: Omit<Exercise, 'id'> & { requestId?: string }, id?: number) =>
       api.request<Exercise>(id ? `api/exercises/${id}` : 'api/exercises', { method: id ? 'PATCH' : 'POST', body }),
     deleteExercise: (id: number) => api.request<void>(`api/exercises/${id}`, { method: 'DELETE' }),
-    addLog: (exerciseId: number, minutesPerformed: number, startedAt: string) =>
-      api.request('api/exercise-logs', { method: 'POST', body: { exerciseId, minutesPerformed, startedAt, source: 'manual' } }),
+    addLog: (exerciseId: number, minutesPerformed: number, startedAt: string, requestId?: string) =>
+      api.request('api/exercise-logs', {
+        method: 'POST', body: { exerciseId, minutesPerformed, startedAt, source: 'manual', requestId },
+      }),
     removeLog: (id: number) => api.request<void>(`api/exercise-logs/${id}`, { method: 'DELETE' }),
   };
 }
