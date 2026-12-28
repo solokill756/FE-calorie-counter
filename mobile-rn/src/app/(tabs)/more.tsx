@@ -85,9 +85,10 @@ export default function More() {
             onPress={() => router.push(href)} />)}
       </View>
       <View style={styles.menu}>
-        <MenuRow label={t.signOut} icon="logout" onPress={() => void signOut().catch(() => undefined)} />
+        <MenuRow label={t.signOut} icon="logout" disabled={remove.isPending} onPress={() => void signOut().catch(() => undefined)} />
         <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={remove.isPending} onPress={confirmDelete} />
       </View>
+      {remove.isPending && <Text accessibilityLiveRegion="polite" style={styles.email}>{t.deleting}</Text>}
       <Message error={remove.error} />
     </Screen>
   );

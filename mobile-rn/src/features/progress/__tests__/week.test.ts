@@ -33,3 +33,8 @@ it('needs two weighings for a change, taken in date order', () => {
     day('2026-12-26', { weightKg: 69.4 }), day('2026-12-22', { weightKg: 70.1 }), day('2026-12-28', { weightKg: 60 }),
   ], today).weightChangeKg).toBe(-0.7);
 });
+
+it('does not report a tiny drop as minus zero', () => {
+  expect(weekSummary([day('2026-12-22', { weightKg: 70.02 }), day('2026-12-27', { weightKg: 70 })], today).weightChangeKg)
+    .toBe(0);
+});

@@ -18,6 +18,6 @@ export function weekSummary(days: TrendDay[], todayKey: string): {
     loggedDays: logged.length,
     averageCalories: logged.length ? Math.round(mean(logged.map((day) => day.caloriesIn))) : null,
     averageSaltG: sodium.some((value) => value > 0) ? saltG(mean(sodium)) : null,
-    weightChangeKg: weights.length > 1 ? Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10 : null,
+    weightChangeKg: weights.length > 1 ? Math.round((weights[weights.length - 1] - weights[0]) * 10) / 10 || 0 : null,
   };
 }

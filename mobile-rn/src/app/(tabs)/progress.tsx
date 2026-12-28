@@ -11,6 +11,7 @@ import { createProgressApi, weightChart } from '../../features/progress/api';
 import { weekCopy } from '../../features/progress/week-copy';
 import { weekSummary } from '../../features/progress/week';
 import { localDateKey, nextDate } from '../../lib/local-date';
+import { useTodayKey } from '../../lib/use-today';
 
 type PlotPoint = { date: string; value: number | null };
 
@@ -63,7 +64,7 @@ export default function Progress() {
   const { language } = useLabelLanguage();
   const t = weekCopy[language];
   const service = createProgressApi(api);
-  const today = localDateKey(new Date());
+  const today = useTodayKey();
   const [section, setSection] = useState<'week' | 'weight'>('week');
   const weights = useInfiniteQuery({
     queryKey: ['progress', 'weights'],
@@ -81,6 +82,7 @@ export default function Progress() {
   const salt = (value: number) => new Intl.NumberFormat(t.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
     .format(value);
   const change = week.weightChangeKg;
+  const loggedToday = days.some((day) => day.date === today && day.loggedItems > 0);
 
   return (
     <Screen>
@@ -99,12 +101,13 @@ export default function Progress() {
               <Figure label={t.energy} value={week.averageCalories == null ? '—'
                 : t.atLeast(number(week.averageCalories) + ' kcal')} />
               <Figure label={t.salt} value={week.averageSaltG == null ? '—' : t.atLeast(salt(week.averageSaltG) + ' g')} />
-            </> : <>
-              <Body>{t.firstMeal}</Body>
-              <Action title={t.firstMealAction} icon="add" onPress={() => router.push('/add')} />
+            </> : loggedToday ? <Body>{t.todayOnly}</Body> : <>
+              <Body>{t.emptyWeek}</Body>
+              <Action title={t.logMeal} icon="add" onPress={() => router.push('/add')} />
             </>}
             <Figure label={t.weightChange}
               value={change == null ? '—' : (change > 0 ? '+' : '') + number(change) + ' kg'} />
+            {change == null && <Text style={styles.date}>{t.weightNeedsTwo}</Text>}
             {week.loggedDays > 0 && <Text style={styles.date}>{t.atLeastNote}</Text>}
           </Card>
           <TrendCard title={t.energyChart} icon="local-fire-department" unit="kcal" startAtZero format={number}

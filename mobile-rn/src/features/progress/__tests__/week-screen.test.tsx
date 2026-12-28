@@ -50,9 +50,9 @@ it('shows the averages of the logged days as lower bounds, without scores', asyn
   expect(screen.queryByText(/adherence|streak|consistency|sodium|water/i)).toBeNull();
 });
 
-it('invites the first meal instead of showing zeros', async () => {
+it('invites a meal instead of showing zeros', async () => {
   open([day(-1), day(0)]);
-  fireEvent.press(await screen.findByRole('button', { name: 'Log your first meal' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'Log a meal' }));
   expect(router.push).toHaveBeenCalledWith('/add');
   expect(screen.queryByText(/At least/)).toBeNull();
   expect(screen.queryByText(/\b0\b/)).toBeNull();
@@ -72,4 +72,35 @@ it('lists weights that can still be edited', async () => {
   expect(await screen.findByText(`${today} · 70.5 kg`)).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Edit entry' }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/weight/form', params: { id: '9' } });
+});
+
+it('does not tell someone who logged only today that nothing is logged', async () => {
+  open([day(-1), food(0, 600)]);
+  expect(await screen.findByText('Today is not counted here. Averages start tomorrow.')).toBeOnTheScreen();
+  expect(screen.queryByText('No food logged in the last 7 days.')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Log a meal' })).toBeNull();
+  expect(screen.queryByText(/At least/)).toBeNull();
+});
+
+it('says why there is no weight change yet', async () => {
+  const hint = 'Needs at least two weigh-ins in these 7 days.';
+  open([day(-1, { weightKg: 70 })]);
+  expect(await screen.findByText(hint)).toBeOnTheScreen();
+});
+
+it('drops that sentence once there are two weigh-ins', async () => {
+  open([day(-3, { weightKg: 70 }), day(-1, { weightKg: 69 })]);
+  expect(await screen.findByText('-1 kg')).toBeOnTheScreen();
+  expect(screen.queryByText('Needs at least two weigh-ins in these 7 days.')).toBeNull();
+});
+
+it('renders the week in Japanese', async () => {
+  await AsyncStorage.setItem('label-language', 'ja');
+  open([food(-1, 1800)]);
+  expect(await screen.findByText('少なくとも1,800 kcal')).toBeOnTheScreen();
+  expect(screen.getByText('今日を除く直近7日間です。')).toBeOnTheScreen();
+  expect(screen.getByText('7日中1日記録')).toBeOnTheScreen();
+  expect(screen.getByText('記録した分だけを集計し、食塩のデータがない食品は含めていないため、「少なくとも」と表示しています。'))
+    .toBeOnTheScreen();
+  expect(screen.getByText('この7日間に体重の記録が2回以上必要です。')).toBeOnTheScreen();
 });

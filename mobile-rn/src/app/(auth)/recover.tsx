@@ -38,17 +38,24 @@ export default function Recover() {
     },
   });
   const reset = useMutation({
-    mutationFn: async () => {
-      const result = await account.reset(token, password);
+    mutationFn: async (code: string) => {
+      const result = await account.reset(code, password);
       if (!result.success) throw new Error('Password reset failed.');
     },
     onSuccess: () => router.replace('/sign-in'),
   });
+  // An error belongs to the code that was sent, not to one typed or filled in afterwards.
+  const resetError = reset.variables === token ? reset.error : null;
   // The server answers 400 for a code that is wrong, used or expired.
-  const badCode = reset.error instanceof ApiError && reset.error.status === 400;
+  const badCode = resetError instanceof ApiError && resetError.status === 400;
+  const sendError = send.error instanceof ApiError && send.error.status === 400 ? t.invalidEmail : readable(send.error);
+
+  // fetch rejects with a TypeError when there is no connection.
+  function readable(error: unknown) {
+    return error instanceof TypeError ? t.offline : error;
+  }
 
   function sendAgain() {
-    reset.reset();
     setToken('');
     if (email.trim()) send.mutate();
     else setEnterCode(false);
@@ -74,8 +81,11 @@ export default function Recover() {
           <Text style={styles.description}>{enterCode ? t.resetIntro : t.forgotIntro}</Text>
         </View>
         {enterCode ? <>
-          {send.isSuccess && <Text style={styles.description} accessibilityLiveRegion="polite">{t.sent}</Text>}
-          <Message error={send.error} />
+          {send.isSuccess && <>
+            <Text style={styles.description} accessibilityLiveRegion="polite">{t.sent}</Text>
+            <Text style={styles.description}>{t.oncePerMinute}</Text>
+          </>}
+          <Message error={sendError} />
           <Field label={t.code} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false}
             autoComplete="one-time-code" />
           <Field label={t.password} value={password} onChangeText={setPassword} secureTextEntry={!passwordVisible}
@@ -84,16 +94,16 @@ export default function Recover() {
               style={styles.visibility} onPress={() => setPasswordVisible((visible) => !visible)}>
               <MaterialIcons name={passwordVisible ? 'visibility' : 'visibility-off'} size={22} color={colors.muted} />
             </Pressable>} />
-          <Message error={badCode ? t.badCode : reset.error} />
+          <Message error={badCode ? t.badCode : readable(resetError)} />
           {badCode && <Action title={t.sendAgain} variant="outline" disabled={send.isPending} onPress={sendAgain} />}
           <Action title={reset.isPending ? t.settingPassword : t.setPassword}
-            disabled={!token.trim() || password.length < 8 || reset.isPending} onPress={() => reset.mutate()} />
+            disabled={!token.trim() || password.length < 8 || reset.isPending} onPress={() => reset.mutate(token)} />
           <Action title={t.otherEmail} variant="text" disabled={reset.isPending} onPress={askForEmail} />
         </> : <>
           <Field label={t.email} value={email} onChangeText={setEmail} autoCapitalize="none"
             keyboardType="email-address" autoComplete="email" autoCorrect={false}
             onSubmitEditing={() => { if (email.trim() && !send.isPending) send.mutate(); }} />
-          <Message error={send.error} />
+          <Message error={sendError} />
           <Action title={send.isPending ? t.sending : t.send}
             disabled={!email.trim() || send.isPending} onPress={() => send.mutate()} />
           <Action title={t.haveCode} variant="text" disabled={send.isPending} onPress={() => setEnterCode(true)} />

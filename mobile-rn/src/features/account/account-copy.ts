@@ -7,6 +7,7 @@ type AccountCopy = {
     destinations: { '/profile': string; '/profile/goal': string };
     signOut: string;
     deleteAccount: string;
+    deleting: string;
     deleteTitle: string;
     deleteBody: string;
     cancel: string;
@@ -34,6 +35,9 @@ type AccountCopy = {
     setPassword: string;
     settingPassword: string;
     badCode: string;
+    oncePerMinute: string;
+    invalidEmail: string;
+    offline: string;
     sendAgain: string;
     otherEmail: string;
   };
@@ -47,6 +51,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       destinations: { '/profile': 'Hồ sơ', '/profile/goal': 'Mục tiêu' },
       signOut: 'Đăng xuất',
       deleteAccount: 'Xoá tài khoản',
+      deleting: 'Đang xoá tài khoản…',
       deleteTitle: 'Xoá tài khoản của bạn?',
       deleteBody: 'Nhật ký, cân nặng, hồ sơ sức khoẻ và ảnh của bạn sẽ bị xoá. Không thể khôi phục.\n\n'
         + 'Nếu việc xoá ảnh gặp lỗi, một số ảnh có thể còn lại trên máy chủ. '
@@ -76,6 +81,9 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       setPassword: 'Đặt mật khẩu mới',
       settingPassword: 'Đang đặt mật khẩu…',
       badCode: 'Mã không đúng hoặc đã hết hạn.',
+      oncePerMinute: 'Mỗi phút chỉ xin được một mã mới. Nếu bạn vừa xin, mã nhận gần nhất vẫn dùng được.',
+      invalidEmail: 'Địa chỉ email chưa đúng.',
+      offline: 'Không kết nối được. Kiểm tra mạng rồi thử lại.',
       sendAgain: 'Gửi lại mã',
       otherEmail: 'Dùng email khác',
     },
@@ -87,10 +95,11 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       destinations: { '/profile': 'プロフィール', '/profile/goal': '目標' },
       signOut: 'ログアウト',
       deleteAccount: 'アカウントを削除',
+      deleting: 'アカウントを削除しています…',
       deleteTitle: 'アカウントを削除しますか？',
-      deleteBody: '食事などの記録、体重、健康プロフィール、写真が削除されます。元に戻せません。\n\n'
+      deleteBody: '食事などの記録、体重、健康情報、写真が削除されます。元に戻せません。\n\n'
         + '写真の削除に失敗した場合、一部の写真がサーバーに残ることがあります。'
-        + 'あなたが作成し、ほかの人が使った食品と運動は、あなたとのつながりを外して残ります。',
+        + 'あなたが作成し、ほかの人が使った食品と運動は、あなたとの関連付けを解除したうえで残ります。',
       cancel: 'キャンセル',
       continue: '続ける',
       finalTitle: '完全に削除しますか？',
@@ -107,7 +116,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       email: 'メールアドレス',
       send: 'コードを送信',
       sending: '送信中…',
-      haveCode: 'コードを持っています',
+      haveCode: 'コードをお持ちの方',
       sent: 'このメールアドレスのアカウントがある場合は、数分以内にコードが届きます',
       code: '再設定コード',
       password: '新しいパスワード',
@@ -116,6 +125,9 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       setPassword: 'パスワードを設定',
       settingPassword: '設定中…',
       badCode: 'コードが正しくないか、有効期限が切れています。',
+      oncePerMinute: '新しいコードの発行は1分に1回までです。直前にリクエストした場合は、最後に届いたコードをそのまま使えます。',
+      invalidEmail: 'メールアドレスの形式が正しくありません。',
+      offline: '接続できません。ネットワークを確認して、もう一度お試しください。',
       sendAgain: 'コードを再送信',
       otherEmail: '別のメールアドレスを使う',
     },
@@ -127,6 +139,7 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       destinations: { '/profile': 'Profile', '/profile/goal': 'Goal' },
       signOut: 'Sign out',
       deleteAccount: 'Delete account',
+      deleting: 'Deleting your account…',
       deleteTitle: 'Delete your account?',
       deleteBody: 'Your diary, weight entries, health profile and photos will be deleted. This cannot be undone.\n\n'
         + 'If removing a photo fails, some photos may remain on the server. '
@@ -156,6 +169,9 @@ export const accountCopy: Record<LabelLanguage, AccountCopy> = {
       setPassword: 'Set new password',
       settingPassword: 'Setting password…',
       badCode: 'The code is wrong or has expired.',
+      oncePerMinute: 'A new code can be asked once a minute. If you asked just now, the last code you received still works.',
+      invalidEmail: 'This email address is not valid.',
+      offline: 'Could not connect. Check your network and try again.',
       sendAgain: 'Send a new code',
       otherEmail: 'Use another email',
     },
