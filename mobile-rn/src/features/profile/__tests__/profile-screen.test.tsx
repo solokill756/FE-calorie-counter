@@ -1222,7 +1222,7 @@ describe('closing a form', () => {
   });
 });
 
-test.each([['Dinh dưỡng', '/nutrition'], ['Nước', '/water'], ['Mở hồ sơ', '/profile']])('the menu opens %s', async (name, path) => {
+test.each([['Dinh dưỡng', '/nutrition'], ['Nước', '/water'], ['Mở hồ sơ', '/profile'], ['Nguồn dữ liệu', '/sources']])('the menu opens %s', async (name, path) => {
   await openClosed({}, '/more');
   const push = jest.spyOn(router, 'push').mockImplementation(() => undefined);
   await press(name);

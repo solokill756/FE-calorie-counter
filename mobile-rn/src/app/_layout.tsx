@@ -18,6 +18,7 @@ import { nutritionCopy } from '../features/nutrition/nutrition-copy';
 import { profileCopy } from '../features/profile/profile-copy';
 import { weightCopy } from '../features/progress/weight-copy';
 import { RecipeJobProvider } from '../features/recipes/jobs';
+import { sourcesCopy } from '../features/sources/sources-copy';
 import { waterCopy } from '../features/water/water-copy';
 import { AppFont, fontFiles, useFont } from '../components/font';
 import { colors, Message, Screen, Text } from '../components/ui';
@@ -105,6 +106,7 @@ function Navigation() {
         <Stack.Screen name="nutrition" options={{ title: nutritionCopy[language].title }} />
         <Stack.Screen name="advice" options={{ title: adviceCopy[language].why }} />
         <Stack.Screen name="water" options={{ title: waterCopy[language].title }} />
+        <Stack.Screen name="sources" options={{ title: sourcesCopy[language].title }} />
         <Stack.Screen name="food/quick" options={{ title: foodCopy[language].quick.title }} />
         <Stack.Screen name="food/my" options={({ route }) => ({ title: foodCopy[language].food[isEdit(route) ? 'edit' : 'create'] })} />
         <Stack.Screen name="meals/index" options={({ route }) => ({ title: foodCopy[language].meal[isEdit(route) ? 'edit' : 'create'] })} />

@@ -179,3 +179,16 @@ test('shows a dash for a main nutrient that nobody measured, never 0', async () 
   }
   expect(screen.queryByText('Canxi')).toBeNull();
 });
+
+test.each<[LabelLanguage, string]>([
+  ['vi', 'Nguồn: Bảng thành phần thực phẩm Nhật Bản (MEXT)'], ['ja', '出典：日本食品標準成分表'],
+  ['en', 'Source: Standard Tables of Food Composition in Japan (MEXT)'],
+])('names the Japanese table in %s as the source of its foods only', async (language, text) => {
+  extra = [{ id: 3, description: 'Cơm trắng', calories: 156, servingSize: 100, servingUnit: 'g', source: 'MEXT:01088' }];
+  await open(language);
+  press('Bánh mì');
+  expect(screen.queryByText(text)).toBeNull();
+  press(foodCopy[language].portion.close);
+  press('Cơm trắng');
+  expect(screen.getByText(text)).toBeOnTheScreen();
+});

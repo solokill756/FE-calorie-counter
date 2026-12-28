@@ -9,6 +9,7 @@ import { useSession } from '../../features/account/session';
 import { isRefusal } from '../../features/diary/confirm-save';
 import { useLabelLanguage } from '../../features/labels/language';
 import { clearReminder } from '../../features/notifications/reminder-settings';
+import { sourcesCopy } from '../../features/sources/sources-copy';
 import { ApiError } from '../../lib/api-client';
 import { features } from '../../lib/features';
 
@@ -95,6 +96,8 @@ export default function More() {
         <View style={styles.line} />
         <MenuRow label={t.signOut} icon="logout" disabled={busy} onPress={() => leave.mutate()} />
         <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={busy} onPress={confirmDelete} />
+        <View style={styles.line} />
+        <MenuRow label={sourcesCopy[language].title} icon="info-outline" opens onPress={() => router.push('/sources')} />
       </View>
       {busy && <Text accessibilityLiveRegion="polite" style={styles.email}>{leave.isPending ? t.signingOut : t.deleting}</Text>}
       <Message error={remove.error} text={noAnswer ? t.deleteUnknown : t.deleteFailed} />

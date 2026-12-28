@@ -63,7 +63,7 @@ function open(url: string, standIns: Record<string, () => ReactElement | null> =
     '(auth)/welcome', '(auth)/sign-in', '(auth)/register', '(auth)/recover', '(tabs)/actions', '(tabs)/progress', '(tabs)/more', 'add', 'onboarding',
     'profile/index', 'exercise/index', 'exercise/history', 'weight/form',
     'recipes/index', 'recipes/[id]', 'recipes/photo', 'pantry', 'nutrition', 'water', 'food/quick', 'food/my',
-    'meals/index', 'food/search', 'advice',
+    'meals/index', 'food/search', 'advice', 'sources',
   ];
   const app = renderRouter({
     _layout: RootLayout,
@@ -273,12 +273,12 @@ describe.each([
   ['vi', { '/water': 'Nước', '/nutrition': 'Dinh dưỡng', '/food/search': 'Tìm món', '/food/quick': 'Thêm nhanh',
     '/food/my': 'Tạo món', '/food/my?edit=new': 'Tạo món', '/food/my?edit=3': 'Sửa món', '/meals': 'Tạo bữa ăn',
     '/meals?edit=3': 'Sửa bữa ăn', '/weight/form': 'Ghi cân nặng', '/weight/form?id=3': 'Sửa cân nặng', '/advice': 'Vì sao?',
-    '/profile': 'Hồ sơ' },
+    '/profile': 'Hồ sơ', '/sources': 'Nguồn dữ liệu' },
   { '/sign-in': 'Đăng nhập', '/register': 'Tạo tài khoản', '/recover': 'Quên mật khẩu', '/recover?token=x': 'Đặt lại mật khẩu' }, 'Đang tải', 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
   ['ja', { '/water': '水分', '/nutrition': '栄養', '/food/search': '食品を探す', '/food/quick': 'クイック追加',
     '/food/my': '食品を作成', '/food/my?edit=new': '食品を作成', '/food/my?edit=3': '食品を編集', '/meals': '食事セットを作成',
     '/meals?edit=3': '食事セットを編集', '/weight/form': '体重を記録', '/weight/form?id=3': '体重を編集', '/advice': '理由',
-    '/profile': 'プロフィール' },
+    '/profile': 'プロフィール', '/sources': 'データの出典' },
   { '/sign-in': 'ログイン', '/register': 'アカウントを作成', '/recover': 'パスワードを忘れた場合', '/recover?token=x': 'パスワードの再設定' }, '読み込み中',
   '接続できません。ネットワークを確認して、もう一度お試しください。'],
 ])('in %s', (language, titles, authTitles, loading, offline) => {
