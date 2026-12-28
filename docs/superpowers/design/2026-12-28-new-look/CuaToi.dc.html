@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng A, hộp bento: màn Của tôi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+a{color:#A3C7B3;text-decoration:none}a:hover{color:#C0DCCB}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #1B211F; color: #E3E6E1; font-family: 'Be Vietnam Pro', 'Noto Sans JP', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px"><div style="display: flex; align-items: center; gap: 2px"><a href="TimMon.dc.html" aria-label="Quay lại" style="width: 48px; height: 48px; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A9B2AD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 5l-7 7 7 7"/></svg></a><h1 style="margin: 0; font-size: 19px; line-height: 27px; font-weight: 600">Của tôi</h1></div></div><div style="padding: 0 16px; display: flex; flex-direction: column; gap: 14px"><div style="position: relative"><label for="timtoi" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Tìm trong món và bữa ăn của bạn</label><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A9B2AD" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 18px; top: 16px"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="timtoi" type="search" placeholder="Tìm trong món và bữa ăn của bạn" style="width: 100%; height: 54px; box-sizing: border-box; border: 1px solid #84918A; border-radius: 27px; background: #1B211F; color: #E3E6E1; padding: 0 18px 0 50px; font: inherit; font-size: 15px"></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><button style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; background: #35403B; color: #E3E6E1; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3C7B3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"/></svg>Tạo món</button><button style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; background: #35403B; color: #E3E6E1; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3C7B3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"/></svg>Tạo bữa ăn</button></div>
+<section style="border-radius: 24px; background: #262E2B; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; gap: 14px; "><div style="align-items: center; display: flex; flex-direction: column; gap: 12px; padding: 22px 0 10px; text-align: center"><svg width="104" height="92" viewBox="0 0 104 92" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin: -4px -4px 0 0"><path d="M38 22c-5-6 4-9 0-16M54 20c-5-6 4-9 0-16" stroke="#C9D8CF" stroke-width="3" opacity=".7"/><path d="M62 38L98 8M70 40l32-24" stroke="#E0B49F" stroke-width="4"/><path d="M8 42h84c0 22-14 36-30 38v5H38v-5C22 78 8 64 8 42z" fill="#E3E6E1"/><path d="M15 48h70c-1 5-3 9-5 13H20c-2-4-4-8-5-13z" fill="#D98E73"/><path d="M26 54c5-4 9 4 14 0s9 4 14 0 9 4 14 0" stroke="#F0DDB4" stroke-width="3.5"/></svg><h2 style="margin: 0; font-size: 17px; line-height: 25px; font-weight: 600; text-wrap: pretty">Bạn chưa lưu món hay bữa ăn nào.</h2><p style="margin: 0; font-size: 15px; line-height: 22px; color: #A9B2AD; text-wrap: pretty">Lưu những món bạn nấu thường xuyên để lần sau chỉ cần một lần bấm.</p></div></section>
+<button style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; color: #A3C7B3; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; ">Chép bữa đã lưu gần nhất</button></div><div style="height: 24px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

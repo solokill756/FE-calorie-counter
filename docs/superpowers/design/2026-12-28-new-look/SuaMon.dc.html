@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng A, hộp bento: màn Sửa món đã ghi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+a{color:#A3C7B3;text-decoration:none}a:hover{color:#C0DCCB}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #121615; color: #E3E6E1; font-family: 'Be Vietnam Pro', 'Noto Sans JP', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div aria-hidden="true" style="padding: 24px 20px; opacity: .35; font-size: 17px; font-weight: 600; text-align: center">Hôm nay, T2 28/12</div><section style="margin-top: auto; background: #262E2B; border-radius: 32px 32px 0 0; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 18px"><div style="width: 44px; height: 5px; border-radius: 3px; background: #84918A; align-self: center"></div><h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Cup noodle, soy sauce <span style="white-space: nowrap">(カップ麺)</span></h1><div style="display: flex; align-items: baseline; justify-content: space-between"><span style="font-size: 44px; line-height: 50px; font-weight: 600; letter-spacing: -1px; font-variant-numeric: tabular-nums">{{ kcal }} <span style="font-size: 16px; letter-spacing: 0">kcal</span></span><span style="font-size: 16px; font-weight: 600; color: {{ saltInk }}">muối {{ salt }} g</span></div><div style="display: flex; flex-direction: column; gap: 7px; margin-top: -6px"><div style="height: 8px; border-radius: 8px; background: #35403B; overflow: hidden"><div style="width: {{ pct }}; height: 100%; border-radius: 8px; background: #D98E73"></div></div><span style="font-size: 13px; line-height: 19px; color: #A9B2AD">{{ share }}</span></div><div style="display: flex; align-items: center; justify-content: space-between"><div><div style="font-size: 16px; font-weight: 600">Số phần</div><div style="font-size: 13px; line-height: 20px; color: #A9B2AD">mỗi phần 78 g</div></div><div style="display: flex; align-items: center; gap: 6px"><button onClick="{{ less }}" aria-label="Bớt nửa phần" style="width: 52px; height: 52px; border-radius: 26px; background: #35403B; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3C7B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 12h14"/></svg></button><output style="width: 58px; text-align: center; font-size: 22px; font-weight: 600">{{ n }}</output><button onClick="{{ more }}" aria-label="Thêm nửa phần" style="width: 52px; height: 52px; border-radius: 26px; background: #35403B; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3C7B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"/></svg></button></div></div><div role="group" aria-label="Bữa" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px"><button aria-pressed="true" style="min-height: 44px; border-radius: 22px; font-size: 14px; font-weight: 600; background: #A3C7B3; color: #18241E">Sáng</button><button aria-pressed="false" style="min-height: 44px; border-radius: 22px; font-size: 14px; font-weight: 600; background: #35403B; color: #E3E6E1">Trưa</button><button aria-pressed="false" style="min-height: 44px; border-radius: 22px; font-size: 14px; font-weight: 600; background: #35403B; color: #E3E6E1">Tối</button><button aria-pressed="false" style="min-height: 44px; border-radius: 22px; font-size: 14px; font-weight: 600; background: #35403B; color: #E3E6E1">Phụ</button></div><a href="Main.dc.html" style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; background: #A3C7B3; color: #18241E; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; ">Lưu</a><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: -8px 0 -8px"><button style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; color: #E0A29A; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; "><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E0A29A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Xoá</button><a href="Main.dc.html" style="min-height: 52px; box-sizing: border-box; padding: 0 18px; border-radius: 26px; color: #A3C7B3; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; ">Huỷ</a></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { n: 1 }; }
+renderVals() {
+const { n } = this.state;
+const vi = (x, d) => x.toFixed(d).replace('.', ',');
+const salt = 4.9 * n, over = salt > 7.5;
+return { n: vi(n, n % 1 ? 1 : 0), kcal: String(Math.round(351 * n)).replace(/\B(?=(\d{3})+$)/g, '.'), salt: vi(salt, 1), pct: Math.min(100, salt / 7.5 * 100) + '%',
+share: over ? 'Riêng món này đã vượt mức muối cả ngày (7,5 g)' : 'Bằng ' + Math.round(salt / 7.5 * 100) + '% mức muối cả ngày', saltInk: over || salt >= 3.75 ? '#E3A38B' : '#E3E6E1',
+less: () => this.setState({ n: Math.max(0.5, n - 0.5) }), more: () => this.setState({ n: Math.min(9, n + 0.5) }) };
+}
+}
+</script>
+</body>
+</html>

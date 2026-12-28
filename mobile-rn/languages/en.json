@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Used to take a photo for your weight entries, to photograph food labels and to scan barcodes.",
+    "NSPhotoLibraryUsageDescription": "Used to choose photos for your profile, meals, weight entries and food labels."
+  }
+}

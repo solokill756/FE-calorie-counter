@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "体重の記録に付ける写真と食品ラベルの撮影、バーコードの読み取りに使用します。",
+    "NSPhotoLibraryUsageDescription": "プロフィール、食事、体重の記録、食品ラベルに使う写真を選ぶために使用します。"
+  }
+}
