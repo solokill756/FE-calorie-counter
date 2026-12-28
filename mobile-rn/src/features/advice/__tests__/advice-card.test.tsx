@@ -164,6 +164,21 @@ describe('new advice', () => {
     expect(generate).toHaveBeenCalledTimes(2);
   });
 
+  test('is asked for again also when the first advice came while Today was not on screen', async () => {
+    const answer = deferred<AdviceView>();
+    today.mockResolvedValue(due);
+    generate.mockReturnValueOnce(answer.promise).mockResolvedValue({ ...written, id: 12, action: 'Ăn thêm rau.' });
+    const view = render(tree());
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    view.rerender(tree(false));
+    await settle(() => answer.resolve(written));
+    // An allergy is added there.
+    queryClient.setQueriesData({ queryKey: ['advice'] }, due);
+    view.rerender(tree());
+    expect(await screen.findByText('Ăn thêm rau.')).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   test('is not asked for from an old answer while a newer one is loading', async () => {
     queryClient.setQueryData(['advice', 1, localDateKey(new Date()), 'vi'], due, { updatedAt: Date.now() - 60_000 });
     const newer = deferred<AdviceView>();
@@ -538,6 +553,27 @@ test('asks for the advice of the new day when midnight passes with the app open'
   }
 });
 
+test('asks the AI again on the new day, also after a day without an answer', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59) });
+  try {
+    today.mockResolvedValue({ ...due, dateKey: '2026-12-28' });
+    generate.mockRejectedValue(new Error('Network request failed'));
+    render(tree());
+    expect(await screen.findByText(notWritten)).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    today.mockResolvedValue({ ...due, dateKey: '2026-12-29' });
+    generate.mockResolvedValue({ ...written, dateKey: '2026-12-29' });
+    await act(async () => { await jest.advanceTimersByTimeAsync(61_000); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(20); });
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Chọn mì ít muối.')).toBeOnTheScreen();
+  } finally {
+    screen.unmount();
+    jest.useRealTimers();
+  }
+});
+
 test('looks again when the server was still on the day before', async () => {
   jest.useFakeTimers();
   try {
@@ -577,6 +613,19 @@ describe('another account', () => {
     expect(screen.queryByText('Để lại nước dùng.')).toBeNull();
     await settle(() => answer.resolve(other));
     expect(await screen.findByText('Lời khuyên của người sau.')).toBeOnTheScreen();
+  });
+
+  test('gets advice of its own when the AI could not write for the previous person', async () => {
+    today.mockResolvedValue(due);
+    generate.mockRejectedValue(new Error('Network request failed'));
+    const view = render(tree());
+    expect(await screen.findByText(notWritten)).toBeOnTheScreen();
+    act(() => queryClient.clear());
+    generate.mockResolvedValue(other);
+    mockProfile = { id: 2 };
+    view.rerender(tree());
+    expect(await screen.findByText('Lời khuyên của người sau.')).toBeOnTheScreen();
+    expect(generate).toHaveBeenCalledTimes(2);
   });
 
   test('does not receive a late answer meant for the previous person', async () => {

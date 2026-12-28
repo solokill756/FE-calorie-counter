@@ -77,7 +77,8 @@ function AiLine({ copy, status, isOff, onRetry }: { copy: AdviceCopy; status: Ai
   const text = { writing: copy.aiWriting, failed: copy.aiFailed, used_up: copy.aiUsedUp }[status];
   return <View style={styles.ai}>
     <View style={styles.aiLine}>
-      {status === 'writing' && <ActivityIndicator size="small" color={colors.action} />}
+      {/* The words beside it say the same. */}
+      {status === 'writing' && <ActivityIndicator size="small" color={colors.action} aria-hidden />}
       <Text accessibilityLiveRegion="polite" style={styles.aiText}>{text}</Text>
     </View>
     {status === 'failed' && <Action title={copy.retry} variant="soft" onPress={onRetry} />}

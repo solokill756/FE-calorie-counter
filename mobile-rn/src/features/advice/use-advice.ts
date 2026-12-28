@@ -35,7 +35,7 @@ export function useAdvice() {
 
 /** Kept until the app is closed. */
 type Memory = {
-  /** What the app asked the AI for by itself and has not seen yet. */
+  /** What the AI was asked for and has not written yet. The app does not ask for it by itself again. */
   asked: Set<string>;
   /** People whose last answer was no, while the server could not be told. */
   refused: Set<number | undefined>;
@@ -60,7 +60,8 @@ export function useDailyAdvice() {
   const userId = profile?.id;
   const isAnswering = useIsMutating({ mutationKey: consentKey(userId) }) > 0;
   const { asked, refused } = memoryOf(queryClient);
-  const request = JSON.stringify([userId, view?.language, view?.dateKey]);
+  const requestOf = (of?: AdviceView) => JSON.stringify([userId, of?.language, of?.dateKey]);
+  const request = requestOf(view);
 
   // Nothing is shown for a cleared cache (another person signed in) or after a no.
   const mayShow = (current?: AdviceView) =>
@@ -72,6 +73,8 @@ export function useDailyAdvice() {
     networkMode: 'always',
     mutationFn: (language: LabelLanguage) => createAdviceApi(api).generate(language),
     onSuccess: async (next) => {
+      // Also when the card is not on screen.
+      if (next.origin === 'ai') asked.delete(requestOf(next));
       if (!mayShow(queryClient.getQueryData(queryKey))) return;
       // The choice changed somewhere else, or this answer is older than the last choice.
       if (next.consent !== true) return queryClient.invalidateQueries({ queryKey, exact: true });
