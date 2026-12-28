@@ -1,10 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useEffect, useRef, type ComponentProps } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card, colors, Message, Screen } from '../../components/ui';
+import { accountCopy } from '../../features/account/account-copy';
 import { useSession } from '../../features/account/session';
+import { useLabelLanguage } from '../../features/labels/language';
 
 const destinations = [
   { label: 'Profile', icon: 'person-outline', href: '/profile' },
@@ -31,20 +33,40 @@ function MenuRow({ label, icon, onPress, destructive = false, disabled = false }
 
 export default function More() {
   const { account, profile, signOut } = useSession();
-  const remove = useMutation({ mutationFn: account.deleteAccount });
-  const name = profile?.displayName?.trim() || 'Guest';
+  const { language } = useLabelLanguage();
+  const t = accountCopy[language].more;
+  const remove = useMutation({
+    mutationFn: async () => {
+      await account.deleteAccount();
+      // clearReminder() goes here
+    },
+  });
+  const secondQuestion = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(secondQuestion.current), []);
+  const name = profile?.displayName?.trim() || t.guest;
+
+  function confirmAgain() {
+    Alert.alert(t.finalTitle, t.finalBody, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.finalDelete, style: 'destructive', onPress: () => remove.mutate() },
+    ]);
+  }
 
   function confirmDelete() {
-    Alert.alert('Delete your account?', 'Your account and its data will be permanently deleted.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete account', style: 'destructive', onPress: () => remove.mutate() },
+    Alert.alert(t.deleteTitle, t.deleteBody, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.continue, style: 'destructive', onPress: () => {
+        // Asked late, so the second tap of a double tap cannot answer it.
+        clearTimeout(secondQuestion.current);
+        secondQuestion.current = setTimeout(confirmAgain, 600);
+      } },
     ]);
   }
 
   return (
     <Screen>
       <Card>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open profile"
+        <Pressable accessibilityRole="button" accessibilityLabel={t.openProfile}
           style={styles.profile} onPress={() => router.push('/profile')}>
           <View style={styles.avatar}>
             {profile?.avatarUrl ? <Image source={{ uri: profile.avatarUrl }} style={styles.avatarImage} />
@@ -59,12 +81,14 @@ export default function More() {
       </Card>
       <View style={styles.menu}>
         {destinations.map(({ label, icon, href }) =>
-          <MenuRow key={href} label={label} icon={icon} onPress={() => router.push(href)} />)}
+          <MenuRow key={href} label={(t.destinations as Partial<Record<string, string>>)[href] ?? label} icon={icon}
+            onPress={() => router.push(href)} />)}
       </View>
       <View style={styles.menu}>
-        <MenuRow label="Sign out" icon="logout" onPress={() => void signOut().catch(() => undefined)} />
-        <MenuRow label="Delete account" icon="delete-outline" destructive disabled={remove.isPending} onPress={confirmDelete} />
+        <MenuRow label={t.signOut} icon="logout" disabled={remove.isPending} onPress={() => void signOut().catch(() => undefined)} />
+        <MenuRow label={t.deleteAccount} icon="delete-outline" destructive disabled={remove.isPending} onPress={confirmDelete} />
       </View>
+      {remove.isPending && <Text accessibilityLiveRegion="polite" style={styles.email}>{t.deleting}</Text>}
       <Message error={remove.error} />
     </Screen>
   );

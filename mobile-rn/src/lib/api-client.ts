@@ -17,6 +17,8 @@ export type RequestOptions = {
   body?: unknown;
   signal?: AbortSignal;
   sessionGuard?: () => boolean;
+  /** Keep the reply even if the session ended while waiting for it. The request is still never sent for another session. */
+  acceptLateReply?: boolean;
 };
 
 export class ApiError extends Error {
@@ -131,10 +133,11 @@ export function createApiClient(
   return {
     async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
       requireCurrentSession(options.sessionGuard);
+      const replyGuard = options.acceptLateReply ? undefined : options.sessionGuard;
       const previous = options.public ? null : await store.read();
       requireCurrentSession(options.sessionGuard);
       let response = await send(path, options, previous?.accessToken);
-      requireCurrentSession(options.sessionGuard);
+      requireCurrentSession(replyGuard);
       if (previous && [401, 403].includes(response.status)) {
         if (!refreshing || !matches(refreshing.previous, previous)) {
           const result = refresh(previous).finally(() => {
@@ -150,7 +153,7 @@ export function createApiClient(
       }
 
       const body = await readBody(response);
-      requireCurrentSession(options.sessionGuard);
+      requireCurrentSession(replyGuard);
       if (!response.ok) throw new ApiError(response.status, messageOf(body, response.status));
       return body as T;
     },
