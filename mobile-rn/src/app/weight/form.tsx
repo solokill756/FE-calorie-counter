@@ -114,6 +114,8 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
           onPress={() => {
             if (saving.current) return;
             saving.current = true;
+            // Or it would stay in front of what saving says.
+            setPhotoError(undefined);
             save.mutate();
           }} />,
       }} />

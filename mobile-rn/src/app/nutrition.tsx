@@ -7,7 +7,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Action, Body, Card, ChoiceTabs, colors, IconAction, Loading, Message, Screen, SectionTitle } from '../components/ui';
 import { useSession } from '../features/account/session';
 import { knownTotals, type Diary } from '../features/diary/api';
-import { keyDay, showNumber, todayCopy } from '../features/diary/today-copy';
+import { keyDay, showNumber, todayCopy, weekday } from '../features/diary/today-copy';
 import { useLabelLanguage } from '../features/labels/language';
 import { createNutritionApi } from '../features/nutrition/api';
 import { nutritionCsv } from '../features/nutrition/export';
@@ -20,11 +20,6 @@ import { saltG } from '../features/nutrition/salt';
 import { localDateKey, nextDate, parseLocalDate } from '../lib/local-date';
 
 const sections = ['calories', 'nutrients', 'macros'] as const;
-const weekdays = {
-  vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
-  ja: ['日', '月', '火', '水', '木', '金', '土'],
-  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-};
 const macroRows = [
   { label: 'protein', key: 'totalProtein', targetKey: 'proteinG', color: '#1565C0', energyPerGram: 4 },
   { label: 'carbs', key: 'totalCarbs', targetKey: 'carbsG', color: '#E65100', energyPerGram: 4 },
@@ -134,7 +129,7 @@ export default function Nutrition() {
   const calorieBars = Array.from({ length: 7 }, (_, index) => {
     const key = nextDate(start, index);
     const day = parseLocalDate(key);
-    return { key, label: day ? weekdays[language][day.getDay()] : key, value: dailyCalories.get(key) ?? 0 };
+    return { key, label: day ? weekday(language, day) : key, value: dailyCalories.get(key) ?? 0 };
   });
   const maxCalories = Math.max(1, dailyGoal ?? 0, ...calorieBars.map(({ value }) => value));
 
@@ -167,7 +162,7 @@ export default function Nutrition() {
         <ChoiceTabs options={[t.day, t.week]} value={week ? t.week : t.day} onChange={(period) => setWeek(period === t.week)} />
         <View style={styles.period}>
           <IconAction label={t.previous} icon="chevron-left" onPress={() => setEnd(nextDate(end, -periodDays))} />
-          <Text style={styles.periodLabel}>{week ? `${keyDay(language, start)} – ${keyDay(language, end)}` : keyDay(language, end)}</Text>
+          <Text style={styles.periodLabel}>{week ? t.range(keyDay(language, start), keyDay(language, end)) : keyDay(language, end)}</Text>
           <IconAction label={t.next} icon="chevron-right" onPress={() => setEnd(nextDate(end, periodDays))} />
         </View>
       </Card>

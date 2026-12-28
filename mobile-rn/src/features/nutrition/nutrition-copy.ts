@@ -7,6 +7,7 @@ type NutritionCopy = {
   macros: string;
   day: string;
   week: string;
+  range: (from: string, to: string) => string;
   previous: string;
   next: string;
   noData: string;
@@ -33,14 +34,15 @@ export const nutritionCopy: Record<LabelLanguage, NutritionCopy> = {
   vi: {
     title: 'Dinh dưỡng',
     calories: 'Calo',
-    nutrients: 'Dinh dưỡng',
+    nutrients: 'Các chất',
     macros: '3 chất chính',
     day: 'Ngày',
     week: 'Tuần',
-    previous: 'Khoảng trước',
-    next: 'Khoảng sau',
-    noData: 'Chưa có số liệu dinh dưỡng cho khoảng này.',
-    noMacros: 'Chưa có số liệu đạm, béo, bột đường cho khoảng này',
+    range: (from, to) => `${from} – ${to}`,
+    previous: 'Khoảng thời gian trước',
+    next: 'Khoảng thời gian sau',
+    noData: 'Chưa có số liệu dinh dưỡng trong thời gian này.',
+    noMacros: 'Chưa có số liệu đạm, béo, bột đường trong thời gian này',
     dailyGoal: 'Mục tiêu ngày',
     weeklyGoal: 'Mục tiêu tuần',
     nutrient: 'Chất',
@@ -49,10 +51,10 @@ export const nutritionCopy: Record<LabelLanguage, NutritionCopy> = {
     left: 'Còn lại',
     goalAmount: (grams) => `Mục tiêu ${grams} g`,
     showAll: 'Xem tất cả',
-    showMain: 'Chỉ xem chất chính',
+    showMain: 'Thu gọn',
     export: 'Xuất file CSV',
     exportTitle: 'Xuất nhật ký dinh dưỡng',
-    nothingToExport: 'Không có món nào để xuất trong khoảng này.',
+    nothingToExport: 'Không có món nào để xuất trong thời gian này.',
     noSharing: 'Điện thoại này không chia sẻ được file.',
     exportFailed: 'Chưa xuất được file. Hãy thử lại.',
     date: 'Ngày',
@@ -65,6 +67,7 @@ export const nutritionCopy: Record<LabelLanguage, NutritionCopy> = {
     macros: 'PFCバランス',
     day: '日',
     week: '週',
+    range: (from, to) => `${from}〜${to}`,
     previous: '前の期間',
     next: '次の期間',
     noData: 'この期間の栄養データはありません。',
@@ -72,8 +75,8 @@ export const nutritionCopy: Record<LabelLanguage, NutritionCopy> = {
     dailyGoal: '1日の目標',
     weeklyGoal: '1週間の目標',
     nutrient: '栄養素',
-    total: '合計',
-    goal: '目標',
+    total: '摂取量',
+    goal: '目安',
     left: '残り',
     goalAmount: (grams) => `目標 ${grams} g`,
     showAll: 'すべて表示',
@@ -93,6 +96,7 @@ export const nutritionCopy: Record<LabelLanguage, NutritionCopy> = {
     macros: 'Macros',
     day: 'Day',
     week: 'Week',
+    range: (from, to) => `${from} – ${to}`,
     previous: 'Previous period',
     next: 'Next period',
     noData: 'No nutrition data for this period.',

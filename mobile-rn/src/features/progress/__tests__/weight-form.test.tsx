@@ -236,6 +236,8 @@ test('does not name today', () => {
 
 test.each(['6,5', '650', '19,9', '400,1', '0', 'abc', '6e1'])('refuses "%s" and names what it takes', async (text) => {
   show();
+  // The day is looked up first, so that its answer does not arrive in the middle of the typing.
+  await waitFor(() => expect(screen.queryByText('Checking that day…')).toBeNull());
   fireEvent.changeText(screen.getByLabelText('Weight (kg)'), text);
   expect(await screen.findByText(weekCopy.en.weightRange)).toBeOnTheScreen();
   await act(async () => undefined);
@@ -260,10 +262,10 @@ test('takes 20 to 400 kg, and says nothing while the first digit is typed', asyn
 });
 
 test.each([
-  ['vi', 'Thêm cân nặng', 'Cân nặng (kg)', 'Lưu cân nặng', 'Xem thêm', 'Ngày (YYYY-MM-DD)', 'Ảnh theo dõi',
-    'Không bắt buộc', 'Máy ảnh', 'Thư viện ảnh', 'Ngày không hợp lệ. Nhập theo dạng YYYY-MM-DD.'],
-  ['ja', '体重を追加', '体重 (kg)', '体重を保存', 'もっと見る', '日付 (YYYY-MM-DD)', '経過の写真',
-    '任意', 'カメラ', 'ライブラリ', '日付は YYYY-MM-DD の形で入力してください。'],
+  ['vi', 'Ghi cân nặng', 'Cân nặng (kg)', 'Lưu cân nặng', 'Xem thêm', 'Ngày (năm-tháng-ngày)', 'Ảnh vóc dáng',
+    'Không bắt buộc', 'Máy ảnh', 'Thư viện ảnh', 'Ngày không hợp lệ. Nhập năm-tháng-ngày, ví dụ 2026-12-28.'],
+  ['ja', '体重を記録', '体重 (kg)', '体重を保存', 'もっと見る', '日付 (年-月-日)', '体型の記録写真',
+    '任意', 'カメラ', 'アルバム', '正しい日付を「2026-12-28」の形で入力してください。'],
 ])('is fully in %s', async (language, title, field, saveLabel, more, dateField, photo, optional, camera, library, badDate) => {
   await speak(language);
   show();
@@ -284,7 +286,7 @@ test('shows a stored weight with the decimal comma of Vietnamese, and names the 
   sameDay = [{ id: 3, weightKg: 62.5, recordedAt: '2026-11-05T03:00:00.000Z', photoUrl: 'https://x.test/b.jpg' }];
   show(undefined, '2026-11-05');
   expect(await screen.findByText(
-    'Bạn đã ghi 62,5 kg cho T5 5/11. Lưu lại sẽ thay số cũ. Ảnh cũ được giữ nếu bạn không thêm ảnh mới.',
+    'Bạn đã ghi 62,5 kg cho T5 5/11. Nếu lưu, số mới sẽ thay số cũ. Ảnh cũ được giữ nếu bạn không thêm ảnh mới.',
   )).toBeOnTheScreen();
   screen.unmount();
   show('7');
@@ -299,13 +301,13 @@ test.each([
   jest.mocked(pickImage).mockRejectedValueOnce(error);
   show();
   fireEvent.press(await screen.findByRole('button', { name: 'もっと見る' }));
-  fireEvent.press(screen.getByRole('button', { name: source === 'camera' ? 'カメラ' : 'ライブラリ' }));
+  fireEvent.press(screen.getByRole('button', { name: source === 'camera' ? 'カメラ' : 'アルバム' }));
   expect(await screen.findByText(sentence)).toBeOnTheScreen();
 });
 
 test.each([
   ['the photo did not upload', () => jest.mocked(uploadImage).mockRejectedValueOnce(new Error('storage/unauthorized')),
-    'Chưa tải được ảnh lên. Hãy thử lại.'],
+    'Chưa tải được ảnh lên nên cân nặng cũng chưa được lưu. Hãy thử lại.'],
   ['the server refused', () => mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
     if (options?.method) throw new ApiError(400, 'weightKg must be a number');
     return { items: [], total: 0 };
@@ -335,4 +337,20 @@ test('does not show the server\'s English when the entry cannot be loaded', asyn
   expect(await screen.findByText('最新のデータを読み込めませんでした。')).toBeOnTheScreen();
   expect(screen.queryByText('Weight log not found')).toBeNull();
   expect(mockTitle).toBe('体重を編集');
+});
+
+test('shows why saving failed after a photo could not be opened', async () => {
+  mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
+    if (options?.method) throw new ApiError(400, 'weightKg must be a number');
+    return { items: [], total: 0 };
+  });
+  jest.mocked(pickImage).mockRejectedValueOnce(new CameraAccessError());
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  fireEvent.press(screen.getByRole('button', { name: 'More' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Camera' }));
+  expect(await screen.findByText('The app may not use the camera. Allow it in the phone settings.')).toBeOnTheScreen();
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  fireEvent.press(saveButton());
+  expect(await screen.findByText('Could not save. Please try again.')).toBeOnTheScreen();
 });

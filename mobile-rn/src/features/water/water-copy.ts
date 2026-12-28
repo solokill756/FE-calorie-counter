@@ -22,7 +22,7 @@ export const waterCopy: Record<LabelLanguage, WaterCopy> = {
     custom: 'Lượng khác',
     field: 'Nước (ml)',
     addAmount: 'Cộng thêm',
-    setTotal: 'Đặt tổng của ngày',
+    setTotal: 'Đặt làm tổng của ngày',
   },
   ja: {
     title: '水分の履歴',

@@ -81,6 +81,11 @@ const weekdays = {
   vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
   ja: ['日', '月', '火', '水', '木', '金', '土'],
 };
+/** The short name of the weekday, as under a chart. */
+export function weekday(language: LabelLanguage, date: Date) {
+  return language === 'en' ? englishWeekday.format(date) : weekdays[language][date.getDay()];
+}
+const englishWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 const englishDay = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 export const todayCopy: Record<LabelLanguage, TodayCopy> = {

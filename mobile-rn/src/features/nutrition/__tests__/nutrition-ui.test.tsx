@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import Nutrition from '../../../app/nutrition';
+import { todayCopy } from '../../diary/today-copy';
 import { resetLanguageForTests, useLabelLanguage } from '../../labels/language';
 import { nutritionCsv } from '../export';
 import { mainNutrients, nutrientFields } from '../fields';
@@ -110,6 +111,21 @@ test.each(['vi', 'ja', 'en'] as const)('keeps every nutrient in the %s CSV, with
   expect(row).not.toContain('787');
 });
 
+test.each([
+  [null, ''], [undefined, ''], [0, '0'], ['0', '0'], [5, '0.01'], ['433', '1.1'],
+])('writes the salt of %j mg of sodium as %j', (sodiumMg, salt) => {
+  const [header, row] = nutritionCsv([{ sodiumMg: sodiumMg as number | undefined }], 'en').split('\r\n');
+  expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe(salt);
+});
+
+// The server stores this English text for a quick entry without a name.
+test.each(['vi', 'ja', 'en'] as const)('names an entry without a name in %s', (language) => {
+  const { unnamed } = todayCopy[language];
+  for (const foodName of ['Quick add', '', '  ', undefined]) {
+    expect(nutritionCsv([{ foodName }], language).split('\r\n')[1].split(',')[2]).toBe(unnamed);
+  }
+});
+
 // Without the mark, Excel reads the file in the code page of the computer and garbles Vietnamese and Japanese.
 test('starts with the UTF-8 mark and names columns and meals in the chosen language', () => {
   const logs = [{ loggedOn: '2026-12-28', meal: 'BREAKFAST', foodName: 'Phở bò' },
@@ -125,7 +141,7 @@ test('starts with the UTF-8 mark and names columns and meals in the chosen langu
 
 test.each(['=1+1', '+1', '-1', '@SUM(A1)', '  =1', '\t=1', '\u3000=1', '＝1+1', '＋1', '－1', '＠a'])(
   'does not let the food name %j run as a formula', (name) => {
-    expect(nutritionCsv([{ foodName: name }], 'en').split('\r\n')[1].split(',')[2]).toBe(`'${name}`);
+    expect(nutritionCsv([{ foodName: name }], 'en').split('\r\n')[1].split(',')[2]).toBe(`'${name.trim()}`);
   });
 
 test('switches from the calorie summary to nutrients and macros without leaving the report', async () => {
@@ -218,6 +234,16 @@ describe('a week', () => {
   });
 });
 
+test('writes a week range with the wave dash in Japanese', async () => {
+  await speak('ja');
+  mockParams = { date: '2026-12-27' };
+  mockWeek = [{ ...fullDay, date: '2026-12-27', itemCount: 1 }];
+  show();
+  fireEvent.press(await screen.findByRole('tab', { name: '週' }));
+  expect(await screen.findByText('12/21(月)〜12/27(日)')).toBeOnTheScreen();
+  mockParams = {};
+});
+
 const exported = async () => {
   await screen.findByText('800 kcal');
   fireEvent.press(screen.getByRole('button', { name: 'Export CSV' }));
@@ -252,10 +278,10 @@ test('exports also when an older file cannot be deleted, and still clears the ne
 });
 
 test.each([
-  ['vi', 'Dinh dưỡng', ['Calo', 'Dinh dưỡng', '3 chất chính'], 'Tuần', 'Mục tiêu ngày · 2.000 kcal', 'CN 27/12',
+  ['vi', 'Dinh dưỡng', ['Calo', 'Các chất', '3 chất chính'], 'Tuần', 'Mục tiêu ngày · 2.000 kcal', 'CN 27/12',
     ['Chất', 'Đã ăn', 'Mức', 'Còn lại', 'Muối', '0,9 g', '≤3,8 g'], 'Xem tất cả', 'Mục tiêu 100 g', 'Xuất file CSV'],
   ['ja', '栄養', ['カロリー', '栄養素', 'PFCバランス'], '週', '1日の目標 · 2,000 kcal', '12/27(日)',
-    ['合計', '目標', '残り', '食塩相当量', '0.9 g', '≤3.8 g'], 'すべて表示', '目標 100 g', 'CSVを書き出す'],
+    ['摂取量', '目安', '残り', '食塩相当量', '0.9 g', '≤3.8 g'], 'すべて表示', '目標 100 g', 'CSVを書き出す'],
 ])('is fully in %s', async (language, title, tabs, week, goal, date, table, showAll, macroGoal, exportLabel) => {
   await speak(language);
   mockParams = { date: '2026-12-27' };

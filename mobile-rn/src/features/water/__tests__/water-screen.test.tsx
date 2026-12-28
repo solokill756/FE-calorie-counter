@@ -194,7 +194,7 @@ test.each([
 
 test.each([
   ['vi', 'Lịch sử nước', 'Hôm nay', '14 ngày qua', 'T7 26/12', '1.500 ml', 'Ghi nước', 'Thêm nước', 'Lượng khác',
-    'Nước (ml)', 'Cộng thêm', 'Đặt tổng của ngày', 'Đóng'],
+    'Nước (ml)', 'Cộng thêm', 'Đặt làm tổng của ngày', 'Đóng'],
   ['ja', '水分の履歴', '今日', '過去14日間', '12/26(土)', '1,500 ml', '水分を記録', '水を追加', '量を入力',
     '水の量 (ml)', 'この量を追加', 'この日の合計にする', '閉じる'],
 ])('is fully in %s', async (language, title, today, history, past, amount, log, add, custom, field, addAmount, set, close) => {

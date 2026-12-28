@@ -1,9 +1,10 @@
+import { entryName, type LoggedFood } from '../diary/api';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { nutrientFields } from './fields';
 import { nutrientNames, nutrientUnit } from './nutrient-names';
 import { nutritionCopy } from './nutrition-copy';
-import { saltG } from './salt';
+import { saltGExact } from './salt';
 
 export type ExportLog = {
   loggedOn?: string;
@@ -34,16 +35,22 @@ function mealName(language: LabelLanguage, meal = '') {
   return names[meal.toLowerCase()] ?? meal;
 }
 
+/** Empty when the server has no figure. Two decimals, so that sums in a spreadsheet do not drift. */
+function saltCell(sodiumMg: number | string | null | undefined) {
+  return sodiumMg == null ? '' : Math.round(saltGExact(Number(sodiumMg)) * 100) / 100;
+}
+
 export function nutritionCsv(items: ExportLog[], language: LabelLanguage) {
   const { date, foodName } = nutritionCopy[language];
-  const { meal, servingSize, servings } = todayCopy[language];
+  const { meal, servingSize, servings, unnamed } = todayCopy[language];
   const headings = [date, meal, foodName,
     ...nutrientFields.map(([key]) => `${nutrientNames[language][key]} (${nutrientUnit(language, key)})`),
     servingSize(), servings];
   const logs = [...items].sort((first, second) => day(first).localeCompare(day(second)));
   const rows = logs.map((log) => [
-    day(log), mealName(language, log.meal ?? log.mealType), log.foodName ?? log.food?.description,
-    ...nutrientFields.map(([key]) => (key === 'sodiumMg' ? saltG(Number(log[key] ?? 0)) : log[key] ?? 0)), log.servingSize ?? 0, log.numberOfServings ?? 0,
+    day(log), mealName(language, log.meal ?? log.mealType), entryName(log as LoggedFood, unnamed),
+    ...nutrientFields.map(([key]) => (key === 'sodiumMg' ? saltCell(log[key]) : log[key] ?? 0)),
+    log.servingSize ?? 0, log.numberOfServings ?? 0,
   ]);
   // The mark at the start makes Excel read the file as UTF-8.
   return '\uFEFF' + [headings, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n') + '\r\n';
