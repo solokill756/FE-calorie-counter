@@ -197,7 +197,8 @@ export default function Nutrition() {
             <Text style={styles.tableCell}>{goal ? show(Math.max(0, goal.value - amount)) : '—'}</Text>
           </View>;
         })}
-        <Action title={showAll ? 'Show main only' : 'Show all'} variant="text" onPress={() => setShowAll(!showAll)} />
+        <Action title={showAll ? 'Show main only' : 'Show all'} variant="text" expanded={showAll}
+          onPress={() => setShowAll(!showAll)} />
       </Card>}
       {reports.length > 0 && section === 'Macros' && <Card>
         <SectionTitle icon="pie-chart">Macros</SectionTitle>

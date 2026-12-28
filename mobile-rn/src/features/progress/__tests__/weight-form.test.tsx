@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import WeightEditor from '../../../app/weight/form';
+import { AppState } from 'react-native';
 import { localDateKey } from '../../../lib/local-date';
 
 const mockRequest = jest.fn();
@@ -43,7 +44,15 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+const saveButton = () => screen.getByRole('button', { name: 'Save weight' });
+
 async function save() {
+  await waitFor(() => expect(saveButton()).toBeEnabled());
   fireEvent.press(screen.getByRole('button', { name: 'Save weight' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   return writes()[0];
@@ -101,11 +110,87 @@ test('mentions that the photo of that day stays', async () => {
 test('saves once when Save is tapped twice', async () => {
   show();
   fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
-  const button = screen.getByRole('button', { name: 'Save weight' });
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  const button = saveButton();
   await act(async () => {
     fireEvent.press(button);
     fireEvent.press(button);
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(writes()).toHaveLength(1);
+});
+
+const evening = new Date(2026, 11, 27, 22, 0);
+const morning = new Date(2026, 11, 28, 7, 0);
+
+test('dates a new entry at the moment of saving, not when the form opened', async () => {
+  jest.useFakeTimers({ now: evening });
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  await waitFor(() => expect(saveButton()).toBeEnabled());
+  jest.setSystemTime(morning);
+  const [, options] = await save();
+  expect(localDateKey(new Date(options.body.recordedAt))).toBe('2026-12-28');
+});
+
+test('looks up the new day when the app comes back after midnight', async () => {
+  const listen = jest.spyOn(AppState, 'addEventListener');
+  jest.useFakeTimers({ now: evening });
+  show();
+  await waitFor(() => expect(saveButton()).toBeDisabled());
+  jest.setSystemTime(morning);
+  await act(async () => { listen.mock.calls.forEach(([, handler]) => handler('active')); });
+  await waitFor(() => expect(mockRequest).toHaveBeenCalledWith('api/Weight',
+    { query: { startDate: '2026-12-28', endDate: '2026-12-28', page: 1, pageSize: 1 } }));
+});
+
+test('keeps a date the person typed, even after midnight', async () => {
+  jest.useFakeTimers({ now: evening });
+  show();
+  fireEvent.press(screen.getByRole('button', { name: 'More' }));
+  fireEvent.changeText(screen.getByLabelText('Date (YYYY-MM-DD)'), '2026-12-20');
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  jest.setSystemTime(morning);
+  const [, options] = await save();
+  expect(localDateKey(new Date(options.body.recordedAt))).toBe('2026-12-20');
+});
+
+test('keeps Save off while that day is still being checked', async () => {
+  mockRequest.mockImplementation(() => new Promise(() => undefined));
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  expect(saveButton()).toBeDisabled();
+  expect(screen.getByText('Checking that day…')).toBeOnTheScreen();
+});
+
+test('says when that day could not be checked, and still saves', async () => {
+  mockRequest.mockImplementation(async (_path: string, options?: { method?: string }) => {
+    if (options?.method) return {};
+    throw new Error('No connection');
+  });
+  show();
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  expect(await screen.findByText(
+    `Could not check whether ${today} already has a weight. If it does, saving replaces it.`,
+  )).toBeOnTheScreen();
+  const [path] = await save();
+  expect(path).toBe('api/Weight');
+});
+
+test('says that both are kept when an edited entry moves to a day that has a weight', async () => {
+  sameDay = [{ id: 3, weightKg: 62, recordedAt: '2026-11-05T03:00:00.000Z' }];
+  show('7');
+  fireEvent.press(await screen.findByRole('button', { name: 'More' }));
+  expect(screen.queryByText(/You already logged/)).not.toBeOnTheScreen();
+  fireEvent.changeText(screen.getByLabelText('Date (YYYY-MM-DD)'), '2026-11-05');
+  expect(await screen.findByText(
+    'You already logged 62 kg on 2026-11-05. Moving this entry there keeps both.',
+  )).toBeOnTheScreen();
+});
+
+test('tells a screen reader whether More is open', () => {
+  show();
+  expect(screen.getByRole('button', { name: 'More' })).toBeCollapsed();
+  fireEvent.press(screen.getByRole('button', { name: 'More' }));
+  expect(screen.getByRole('button', { name: 'Less' })).toBeExpanded();
 });

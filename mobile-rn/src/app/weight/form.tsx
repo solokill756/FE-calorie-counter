@@ -2,8 +2,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { Action, Body, Card, colors, Field, IconAction, Loading, Message, Screen, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
 import { createProgressApi, type WeightEntry } from '../../features/progress/api';
@@ -25,26 +25,40 @@ export default function WeightEditor() {
 function WeightForm({ entry }: { entry?: WeightEntry }) {
   const { api, profile, restore } = useSession();
   const client = useQueryClient();
-  const [date, setDate] = useState(() => localDateKey(entry ? new Date(entry.recordedAt) : new Date()));
+  const entryDate = entry && localDateKey(new Date(entry.recordedAt));
+  // Unset until typed: a new weight belongs to the day it is saved on, however long the form was open.
+  const [picked, setDate] = useState<string>();
+  const date = picked ?? entryDate ?? localDateKey(new Date());
+  // Coming back to the app after midnight shows, and looks up, the new day.
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', redraw);
+    return () => listener.remove();
+  }, []);
   const [weight, setWeight] = useState(entry ? String(entry.weightKg) : '');
   const [image, setImage] = useState<ImagePickerAsset>();
   const [photoError, setPhotoError] = useState<unknown>();
   const [more, setMore] = useState(false);
   const day = parseLocalDate(date);
   // The server keeps one weight a day: a new one for a day that has one takes its place.
+  const moved = date !== entryDate;
   const taken = useQuery({
-    queryKey: ['progress', 'weight-on', date], enabled: !entry && Boolean(day),
+    queryKey: ['progress', 'weight-on', date], enabled: moved && Boolean(day), retry: false,
     queryFn: () => createProgressApi(api).onDay(date),
   });
-  const replaced = taken.data?.items[0];
+  const other = moved ? taken.data?.items.find((item) => item.id !== entry?.id) : undefined;
+  const checking = moved && taken.isFetching;
   const kg = Number(weight.trim().replace(',', '.'));
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
     mutationFn: async () => {
-      if (!day) throw new Error('Enter a valid date.');
+      const now = new Date();
+      const chosen = picked ?? entryDate;
+      const at = chosen ? parseLocalDate(chosen) : now;
+      if (!at) throw new Error('Enter a valid date.');
       const photoUrl = image && profile ? await uploadImage(api, image, 'weight', profile.id) : entry?.photoUrl;
-      const recordedAt = entry && localDateKey(new Date(entry.recordedAt)) === date ? entry.recordedAt : day.toISOString();
+      const recordedAt = entry && chosen === entryDate ? entry.recordedAt : at.toISOString();
       return createProgressApi(api).save({ weightKg: kg, recordedAt, photoUrl }, entry?.id);
     },
     onSuccess: async () => {
@@ -58,7 +72,7 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
     void pickImage(source).then((asset) => { if (asset) setImage(asset); }).catch(setPhotoError);
   }
   const photoUri = image?.uri ?? entry?.photoUrl;
-  const canSave = Boolean(day) && Number.isFinite(kg) && kg > 0 && !save.isPending;
+  const canSave = Boolean(day) && Number.isFinite(kg) && kg > 0 && !checking && !save.isPending;
   return (
     <Screen>
       <Stack.Screen options={{ title: entry ? 'Edit Weight' : 'Add Weight',
@@ -73,12 +87,20 @@ function WeightForm({ entry }: { entry?: WeightEntry }) {
         <SectionTitle icon="monitor-weight">Weight</SectionTitle>
         <Field label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad"
           style={styles.number} trailing={<Text style={styles.unit}>kg</Text>} />
-        {replaced && !save.isPending && !save.isSuccess && <Body>
-          {`You already logged ${replaced.weightKg} kg on ${date}. Saving replaces it.`
-            + (replaced.photoUrl ? ' Its photo is kept unless you add a new one.' : '')}
-        </Body>}
+        {!save.isPending && !save.isSuccess && <>
+          {checking && <Body>Checking that day…</Body>}
+          {!checking && moved && taken.isError && <Body>
+            {`Could not check whether ${date} already has a weight. If it does, `
+              + (entry ? 'both are kept.' : 'saving replaces it.')}
+          </Body>}
+          {!checking && other && <Body>
+            {`You already logged ${other.weightKg} kg on ${date}. `
+              + (entry ? 'Moving this entry there keeps both.' : 'Saving replaces it.'
+                + (other.photoUrl ? ' Its photo is kept unless you add a new one.' : ''))}
+          </Body>}
+        </>}
       </Card>
-      <Action title={more ? 'Less' : 'More'} variant="text" onPress={() => setMore(!more)} />
+      <Action title={more ? 'Less' : 'More'} variant="text" expanded={more} onPress={() => setMore(!more)} />
       {more && <>
         <Card>
           <SectionTitle icon="event">Date</SectionTitle>

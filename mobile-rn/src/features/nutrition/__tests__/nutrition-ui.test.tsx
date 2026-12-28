@@ -34,8 +34,10 @@ test('shows the eight main nutrients and the rest behind Show all', async () => 
     expect(screen.getAllByText(label).length).toBeGreaterThan(0);
   }
   expect(screen.getByText('2000 kcal')).toBeOnTheScreen();
-  expect(screen.queryByText('Vitamin C')).not.toBeOnTheScreen();
+  for (const label of ['Vitamin C', 'Cholesterol', 'Potassium']) expect(screen.queryByText(label)).not.toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Show all' })).toBeCollapsed();
   fireEvent.press(screen.getByRole('button', { name: 'Show all' }));
+  expect(screen.getByRole('button', { name: 'Show main only' })).toBeExpanded();
   expect(screen.getByText('Vitamin C')).toBeOnTheScreen();
   expect(screen.getByText('Cholesterol')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'Show main only' }));
