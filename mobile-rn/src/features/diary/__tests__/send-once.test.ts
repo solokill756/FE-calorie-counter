@@ -84,6 +84,43 @@ test('sends once for a double tap', async () => {
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+describe('the answer to a repeat, which is the one of the first time', () => {
+  const current = jest.fn();
+  const add = async (result: { current: ReturnType<typeof useSendOnce> }) =>
+    act(() => result.current.sendOnce({ name: 'Rice' }, send, current).catch((error: unknown) => error));
+  async function lose() {
+    const { result } = renderHook(() => useSendOnce());
+    send.mockRejectedValueOnce(lost());
+    await add(result);
+    expect(current).not.toHaveBeenCalled();
+    return result;
+  }
+  beforeEach(() => { current.mockReset(); });
+
+  test('is replaced by how the thing is now', async () => {
+    const result = await lose();
+    current.mockResolvedValue('changed since');
+    expect(await add(result)).toBe('changed since');
+    expect(current).toHaveBeenCalledWith('saved');
+    expect(sentIds()).toEqual(['request-1', 'request-1']);
+  });
+
+  test('leads to a new request when the thing was removed since', async () => {
+    const result = await lose();
+    current.mockResolvedValue(undefined);
+    expect(await add(result)).toBe('saved');
+    expect(sentIds()).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('is no success while nobody can look', async () => {
+    const result = await lose();
+    current.mockRejectedValueOnce(lost()).mockResolvedValue('still there');
+    expect(await add(result)).toBeInstanceOf(TypeError);
+    expect(await add(result)).toBe('still there');
+    expect(sentIds()).toEqual(['request-1', 'request-1', 'request-1']);
+  });
+});
+
 test('takes a new id once the caller knows that the earlier one arrived', async () => {
   const { add, forget } = setup();
   send.mockRejectedValueOnce(lost());

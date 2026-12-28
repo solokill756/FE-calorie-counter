@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/api-client';
 import { useSession } from '../account/session';
 import type { Meal } from '../diary/api';
 import { isRefusal, isReusedId } from '../diary/confirm-save';
-import { useSendOnce } from '../diary/send-once';
+import { unlessRemoved, useSendOnce } from '../diary/send-once';
 import { todayCopy } from '../diary/today-copy';
 import { useLabelLanguage } from '../labels/language';
 import { createFoodApi, foodTitle, refreshFoods, type FoodDetails, type SavedMeal } from './api';
@@ -44,8 +44,15 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
   const [deleteError, setDeleteError] = useState<Error>();
   const { sendOnce } = useSendOnce();
   const copy = useMutation({
-    mutationFn: (name: string) => sendOnce({ name }, (requestId) => service.copyPreviousMeal(name, requestId)),
+    mutationFn: async (name: string) => {
+      const listed = savedMeals.data?.items ?? [];
+      const { id } = await sendOnce({ name }, (requestId) => service.copyPreviousMeal(name, requestId),
+        (meal) => unlessRemoved(service.getMeal(meal.id)));
+      return { isNew: !listed.some((item) => item.id === id) };
+    },
     onSuccess: () => refreshFoods(client),
+    // The reply may have been lost after the meal was copied: the list shows it.
+    onError: () => void refreshFoods(client),
     onSettled: () => { copying.current = false; },
   });
   const remove = useMutation({
@@ -127,7 +134,7 @@ export function LogFoodLibrary({ meal, disabled, addedId, onOpenFood, onAddFood,
     <Message error={foods.isError && t.foodsFailed} retry={() => void foods.refetch()} />
     <Message error={savedMeals.isError && t.mealsFailed} retry={() => void savedMeals.refetch()} />
     <Message error={error} />
-    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{t.copied}</Text>}
+    {copy.isSuccess && <Text accessibilityLiveRegion="polite" style={styles.meta}>{copy.data.isNew ? t.copied : t.copiedBefore}</Text>}
     {foods.data && savedMeals.data && !entries.length && <Text style={styles.empty}>
       {needle ? foodCopy[language].search.empty : t.empty}</Text>}
     <View>

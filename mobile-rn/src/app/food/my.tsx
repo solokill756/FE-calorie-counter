@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Action, colors, IconAction, Loading, Message, SectionTitle } from '../../components/ui';
 import { useSession } from '../../features/account/session';
-import { useSendOnce } from '../../features/diary/send-once';
+import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy, typedNumber } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/food/api';
 import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
@@ -123,7 +123,8 @@ function FoodForm({ value }: { value?: FoodDetails }) {
         servingsPerContainer: amountOf(draft.servingsPerContainer), ...typedNutrients(),
       };
       const service = createFoodApi(api);
-      return saved ? service.saveFood(body, saved.id) : sendOnce(body, (requestId) => service.saveFood({ ...body, requestId }));
+      return saved ? service.saveFood(body, saved.id) : sendOnce(body,
+        (requestId) => service.saveFood({ ...body, requestId }), ({ id }) => unlessRemoved(service.getFood(id)));
     },
     onSuccess: async (item) => {
       await refreshFoods(client);

@@ -8,7 +8,7 @@ import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import { createDiaryApi } from '../../features/diary/api';
 import { isRefusal, isReusedId, READ_TIMEOUT_MS } from '../../features/diary/confirm-save';
-import { useSendOnce } from '../../features/diary/send-once';
+import { unlessRemoved, useSendOnce } from '../../features/diary/send-once';
 import { todayCopy } from '../../features/diary/today-copy';
 import { createFoodApi, refreshFoods, type SavedMeal } from '../../features/food/api';
 import { foodCopy, foodNumber, formFailure, sizeText } from '../../features/food/food-copy';
@@ -82,10 +82,13 @@ function MealForm({ value }: { value?: SavedMeal }) {
     return sentPhoto.current.url;
   }
 
+  /** The ingredients of a meal that are not on screen yet. */
+  const newItems = (meal: SavedMeal) => meal.items.filter(({ id }) => !saved?.items.some((item) => item.id === id));
+
   /** Into the list at once; reading all its pages again must not hold up the form. */
   async function keep(item: SavedMeal) {
     // An ingredient whose reply was lost is on screen now: adding it again is meant.
-    if (item.items.length > (saved?.items.length ?? 0)) forget();
+    if (newItems(item).length) forget();
     setSaved(item);
     await client.cancelQueries({ queryKey: ['meals'] });
     void client.invalidateQueries({ queryKey: ['meals'] });
@@ -97,7 +100,8 @@ function MealForm({ value }: { value?: SavedMeal }) {
   const update = useMutation({
     mutationFn: async () => {
       const body = { name: name.trim(), directions, imageUrl: await photoUrl() };
-      return saved ? service.saveMeal(body, saved.id) : sendOnce(body, (requestId) => service.saveMeal({ ...body, requestId }));
+      return saved ? service.saveMeal(body, saved.id) : sendOnce(body,
+        (requestId) => service.saveMeal({ ...body, requestId }), ({ id }) => unlessRemoved(service.getMeal(id)));
     },
     onSuccess: async (item) => {
       setImage(undefined);
@@ -114,9 +118,19 @@ function MealForm({ value }: { value?: SavedMeal }) {
     onError: () => saved && within(READ_TIMEOUT_MS, () => service.getMeal(saved.id)).then(keep, () => undefined),
   });
   const quantity = Number(amount.replace(',', '.'));
-  const addItem = (mealId: number, foodId: number) => sendOnce({ foodId, quantity }, async (requestId, repeat) => {
-    const item = await service.addMealItem(mealId, foodId, quantity, requestId);
-    return repeat ? service.getMeal(mealId) : item;
+  const addItem = (mealId: number, foodId: number) => sendOnce({ foodId, quantity }, async (requestId) => {
+    try {
+      return await service.addMealItem(mealId, foodId, quantity, requestId);
+    } catch (error) {
+      if (isRefusal(error)) throw error;
+      const meal = await within(READ_TIMEOUT_MS, () => service.getMeal(mealId)).catch(() => undefined);
+      if (meal && newItems(meal).some((item) => item.foodId === foodId)) return meal;
+      throw error;
+    }
+  }, async (answer) => {
+    const meal = await service.getMeal(mealId);
+    const added = newItems(answer).map(({ id }) => id);
+    return meal.items.some(({ id }) => added.includes(id)) ? meal : undefined;
   });
   const photo = image?.uri ?? saved?.imageUrl;
   const validQuantity = Number.isFinite(quantity) && quantity > 0;

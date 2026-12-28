@@ -13,7 +13,6 @@ type UiCopy = {
   reused: string;
   /** Under the name of the app while it starts. */
   tagline: string;
-  /** Headers of screens until they set their own. */
 };
 
 export const uiCopy: Record<LabelLanguage, UiCopy> = {

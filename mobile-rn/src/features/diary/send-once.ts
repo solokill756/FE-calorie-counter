@@ -1,9 +1,20 @@
 import { randomUUID } from 'expo-crypto';
 import { useRef } from 'react';
+import { ApiError } from '../../lib/api-client';
 import { mayTakeNewId } from './confirm-save';
 
 type Send<Answer> = (requestId: string, repeat: boolean) => Promise<Answer>;
+/** Reads again what an answer is about; `undefined`: it was removed since. */
+type Current<Answer> = (answer: Answer) => Promise<Answer | undefined>;
 type Sent = { content: string; id: string; send: Send<unknown>; running?: Promise<unknown> };
+
+/** For `current`: `undefined` when the server does not have it any more. */
+export function unlessRemoved<Answer>(reading: Promise<Answer>) {
+  return reading.catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
+  });
+}
 
 /**
  * For a form or a button that adds something. The server runs each request id once, so after an unknown outcome the same
@@ -16,9 +27,9 @@ export function useSendOnce() {
 
   /**
    * `content` is all that the person chose. A repeat calls the first `send` again, so that also the time in it is the same.
-   * With `repeat` the answer may be the one of the first time, so it can be out of date.
+   * The answer to a repeat may be the one of the first time, so `current` gives how that is now.
    */
-  function sendOnce<Answer>(content: object, send: Send<Answer>): Promise<Answer> {
+  function sendOnce<Answer>(content: object, send: Send<Answer>, current?: Current<Answer>): Promise<Answer> {
     const key = JSON.stringify(content);
     const earlier = last.current?.content === key ? last.current : undefined;
     // The second tap of a double tap.
@@ -26,7 +37,17 @@ export function useSendOnce() {
     const request: Sent = earlier ?? { content: key, id: randomUUID(), send };
     const done = () => { if (last.current === request) forget(); };
     last.current = request;
-    const running = (request.send as Send<Answer>)(request.id, Boolean(earlier)).then((answer) => {
+    async function deliver() {
+      const answer = await (request.send as Send<Answer>)(request.id, Boolean(earlier));
+      if (!earlier || !current) return answer;
+      const now = await current(answer);
+      if (now !== undefined) return now;
+      // Removed since: this one is meant as another.
+      request.id = randomUUID();
+      request.send = send;
+      return send(request.id, false);
+    }
+    const running = deliver().then((answer) => {
       done();
       return answer;
     }, (error: unknown) => {

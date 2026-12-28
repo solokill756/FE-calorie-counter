@@ -48,6 +48,10 @@ function serve(before?: (path: string, options?: Options) => unknown) {
     }
     if (options?.method) {
       const item = { ...rice, ...options.body, id: id || 50 };
+      if (path === 'api/Meal/copy-previous') {
+        meals = [...meals, { ...meals[0], ...options.body, id: 60 + meals.length }];
+        return meals.at(-1);
+      }
       if (path.startsWith('api/Meal')) return { ...meals[0], ...options.body };
       if (path.startsWith('api/Food')) foods = [...foods.filter((food) => food.id !== item.id), item];
       return item;
@@ -596,8 +600,8 @@ describe('after a lost reply', () => {
     fireEvent.changeText(await screen.findByLabelText('Find an ingredient'), 'rice');
     press('Search ingredients');
     fireEvent.press(await screen.findByRole('button', { name: 'Add Rice' }));
-    expect(await screen.findByText(foodCopy.en.meal.changeUnknown)).toBeOnTheScreen();
-    expect(screen.getByText('1.5 bowl')).toBeOnTheScreen();
+    expect(await screen.findByText('1.5 bowl')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add Rice' })).toBeEnabled();
   });
 });
@@ -687,12 +691,55 @@ describe('saving again after an unknown outcome', () => {
   });
 
   test('an ingredient that is on screen after all is not in the way of a second one', async () => {
-    const readable = await openIngredients(() => { meals = [{ ...meals[0], items: [egg, second] }]; return lost(); });
+    // As many as before: another one was removed on the web.
+    const readable = await openIngredients(() => { meals = [{ ...meals[0], items: [second] }]; return lost(); });
     readable();
     await add(1);
     expect(await screen.findByText('1 bowl')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
     await add(2);
     expect(ids('api/Meal/1/items')).toEqual(['request-1', 'request-2']);
+  });
+
+  test('another ingredient that was added on the web is not taken for this one', async () => {
+    const tea = { id: 11, foodId: 5, quantity: 1, unit: 'cup', food: rice };
+    const readable = await openIngredients(() => { meals = [{ ...meals[0], items: [egg, tea] }]; return lost(); });
+    readable();
+    await add(1);
+    expect(await screen.findByText(foodCopy.en.meal.changeUnknown)).toBeOnTheScreen();
+  });
+
+  test('an ingredient that was removed since the first try is added again', async () => {
+    let fails = true;
+    const readable = await openIngredients(({ body }) => {
+      if (fails) return lost();
+      if (body?.requestId === 'request-1') return { ...meals[0], items: [egg, { ...second, id: 77 }] };
+      meals = [{ ...meals[0], items: [egg, second] }];
+      return meals[0];
+    });
+    await add(1);
+    fails = false;
+    readable();
+    press('Add Rice');
+    expect(await screen.findByText('1 bowl')).toBeOnTheScreen();
+    expect(ids('api/Meal/1/items')).toEqual(['request-1', 'request-1', 'request-2']);
+  });
+
+  test('a food that was deleted since the first try is made again', async () => {
+    let fails = true;
+    serve((path, options) => {
+      if (options?.method && fails) return lost();
+      if (path === 'api/Food/50' && ids('api/Food').length === 2) throw new ApiError(404, 'Not found');
+      return undefined;
+    });
+    show(<MyFood />, { edit: 'new' });
+    fireEvent.changeText(screen.getByLabelText('Food name'), 'Onigiri');
+    press('Save food');
+    await screen.findByText(foodCopy.en.form.saveUnknown);
+    await ready('Save food');
+    fails = false;
+    press('Save food');
+    await waitFor(() => expect(ids('api/Food')).toEqual(['request-1', 'request-1', 'request-2']));
   });
 
   test('adds an ingredient once for a double tap', async () => {
@@ -717,6 +764,33 @@ describe('saving again after an unknown outcome', () => {
     await ready('Copy Previous Meal');
     press('Copy Previous Meal');
     await waitFor(() => expect(ids('api/Meal/copy-previous')).toEqual(['request-1', 'request-1', 'request-2']));
+  });
+
+  test('a copy of the previous meal that is in the list already is not called a new one', async () => {
+    let fails = true;
+    serve((path, options) => {
+      if (path !== 'api/Meal/copy-previous') return undefined;
+      if (!fails && options?.body?.requestId === 'request-1') return { ...meals[0], id: 60 };
+      if (!fails) return { ...meals[0], id: 61 };
+      meals = [...meals, { ...meals[0], id: 60, name: 'Copy' }];
+      return lost();
+    });
+    show(<SearchFood />, { date: '2026-11-21', meal: 'lunch' });
+    fireEvent.press(screen.getByRole('tab', { name: 'Mine' }));
+    await screen.findByRole('button', { name: mealRow });
+    press('Copy Previous Meal');
+    await screen.findByText(foodCopy.en.mine.copyUnknown);
+    expect((await screen.findAllByRole('button', { name: /Copy(?! Previous)/ })).length).toBeGreaterThan(0);
+    fails = false;
+    await ready('Copy Previous Meal');
+    press('Copy Previous Meal');
+    expect(await screen.findByText(foodCopy.en.mine.copiedBefore)).toBeOnTheScreen();
+    expect(screen.queryByText('Copied previous meal.')).toBeNull();
+    meals = [...meals, { ...meals[0], id: 61, name: 'Copy two' }];
+    await ready('Copy Previous Meal');
+    press('Copy Previous Meal');
+    expect(await screen.findByText('Copied previous meal.')).toBeOnTheScreen();
+    expect(ids('api/Meal/copy-previous')).toEqual(['request-1', 'request-1', 'request-2']);
   });
 
   test('says so when the server knows the id from something else', async () => {
