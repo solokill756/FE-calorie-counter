@@ -214,7 +214,7 @@ export default function Nutrition() {
             limitLabel={dailyGoal ? weekCopy[language].energyLimit(showNumber(language, dailyGoal)) : undefined} />
         </Card>}
         <Card>
-          {barFields.map(row)}
+          <View style={styles.rows}>{barFields.map(row)}</View>
           {shared > 0 && shares.every((share) => share.known) && <Text style={styles.muted}>
             {t.energyFrom(shares.map(({ label, calories }) => `${words[label]} ${Math.round(calories / shared * 100)}%`).join(' · '))}
           </Text>}
@@ -224,7 +224,7 @@ export default function Nutrition() {
             <SectionTitle>{t.others}</SectionTitle>
             {!otherHasLevel && !noLevels && <Text style={styles.muted}>{t.noLevels}</Text>}
           </View>
-          <View>{(showAll ? [...moreMainFields, ...otherNutrientFields] : moreMainFields).map(row)}</View>
+          <View style={styles.rows}>{(showAll ? [...moreMainFields, ...otherNutrientFields] : moreMainFields).map(row)}</View>
           <Action title={showAll ? t.showMain : t.showAll} variant="soft" expanded={showAll}
             onPress={() => setShowAll(!showAll)} />
         </Card>
@@ -239,5 +239,7 @@ const styles = StyleSheet.create({
   period: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginVertical: -4 },
   periodLabel: { flex: 1, textAlign: 'center', fontWeight: '600', fontSize: 16, lineHeight: 23 },
   energy: { paddingTop: 4, paddingBottom: 8 },
+  // The rows have room of their own.
+  rows: { marginVertical: -6 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
 });
