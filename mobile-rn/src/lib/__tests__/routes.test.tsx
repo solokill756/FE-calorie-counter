@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderHook, renderRouter, screen } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 import { usePreventRemove } from '@react-navigation/native';
 import type { ReactElement } from 'react';
@@ -10,7 +10,8 @@ import * as TabLayout from '../../app/(tabs)/_layout';
 import * as NotFound from '../../app/+not-found';
 import * as RootLayout from '../../app/_layout';
 import { showDay, useShownDay } from '../../features/diary/shown-day';
-import { resetLanguageForTests } from '../../features/labels/language';
+import { resetLanguageForTests, useLabelLanguage } from '../../features/labels/language';
+import { useReminder } from '../../features/notifications/reminder-settings';
 import { localDateKey } from '../local-date';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -46,6 +47,12 @@ jest.mock('expo-notifications', () => ({
   getLastNotificationResponseAsync: jest.fn(async () => null),
   clearLastNotificationResponse: jest.fn(),
 }));
+
+// Both are read from the phone once, which would otherwise end in the middle of a test.
+beforeAll(async () => {
+  renderHook(() => [useLabelLanguage(), useReminder()]);
+  await act(async () => undefined);
+});
 
 beforeEach(() => { mockProfile = signedIn; });
 
@@ -228,6 +235,7 @@ describe.each([
   });
   afterEach(async () => {
     mockError = null;
+    jest.restoreAllMocks();
     await AsyncStorage.clear();
     resetLanguageForTests();
   });
@@ -253,6 +261,7 @@ describe.each([
     expect(screen.getByLabelText(loading)).toBeOnTheScreen();
     expect(screen.queryByText('AI NUTRITION COACH')).toBeNull();
     mockError = new TypeError('Network request failed');
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     act(() => sessionBecomes(undefined));
     screen.unmount();
     open('/');
