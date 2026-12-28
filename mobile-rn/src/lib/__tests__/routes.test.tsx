@@ -235,7 +235,6 @@ describe.each([
   });
   afterEach(async () => {
     mockError = null;
-    jest.restoreAllMocks();
     await AsyncStorage.clear();
     resetLanguageForTests();
   });
@@ -261,10 +260,11 @@ describe.each([
     expect(screen.getByLabelText(loading)).toBeOnTheScreen();
     expect(screen.queryByText('AI NUTRITION COACH')).toBeNull();
     mockError = new TypeError('Network request failed');
-    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     act(() => sessionBecomes(undefined));
     screen.unmount();
     open('/');
     expect(screen.getByText(offline)).toBeOnTheScreen();
+    warn.mockRestore();
   });
 });

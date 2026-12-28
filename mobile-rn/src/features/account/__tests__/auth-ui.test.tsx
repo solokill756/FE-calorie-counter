@@ -168,7 +168,7 @@ it.each([
   ['vi', 'no network', offline, '', 'Không kết nối được. Kiểm tra mạng rồi thử lại.'],
   ['ja', 'too many requests', refuse(429), '', '試行回数が多すぎます。しばらく待ってから、もう一度お試しください。'],
   ['en', 'a broken server', refuse(503), '', 'Something went wrong. Please try again.'],
-] as const)('sign-up explains in %s %s', async (language, _, reply, name, sentence, email = 'user@example.com') => {
+] as const)('sign-up explains in %s %s', async (language, _, reply, name, sentence, email: string = 'user@example.com') => {
   answer = reply;
   const t = register[language];
   await open(language, <Register />);
