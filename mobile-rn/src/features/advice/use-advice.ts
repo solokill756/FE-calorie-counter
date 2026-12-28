@@ -88,3 +88,24 @@ export function useAdviceFeedback(queryKey: readonly unknown[]) {
     onSettled: () => { void queryClient.invalidateQueries({ queryKey, exact: true }); },
   });
 }
+
+/** Saves the choice about AI. Shown at once on every open screen, and taken back when it could not be saved. */
+export function useAdviceConsent() {
+  const { api, profile } = useSession();
+  const queryClient = useQueryClient();
+  const queryKey = ['advice', profile?.id];
+
+  return useMutation({
+    mutationFn: (allowed: boolean) => createAdviceApi(api).setConsent(allowed),
+    onMutate: async (allowed) => {
+      await queryClient.cancelQueries({ queryKey });
+      const before = queryClient.getQueriesData<AdviceView>({ queryKey });
+      queryClient.setQueriesData<AdviceView>({ queryKey }, (view) => view && { ...view, consent: allowed });
+      return before;
+    },
+    onError: (_error, _allowed, before) => before?.forEach(([key, saved]) => {
+      queryClient.setQueryData<AdviceView>(key, (view) => view && saved && { ...view, consent: saved.consent });
+    }),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey }); },
+  });
+}
