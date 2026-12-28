@@ -94,9 +94,9 @@ function OnboardingForm({ draft }: { draft?: Partial<OnboardingData> }) {
   const goalType: GoalType = losingAsMinor ? 'maintenance' : chosenGoal;
   const lowGoalAsMinor = minor && validWeight && parse(goalWeight) < parse(weight);
   // Only the sentences wait for the age to be finished ("3" on the way to "35"), what is allowed does not.
-  const typingAge = stepIndex === 1 && ageFocused;
+  const typingAge = stepIndex === 1 && ageFocused && age.trim().length < 2;
 
-  const typed = otherAllergy.split(/[,、，]/).map((value) => value.trim()).filter(Boolean);
+  const typed = otherAllergy.split(/[,、，・･]/).map((value) => value.trim()).filter(Boolean);
   const barriers = typed.length
     ? unique([...(allergies ?? []), ...typed.map(allergyValue)]) : allergies;
 

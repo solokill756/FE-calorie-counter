@@ -82,15 +82,25 @@ export const profileOptionsCopy: Record<LabelLanguage, OptionsCopy> = {
   },
 };
 
-const plain = (value: string) => value.normalize('NFKC').trim().toLowerCase();
+// Width, case, accents and the two kana scripts do not change which food is named.
+const plain = (value: string) => value.normalize('NFKC').trim().toLowerCase()
+  .replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
+
+// Names no label lists. A word covering several groups, such as "hải sản", is left as typed.
+const synonyms: [string, (typeof allergyNames)[number]][] = [
+  ['蕎麦', 'Buckwheat (soba)'], ['たまご', 'Eggs'], ['玉子', 'Eggs'], ['egg', 'Eggs'], ['牛乳', 'Milk or lactose'],
+  ['くるみ', 'Tree nuts'], ['peanut', 'Peanuts'], ['lạc', 'Peanuts'],
+];
 
 /** A label, what stands before and inside its brackets, and each of the names it lists. */
 const namesIn = (label: string) =>
   [label, ...label.split(/[()（）,、・…]| or | hoặc /)].map(plain).filter(Boolean);
 
-const allergyValues = new Map(Object.values(profileOptionsCopy).flatMap(({ allergies }) =>
-  Object.entries(allergies).flatMap(([value, label]) =>
-    [value, ...namesIn(value), ...namesIn(label)].map((name) => [plain(name), value] as const))));
+const allergyValues = new Map<string, string>([
+  ...Object.values(profileOptionsCopy).flatMap(({ allergies }) => Object.entries(allergies).flatMap(([value, label]) =>
+    [...namesIn(value), ...namesIn(label)].map((name) => [name, value] as const))),
+  ...synonyms.map(([name, value]) => [plain(name), value] as const),
+]);
 
 /**
  * The value to store for a typed allergy: the listed one when it is named in any of the three languages, so that the
