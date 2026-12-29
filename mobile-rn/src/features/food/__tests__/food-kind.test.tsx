@@ -45,7 +45,7 @@ const food = (name: string) => screen.findByRole('button', { name });
 beforeEach(() => {
   mockLanguage.mockReturnValue('en');
   mockSearchFoods.mockReset();
-  mockSearchFoods.mockImplementation(async (_query: string, _page: number, _filters?: object, kind?: FoodKind) => named(names[kind ?? 'all']));
+  mockSearchFoods.mockImplementation(async (_query: string, _page: number, _filters?: object, kind?: FoodKind) => named(names[kind ?? 'none']));
 });
 
 test('shows all foods first, and follows the button that is chosen', async () => {
@@ -80,7 +80,7 @@ test('keeps the kind while typing and on the next page', async () => {
 test('does not show a late answer under another button', async () => {
   let answer: (page: object) => void = () => undefined;
   mockSearchFoods.mockImplementation((_query: string, _page: number, _filters?: object, kind?: FoodKind) =>
-    kind === 'ingredient' ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(named(names[kind ?? 'all'])));
+    kind === 'ingredient' ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(named(names[kind ?? 'none'])));
   show();
   expect(await food('Rice')).toBeOnTheScreen();
   choose('Ingredients');
@@ -94,7 +94,7 @@ test('does not show a late answer under another button', async () => {
 
 test('offers all foods when the chosen kind has none', async () => {
   mockSearchFoods.mockImplementation(async (_query: string, _page: number, _filters?: object, kind?: FoodKind) =>
-    kind ? named() : named('Rice'));
+    kind === 'all' ? named('Rice') : named());
   show();
   choose('Ingredients');
   expect(await screen.findByText('Nothing in this group')).toBeOnTheScreen();
@@ -124,7 +124,7 @@ test.each([
   expect(screen.getByRole('button', { name: all })).toBeOnTheScreen();
 });
 
-test('sends the kind to the server, and nothing for all foods', async () => {
+test('sends the kind to the server, and none for the searches without buttons', async () => {
   const request = jest.fn().mockResolvedValue({ items: [] });
   const api = createDiaryApi({ request });
   await api.searchFoods('rice', 1, undefined, 'ingredient');

@@ -101,11 +101,11 @@ test('combines nutrient filters with search and clears them', async () => {
   fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
 
   expect(await screen.findByRole('button', { name: 'Oats' })).toBeOnTheScreen();
-  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 1, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } }, undefined);
+  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 1, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } }, 'all');
   expect(screen.queryByRole('button', { name: 'Banana' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Load more' }));
   expect(await screen.findByRole('button', { name: 'Oat bran' })).toBeOnTheScreen();
-  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 2, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } }, undefined);
+  expect(mockSearchFoods).toHaveBeenLastCalledWith('oats', 2, { proteinG: { min: 20 }, sugarsG: { max: 5.5 } }, 'all');
   expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 
   fireEvent.press(screen.getByRole('button', { name: 'Nutrient filters' }));

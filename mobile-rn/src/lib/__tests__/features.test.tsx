@@ -39,7 +39,7 @@ jest.mock('../../features/food/api', () => ({
 }));
 
 // "Ingredients" alone is a button of the food search.
-const hidden = /recipe|pantry|exercise|workout|ingredient(?!s$)|nutrient filter|community|notification|meal calorie split/i;
+const hidden = /recipe|pantry|exercise|workout|(?!^ingredients$)ingredient|nutrient filter|community|notification|meal calorie split/i;
 
 function expectNothingHidden() {
   expect(screen.queryAllByText(hidden)).toHaveLength(0);

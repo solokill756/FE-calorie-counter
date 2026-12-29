@@ -81,7 +81,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const saltLimitG = useSaltLimit(dateKey);
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<FoodKind>();
+  const [kind, setKind] = useState<FoodKind>('all');
   const [editingFilters, setEditingFilters] = useState(false);
   const [filters, setFilters] = useState<FoodNutrientFilters>();
   const [foodDetail, setFoodDetail] = useState<FoodDetails>();
@@ -213,7 +213,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     if (!value.trim()) setSearch('');
   }
 
-  const searching = Boolean(input.trim()) || Boolean(filters) || Boolean(kind);
+  const searching = Boolean(input.trim()) || Boolean(filters) || kind !== 'all';
   const awaitingSearch = input.trim() !== search;
   const addedId = success?.meal === meal ? success.foodId : undefined;
   let error: string | undefined;
@@ -273,8 +273,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
           {!awaitingSearch && <>
             <Message error={foods.isError && copy.search.loadFailed} retry={() => void foods.refetch()} />
             {foods.isSuccess && !results.length && <>
-              <Text style={styles.empty}>{kind ? copy.search.noneOfKind : copy.search.empty}</Text>
-              {kind && <Action title={copy.search.allKinds} variant="soft" onPress={() => setKind(undefined)} />}
+              <Text style={styles.empty}>{kind === 'all' ? copy.search.empty : copy.search.noneOfKind}</Text>
+              {kind !== 'all' && <Action title={copy.search.allKinds} variant="soft" onPress={() => setKind('all')} />}
             </>}
             {results.map(renderFood)}
           </>}

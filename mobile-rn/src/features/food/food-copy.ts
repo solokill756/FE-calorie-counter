@@ -29,7 +29,7 @@ type FoodCopy = {
     suggestions: string;
     empty: string;
     chooseKind: string;
-    kinds: Record<'all' | FoodKind, string>;
+    kinds: Record<FoodKind, string>;
     /** Instead of `empty` when only one kind was searched. */
     noneOfKind: string;
     allKinds: string;

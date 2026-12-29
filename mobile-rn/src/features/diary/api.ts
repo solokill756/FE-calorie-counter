@@ -14,8 +14,9 @@ export const mealLabels: Record<Meal, string> = {
   breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks',
 };
 
-/** Food that is eaten as it is, or what is still to be cooked or seasoned with. */
-export type FoodKind = 'ready' | 'ingredient';
+/** Food that is eaten as it is, or what is still to be cooked or seasoned with. `all` has what is ready to eat first. */
+export const foodKinds = ['all', 'ready', 'ingredient'] as const;
+export type FoodKind = (typeof foodKinds)[number];
 
 export type LoggedFood = {
   id: number;

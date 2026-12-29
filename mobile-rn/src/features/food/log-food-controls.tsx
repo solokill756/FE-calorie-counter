@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimen
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, IconAction, Sheet, Text, TextInput, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../account/session';
-import { createDiaryApi, hundredths, knownSaltG, meals, type FoodKind, type Meal } from '../diary/api';
+import { createDiaryApi, foodKinds, hundredths, knownSaltG, meals, type FoodKind, type Meal } from '../diary/api';
 import { showNumber, spoken, todayCopy, typedNumber } from '../diary/today-copy';
 import { useLabelLanguage, type LabelLanguage } from '../labels/language';
 import { foodTitle, type FoodDetails } from './api';
@@ -55,14 +55,11 @@ export function MealPills({ meal, change, disabled, onSheet }: {
     text={t.shortMeals} spokenText={todayCopy[language].meals} />;
 }
 
-const kinds = ['all', 'ready', 'ingredient'] as const;
-
-/** Which foods a search is for; undefined for all. */
-export function KindPills({ kind, change }: { kind?: FoodKind; change(kind?: FoodKind): void }) {
+/** Which foods a search is for. */
+export function KindPills({ kind, change }: { kind: FoodKind; change(kind: FoodKind): void }) {
   const { language } = useLabelLanguage();
   const t = foodCopy[language].search;
-  return <Pills label={t.chooseKind} options={kinds} chosen={kind ?? 'all'} text={t.kinds}
-    change={(option) => change(option === 'all' ? undefined : option)} />;
+  return <Pills label={t.chooseKind} options={foodKinds} chosen={kind} change={change} text={t.kinds} />;
 }
 
 function Pills<Option extends string>({ label, options, chosen, change, text, spokenText = text, disabled, onSheet }: {
