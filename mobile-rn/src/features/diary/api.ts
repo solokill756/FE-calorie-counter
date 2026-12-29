@@ -14,6 +14,10 @@ export const mealLabels: Record<Meal, string> = {
   breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks',
 };
 
+/** Food that is eaten as it is, or what is still to be cooked or seasoned with. `all` has what is ready to eat first. */
+export const foodKinds = ['all', 'ready', 'ingredient'] as const;
+export type FoodKind = (typeof foodKinds)[number];
+
 export type LoggedFood = {
   id: number;
   calories?: number | string | null;
@@ -119,10 +123,10 @@ export function createDiaryApi(api: ApiClient) {
     /** The server runs each `requestId` once; a repeat changes nothing. */
     copyEntries: ({ ids, date, meal, requestId }: { ids: number[]; date: string; meal?: Meal; requestId: string }) =>
       api.request<{ ids: number[] }>('api/LogFood/copy', { method: 'POST', body: { ids, loggedOn: date, meal, requestId } }),
-    searchFoods: (query: string, page: number, filters?: FoodNutrientFilters) => api.request<FoodPage>('api/Food', {
+    searchFoods: (query: string, page: number, filters?: FoodNutrientFilters, kind?: FoodKind) => api.request<FoodPage>('api/Food', {
       query: {
         search: query || undefined, includeAll: true, page, pageSize: 20,
-        nutrientFilters: filters && JSON.stringify(filters),
+        nutrientFilters: filters && JSON.stringify(filters), kind,
       },
     }),
     logFood: (input: FoodLogInput & { requestId?: string }) => api.request<{ id: number }>('api/LogFood', {

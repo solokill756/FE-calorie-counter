@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimen
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, IconAction, Sheet, Text, TextInput, type MaterialIconName } from '../../components/ui';
 import { useSession } from '../account/session';
-import { createDiaryApi, hundredths, knownSaltG, meals, type Meal } from '../diary/api';
+import { createDiaryApi, foodKinds, hundredths, knownSaltG, meals, type FoodKind, type Meal } from '../diary/api';
 import { showNumber, spoken, todayCopy, typedNumber } from '../diary/today-copy';
 import { useLabelLanguage, type LabelLanguage } from '../labels/language';
 import { foodTitle, type FoodDetails } from './api';
@@ -51,13 +51,28 @@ export function MealPills({ meal, change, disabled, onSheet }: {
 }) {
   const { language } = useLabelLanguage();
   const t = foodCopy[language].search;
-  return <View accessibilityRole="radiogroup" accessibilityLabel={t.chooseMeal} style={styles.pills}>
-    {meals.map((option) => {
-      const checked = option === meal;
+  return <Pills label={t.chooseMeal} options={meals} chosen={meal} change={change} disabled={disabled} onSheet={onSheet}
+    text={t.shortMeals} spokenText={todayCopy[language].meals} />;
+}
+
+/** Which foods a search is for. */
+export function KindPills({ kind, change }: { kind: FoodKind; change(kind: FoodKind): void }) {
+  const { language } = useLabelLanguage();
+  const t = foodCopy[language].search;
+  return <Pills label={t.chooseKind} options={foodKinds} chosen={kind} change={change} text={t.kinds} />;
+}
+
+function Pills<Option extends string>({ label, options, chosen, change, text, spokenText = text, disabled, onSheet }: {
+  label: string; options: readonly Option[]; chosen: Option; change(option: Option): void; text: Record<Option, string>;
+  spokenText?: Record<Option, string>; disabled?: boolean; onSheet?: boolean;
+}) {
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.pills}>
+    {options.map((option) => {
+      const checked = option === chosen;
       return <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked }} disabled={disabled}
-        accessibilityLabel={todayCopy[language].meals[option]} onPress={() => change(option)}
+        accessibilityLabel={spokenText[option]} onPress={() => change(option)}
         style={[styles.pill, onSheet && styles.pillOnSheet, checked && styles.chosen, disabled && styles.pressed]}>
-        <Text style={[styles.pillText, checked && styles.chosenText]}>{t.shortMeals[option]}</Text>
+        <Text style={[styles.pillText, checked && styles.chosenText]}>{text[option]}</Text>
       </Pressable>;
     })}
   </View>;

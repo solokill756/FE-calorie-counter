@@ -8,7 +8,7 @@ import { Action, colors, Field, IconAction, Loading, Message, Screen, SectionTit
 import { uiCopy } from '../../components/ui-copy';
 import { useSession } from '../../features/account/session';
 import {
-  createDiaryApi, hundredths, known, knownSaltG, meals, refreshDiaryViews, type LoggedFood, type Meal, type RecentEntry,
+  createDiaryApi, hundredths, known, knownSaltG, meals, refreshDiaryViews, type FoodKind, type LoggedFood, type Meal, type RecentEntry,
 } from '../../features/diary/api';
 import { isReusedId, UnknownOutcomeError } from '../../features/diary/confirm-save';
 import { EatAgain } from '../../features/diary/eat-again';
@@ -21,7 +21,7 @@ import { mealPlace, showNumber, spoken, todayCopy, typedNumber } from '../../fea
 import { createFoodApi, scaledMealNutrients, type FoodDetails, type SavedMeal } from '../../features/food/api';
 import { foodCopy, foodNumber } from '../../features/food/food-copy';
 import {
-  Columns, FoodRow, FoodSearchField, FoodTile, LogFoodSheet, MealPills, positiveAmount, Servings, useSaltLimit,
+  Columns, FoodRow, FoodSearchField, FoodTile, KindPills, LogFoodSheet, MealPills, positiveAmount, Servings, useSaltLimit,
 } from '../../features/food/log-food-controls';
 import { LogFoodLibrary } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
@@ -81,6 +81,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
   const saltLimitG = useSaltLimit(dateKey);
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [kind, setKind] = useState<FoodKind>('all');
   const [editingFilters, setEditingFilters] = useState(false);
   const [filters, setFilters] = useState<FoodNutrientFilters>();
   const [foodDetail, setFoodDetail] = useState<FoodDetails>();
@@ -101,8 +102,8 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
 
   const filterCount = filters ? Object.keys(filters).length : 0;
   const foods = useInfiniteQuery({
-    queryKey: ['foods', search, filters],
-    queryFn: ({ pageParam }) => diary.searchFoods(search, pageParam, filters),
+    queryKey: ['foods', search, filters, kind],
+    queryFn: ({ pageParam }) => diary.searchFoods(search, pageParam, filters, kind),
     enabled: !mine,
     initialPageParam: 1,
     getNextPageParam: (page, pages) => {
@@ -212,7 +213,7 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     if (!value.trim()) setSearch('');
   }
 
-  const searching = Boolean(input.trim()) || Boolean(filters);
+  const searching = Boolean(input.trim()) || Boolean(filters) || kind !== 'all';
   const awaitingSearch = input.trim() !== search;
   const addedId = success?.meal === meal ? success.foodId : undefined;
   let error: string | undefined;
@@ -243,8 +244,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
     <View style={styles.top}>
       <OtherDay date={dateKey} />
       <MealPills meal={meal} change={setMeal} disabled={save.isPending} />
-      {!mine && <FoodSearchField value={input} change={updateSearch}
-        submit={() => { setSearch(input.trim()); Keyboard.dismiss(); }} />}
+      {!mine && <>
+        <FoodSearchField value={input} change={updateSearch} submit={() => { setSearch(input.trim()); Keyboard.dismiss(); }} />
+        <KindPills kind={kind} change={setKind} />
+      </>}
       {success?.meal === meal && <Text accessibilityLiveRegion="polite" style={styles.success}>{success.text}</Text>}
       {!mealDetail && !foodDetail && <Message error={error} />}
     </View>
@@ -269,7 +272,10 @@ function FoodPicker({ date, initialMeal }: { date: Date; initialMeal: Meal }) {
           {(foods.isPending || awaitingSearch) && <Loading />}
           {!awaitingSearch && <>
             <Message error={foods.isError && copy.search.loadFailed} retry={() => void foods.refetch()} />
-            {foods.isSuccess && !results.length && <Text style={styles.empty}>{copy.search.empty}</Text>}
+            {foods.isSuccess && !results.length && <>
+              <Text style={styles.empty}>{kind === 'all' ? copy.search.empty : copy.search.noneOfKind}</Text>
+              {kind !== 'all' && <Action title={copy.search.allKinds} variant="soft" onPress={() => setKind('all')} />}
+            </>}
             {results.map(renderFood)}
           </>}
         </View>
