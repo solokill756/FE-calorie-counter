@@ -1,7 +1,7 @@
 import { ApiError } from '../../lib/api-client';
 import { uiCopy } from '../../components/ui-copy';
 import { isRefusal, isReusedId } from '../diary/confirm-save';
-import type { Meal } from '../diary/api';
+import type { FoodKind, Meal } from '../diary/api';
 import { todayCopy } from '../diary/today-copy';
 import type { LabelLanguage } from '../labels/language';
 import { isServing } from './serving-unit';
@@ -28,6 +28,11 @@ type FoodCopy = {
     clear: string;
     suggestions: string;
     empty: string;
+    chooseKind: string;
+    kinds: Record<'all' | FoodKind, string>;
+    /** Instead of `empty` when only one kind was searched. */
+    noneOfKind: string;
+    allKinds: string;
     loadFailed: string;
     more: string;
     add: (name: string) => string;
@@ -139,6 +144,10 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       clear: 'Xoá từ khoá',
       suggestions: 'Gợi ý',
       empty: 'Không tìm thấy kết quả nào',
+      chooseKind: 'Chọn nhóm',
+      kinds: { all: 'Tất cả', ready: 'Ăn ngay', ingredient: 'Nguyên liệu' },
+      noneOfKind: 'Không có kết quả trong nhóm này',
+      allKinds: 'Xem tất cả',
       loadFailed: 'Chưa tải được danh sách món. Kiểm tra kết nối rồi thử lại.',
       more: 'Xem thêm',
       add: (name) => `Thêm ${name}`,
@@ -250,6 +259,10 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       clear: '検索をクリア',
       suggestions: 'おすすめ',
       empty: '見つかりませんでした',
+      chooseKind: 'グループを選ぶ',
+      kinds: { all: 'すべて', ready: 'そのまま食べる', ingredient: '食材' },
+      noneOfKind: 'このグループには見つかりませんでした',
+      allKinds: 'すべて表示',
       loadFailed: '食品を読み込めませんでした。接続を確認して、もう一度お試しください。',
       more: 'もっと見る',
       add: (name) => `${name}を追加`,
@@ -360,6 +373,10 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       clear: 'Clear search',
       suggestions: 'Suggestions',
       empty: 'No results found',
+      chooseKind: 'Choose a group',
+      kinds: { all: 'All', ready: 'Ready to eat', ingredient: 'Ingredients' },
+      noneOfKind: 'Nothing in this group',
+      allKinds: 'See all',
       loadFailed: 'Could not load the foods. Check your connection and try again.',
       more: 'Load more',
       add: (name) => `Add ${name}`,
