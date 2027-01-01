@@ -572,6 +572,33 @@ describe('the food form', () => {
       expect(radio(t.none)).not.toBeChecked();
     });
 
+    test('a half answer takes the stored kind back before the next one is saved, also when that is slow', async () => {
+      const rice = { role: 'starch', style: 'rice', hasVegetables: false };
+      const stored = label({ ...protein, by: 'ai' });
+      const late: ((value: unknown) => void)[] = [];
+      suggest();
+      serve((path) => {
+        if (path === labelPath) return stored;
+        return path === `${labelPath}/kind` ? new Promise((resolve) => { late.push(resolve); }) : undefined;
+      });
+      const kinds = () => sent('PUT', `${labelPath}/kind`).map(([, { body }]) => body.kind);
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      fireEvent.press(radio(t.roles.starch));
+      fireEvent.press(radio(t.styles.rice));
+      await settle();
+      expect(kinds()).toEqual([null]);
+      // The answer comes late, and with an older kind.
+      await act(async () => late[0](stored));
+      await waitFor(() => expect(kinds()).toEqual([null, rice]));
+      expect(radio(t.roles.starch)).toBeChecked();
+      expect(radio(t.styles.rice)).toBeChecked();
+      await act(async () => late[1](label(null)));
+      await settle();
+      expect(radio(t.styles.rice)).toBeChecked();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     test('opened again, it shows the answer that was saved', async () => {
       suggest();
       let kind: object | null = null;

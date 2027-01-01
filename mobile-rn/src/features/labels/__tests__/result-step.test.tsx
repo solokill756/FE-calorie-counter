@@ -271,6 +271,39 @@ describe('the kind of a food that was scanned before', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  test('a half answer takes the saved one back, once', async () => {
+    suggest();
+    await show({ kind: null }, 'vi');
+    await choose(t.roles.soup);
+    await choose(t.roles.full_meal);
+    expect(mockRequest).not.toHaveBeenCalled();
+    await choose(t.roles.protein);
+    await waitFor(() => expect(kinds()).toEqual([protein]));
+    await choose(t.roles.starch);
+    expect(screen.getByText(t.missing)).toBeOnTheScreen();
+    expect(handlers.onKind).toHaveBeenLastCalledWith(null);
+    await choose(t.roles.soup);
+    await choose(t.roles.full_meal);
+    await choose(t.styles.rice);
+    await waitFor(() => expect(kinds()).toEqual([protein, null]));
+    await choose(t.withVegetables);
+    await waitFor(() => expect(kinds()).toEqual([protein, null, { role: 'full_meal', style: 'rice', hasVegetables: true }]));
+  });
+
+  test('a half answer that could not be saved says so, and the next one is sent again', async () => {
+    suggest();
+    await show({ kind: null }, 'vi');
+    await choose(t.roles.protein);
+    const failure = new ApiError(500, 'server text');
+    mockRequest.mockRejectedValueOnce(failure);
+    await choose(t.roles.starch);
+    expect(await screen.findByRole('alert')).toHaveTextContent(labelErrorText('vi', failure, 'save'));
+    expect(radio(t.roles.starch)).toBeChecked();
+    await choose(t.roles.soup);
+    await waitFor(() => expect(kinds()).toEqual([protein, null, null]));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   test('sends quick answers one after another, and the last one counts', async () => {
     const answers: { resolve(value: unknown): void; reject(error: Error): void }[] = [];
     mockRequest.mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));

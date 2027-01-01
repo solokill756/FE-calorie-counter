@@ -24,7 +24,7 @@ import { isStoreCode, type LabelView, type SavedKind } from './types';
 export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, onKind, onEdit, onRetake, onLogged }: {
   view: LabelView; /** The day in the diary, as YYYY-MM-DD. */ date: string; meal: Meal; changeMeal(meal: Meal): void;
   /** `undefined`: not chosen yet. */ portion?: Portion; changePortion(portion: Portion): void;
-  /** The person said what the food is in a meal. */ onKind(kind: SavedKind): void;
+  /** The person said what the food is in a meal, or took that back. */ onKind(kind: SavedKind | null): void;
   onEdit(): void; onRetake(): void; /** The entry is in the diary. */ onLogged(): void;
 }) {
   const { api, profile } = useSession();

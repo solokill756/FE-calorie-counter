@@ -548,6 +548,18 @@ describe('the kind of food', () => {
     expect(changes()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
   });
 
+  test('an answer that was taken back on the result does not return with corrected numbers', async () => {
+    suggest();
+    answers.find = () => stored({ barcode: code });
+    await open('vi');
+    await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    await choose(t.kind.roles.protein);
+    await choose('Canh, súp');
+    await press(t.result.edit);
+    expect(radio(t.kind.roles.protein)).not.toBeChecked();
+    expect(screen.getByText(t.kind.empty)).toBeOnTheScreen();
+  });
+
   test('a stored kind this app does not know gives way to a guess', async () => {
     suggest();
     answers.read = () => ({ ...reading, kind: protein });
