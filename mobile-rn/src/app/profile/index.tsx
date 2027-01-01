@@ -22,6 +22,7 @@ import { LanguagePills } from '../../features/profile/parts';
 import { profileCopy } from '../../features/profile/profile-copy';
 import { ReminderSection } from '../../features/profile/reminder-section';
 import type { Pending, ProfilePart, ReportPending } from '../../features/profile/unsaved';
+import { features } from '../../lib/features';
 
 export default function Profile() {
   const { profile } = useSession();
@@ -115,7 +116,7 @@ function ProfileScreen({ profile }: { profile: UserProfile }) {
         </> : <ActivityIndicator accessibilityLabel={setup.loading} color={colors.action} />}
         <Card>
           <ReminderSection report={report} />
-          <AdviceSwitch />
+          {features.advice && <AdviceSwitch />}
         </Card>
         <SectionTitle>{setup.language}</SectionTitle>
         <LanguagePills />

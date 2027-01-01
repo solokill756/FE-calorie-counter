@@ -716,19 +716,6 @@ describe('saving', () => {
     expect(mockProfile).toMatchObject({ age: 40, goalType: 'weight_gain' });
   });
 
-  test.each<[string, () => void, string]>([
-    ['health', () => tick('Tiểu đường'), healthSave],
-    ['the goal', () => choose('Tăng cân'), goalSave],
-  ])('reads the advice again after saving %s', async (_, change, save) => {
-    await open();
-    const reads = () => mockRequest.mock.calls.filter(([path]) => path === 'api/advice/today').length;
-    const before = reads();
-    change();
-    await press(save);
-    expect(before).toBeGreaterThan(0);
-    expect(reads()).toBe(before + 1);
-  });
-
   test('shows what was changed elsewhere since the app was opened', async () => {
     mockRequest.mockImplementation(async (path) => (path === 'auth/me' ? { ...full, age: 41 } : {}));
     await open();
@@ -1056,6 +1043,12 @@ describe('reminder', () => {
     expect(alerts()).toEqual(['Chưa lưu được lời nhắc. Hãy thử lại.']);
     expect(toggle().props.value).toBe(false);
   });
+});
+
+test('has no switch for AI advice', async () => {
+  await open();
+  expect(screen.queryByRole('switch', { name: 'Lời khuyên từ AI' })).toBeNull();
+  expect(mockRequest.mock.calls.filter(([path]) => path.startsWith('api/advice'))).toEqual([]);
 });
 
 test('the goal entry of the menu opens the screen at the goal', async () => {

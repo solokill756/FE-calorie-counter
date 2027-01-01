@@ -19,11 +19,13 @@ import { amountText, failureText, showNumber, spoken, todayCopy } from '../../fe
 import { useRemoveEntry } from '../../features/diary/use-remove-entry';
 import { GLASS_ML, WaterRow } from '../../features/diary/water-row';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
+import { MealSuggestionCard } from '../../features/meal-suggestion/suggestion-card';
 import { nutritionCopy } from '../../features/nutrition/nutrition-copy';
 import { ownLevels } from '../../features/nutrition/own-levels';
 import { leastOf, saltG, saltGExact } from '../../features/nutrition/salt';
 import { weekCopy } from '../../features/progress/week-copy';
 import { useAddWater, type Glass } from '../../features/water/use-add-water';
+import { features } from '../../lib/features';
 import { nextDate, parseLocalDate } from '../../lib/local-date';
 
 function Figures({ diary, limits, language }: { diary: Diary; limits?: Dashboard; language: LabelLanguage }) {
@@ -214,6 +216,7 @@ export default function Today() {
   async function refresh() {
     setRefreshing(true);
     void client.invalidateQueries({ queryKey: ['advice'] });
+    void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
     await load();
     setRefreshing(false);
   }
@@ -256,7 +259,8 @@ export default function Today() {
           onRefresh={() => void refresh()} />}>
         {failures.filter(({ day }) => day !== date).map(({ of, day, text }) =>
           <Message key={of} error={`${t.day(parseLocalDate(day)!)}: ${text}`} />)}
-        {isToday && <AdviceCard />}
+        {isToday && <MealSuggestionCard />}
+        {features.advice && isToday && <AdviceCard />}
         {diary.isPending && <Loading label={t.loading} />}
         {(diary.isError || dashboard.isError) && <Card>
           <Message error={t.loadFailed} />
