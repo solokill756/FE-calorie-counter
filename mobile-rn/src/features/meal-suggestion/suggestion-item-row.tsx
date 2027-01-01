@@ -18,7 +18,7 @@ export function SuggestionItemRow({ item, language }: { item: SuggestedItem; lan
     </View>
     {!isJapanese && <Text accessibilityLanguage="ja" style={styles.small}>{item.nameJa}</Text>}
     {/* Heard with the name. */}
-    {item.scanned && <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.mark}>{mark}</Text>}
+    {item.scanned && <Text aria-hidden style={styles.mark}>{mark}</Text>}
   </View>;
 }
 

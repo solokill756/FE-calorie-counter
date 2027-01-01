@@ -6,6 +6,7 @@ import { ApiError } from '../../../lib/api-client';
 import type { Meal } from '../../diary/api';
 import { forgetRequests } from '../../diary/request-ids';
 import { todayCopy } from '../../diary/today-copy';
+import { profileCopy } from '../../profile/profile-copy';
 import { AllergyList } from '../allergy-list';
 import { labelCopy, labelErrorText } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
@@ -61,7 +62,8 @@ function Result({ view: shown }: { view: LabelView }) {
   const [meal, changeMeal] = useState<Meal>('lunch');
   const [portion, changePortion] = useState<Portion>();
   const kindAnswer = useKindAnswer(shown);
-  return <ResultStep view={shown} date="2026-12-28" {...{ kindAnswer, meal, changeMeal, portion, changePortion }} {...handlers} />;
+  const skippedKind = false;
+  return <ResultStep view={shown} date="2026-12-28" {...{ kindAnswer, skippedKind, meal, changeMeal, portion, changePortion }} {...handlers} />;
 }
 
 let client: QueryClient;
@@ -271,6 +273,35 @@ describe('the kind of a food that was scanned before', () => {
     await choose('Cơm');
     await waitFor(() => expect(kinds()).toEqual([rice, rice]));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  test.each(['vi', 'ja', 'en'] as const)('says in %s that an answer was stored, once it is', async (language) => {
+    const copy = labelCopy[language].kind;
+    const saved = { vi: 'Đã lưu.', ja: '保存しました。', en: 'Saved.' }[language];
+    expect(profileCopy[language].saved).toBe(saved);
+    const answers: { resolve(value: unknown): void; reject(error: Error): void }[] = [];
+    mockRequest.mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+    suggest();
+    await show({ kind: null }, language);
+    await choose(copy.roles.protein);
+    expect(screen.queryByText(saved)).toBeNull();
+    await act(async () => answers[0].resolve({}));
+    expect(await screen.findByText(saved)).toBeOnTheScreen();
+    expect(within(screen.getByTestId('kind-line')).getByText(saved)).toBeOnTheScreen();
+    expect(screen.getByTestId('kind-line')).toHaveProp('accessibilityLiveRegion', 'polite');
+
+    // Neither for the next answer while it is on its way, nor when it is refused, nor for a half one.
+    await choose(copy.none);
+    expect(screen.queryByText(saved)).toBeNull();
+    await act(async () => answers[1].reject(new TypeError('Network request failed')));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(saved)).toBeNull();
+    await choose(copy.roles.soup);
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await act(async () => answers[2].resolve({}));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.queryByText(saved)).toBeNull();
+    expect(screen.getByText(copy.missing)).toBeOnTheScreen();
   });
 
   test('a half answer takes the saved one back, once', async () => {

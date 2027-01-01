@@ -48,6 +48,8 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   /** What the person said about its kind on the result. Here, so that it stays until the server has it. */
   const kindAnswer = useKindAnswer(view, ({ foodId, kind }) =>
     setView((current) => (current?.foodId === foodId ? { ...current, kind } : current)));
+  /** The label was saved with the question about its kind left open. */
+  const [skippedKind, setSkippedKind] = useState(false);
   // Here, so that they stay while the numbers are corrected.
   const [meal, setMeal] = useState(initialMeal);
   const [portion, setPortion] = useState<Portion>();
@@ -98,6 +100,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       startOver();
       setBarcode(found.barcode);
       setView(found);
+      setSkippedKind(false);
       kindAnswer.forget();
       setStep('result');
     },
@@ -143,8 +146,9 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     // Someone else's label stays as it is; corrected, it becomes one of this person.
     mutationFn: (input: SaveLabelInput) => (view?.owned ? labels.update(view.foodId, input)
       : sendOnce(input, (requestId) => labels.create(input, requestId))),
-    onSuccess: (saved) => {
+    onSuccess: (saved, { kind }) => {
       setView(saved);
+      setSkippedKind(kind === null);
       kindAnswer.forget();
       setDraft(undefined);
       setEditing(false);
@@ -210,7 +214,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       onSave={submit} />}
     {step === 'result' && view && <ResultStep view={view} date={date} meal={meal} changeMeal={setMeal}
       portion={portion} changePortion={setPortion} onLogged={onLogged}
-      kindAnswer={kindAnswer}
+      kindAnswer={kindAnswer} skippedKind={skippedKind}
       onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(storedDraft(view)); setEditing(true); toCheck(); }}
       onRetake={() => {
         read.reset();

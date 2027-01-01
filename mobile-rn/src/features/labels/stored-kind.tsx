@@ -50,6 +50,7 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
     kind: said ?? draftKind(view?.kind),
     /** The server does not have it yet, or refused it. */
     isOpen: save.isPending || save.isError,
+    isSaved: save.isSuccess && said !== undefined && savedKind(said) !== null,
     error: save.error,
     change(next: DraftKind) {
       if (!view) return;
@@ -71,10 +72,10 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
 
 export type KindAnswer = ReturnType<typeof useKindAnswer>;
 
-export function KindAnswerQuestion({ answer: { kind, change, error, retry } }: { answer: KindAnswer }) {
+export function KindAnswerQuestion({ answer: { kind, change, isSaved, error, retry } }: { answer: KindAnswer }) {
   const { language } = useLabelLanguage();
   return <>
-    <KindQuestion kind={kind} change={change} />
+    <KindQuestion kind={kind} change={change} isSaved={isSaved} />
     <Message error={error && labelErrorText(language, error, 'save')} retry={retry} />
   </>;
 }

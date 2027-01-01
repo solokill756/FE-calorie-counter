@@ -188,6 +188,8 @@ describe('a food that the person scanned', () => {
     expect(screen.getByLabelText('Salad cá ngừ trứng, món bạn đã quét')).toBeOnTheScreen();
     // Not once more as a loose word, and the other names stay as they are.
     expect(screen.queryByText('món bạn đã quét')).toBeNull();
+    // Also in a browser, which knows only this one.
+    expect(screen.UNSAFE_getAllByProps({ 'aria-hidden': true }).length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText(/món bạn đã quét/)).toHaveLength(1);
     expect(screen.getByText('ツナたまごサラダ')).toHaveProp('accessibilityLanguage', 'ja');
   });

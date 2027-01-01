@@ -179,7 +179,6 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     }} />
     <Field label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
     <Field label={t.brand} hint={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
-    {saved && <ScannedKind foodId={saved.id} />}
     <Columns>
       <Field label={sizeLabel} keyboardType="decimal-pad" value={draft.servingSize} onChangeText={set('servingSize')} />
       <Field label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />
@@ -195,6 +194,8 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     <Columns>{mainNutrientFields.map(nutrient)}</Columns>
     <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
     {more && <Columns>{otherNutrientFields.map(nutrient)}</Columns>}
+    {/* Comes later than the form, so it stands below: no field may move under a finger. */}
+    {saved && <ScannedKind foodId={saved.id} />}
   </FormPage>;
 }
 

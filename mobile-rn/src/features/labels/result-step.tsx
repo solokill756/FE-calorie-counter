@@ -21,10 +21,12 @@ import { defaultPortion, loggedAmount, portionKinds, servingsFor, startValue, ty
 import { KindAnswerQuestion, type KindAnswer } from './stored-kind';
 import { isStoreCode, type LabelView } from './types';
 
-export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, kindAnswer, onEdit, onRetake, onLogged }: {
+export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, kindAnswer, skippedKind,
+  onEdit, onRetake, onLogged }: {
   view: LabelView; /** The day in the diary, as YYYY-MM-DD. */ date: string; meal: Meal; changeMeal(meal: Meal): void;
   /** `undefined`: not chosen yet. */ portion?: Portion; changePortion(portion: Portion): void;
   /** What the person says about `view.kind`. */ kindAnswer: KindAnswer;
+  /** The person was asked about it a moment ago, with the label. */ skippedKind: boolean;
   onEdit(): void; onRetake(): void; /** The entry is in the diary. */ onLogged(): void;
 }) {
   const { api, profile } = useSession();
@@ -33,7 +35,8 @@ export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortio
   const t = labelCopy[language];
   const [open, setOpen] = useState(false);
   // Once, so that the question stays in place after its answer.
-  const [asksKind] = useState(() => view.owned && (kindAnswer.isOpen || draftKind(view.kind).role === null) && suggestionsOn(client));
+  const [asksKind] = useState(() => view.owned && !skippedKind && suggestionsOn(client)
+    && (kindAnswer.isOpen || draftKind(view.kind).role === null));
 
   const { nutrients, portion: info } = view;
   // Corrected numbers may be for something else, for which not every kind can be worked out.

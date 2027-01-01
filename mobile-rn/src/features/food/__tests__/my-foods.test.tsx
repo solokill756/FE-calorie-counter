@@ -560,6 +560,17 @@ describe('the food form', () => {
       expect(router.back).not.toHaveBeenCalled();
     });
 
+    test('comes below the numbers, so that no field moves when it arrives', async () => {
+      suggest();
+      answerLabel(() => label(null));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      const text = JSON.stringify(screen.toJSON());
+      const places = ['Protein (g)', foodCopy.en.food.more, t.question, t.editWarning].map((part) => text.indexOf(part));
+      expect(places).not.toContain(-1);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+    });
+
     test('shows the stored answer, also a refusal, and it can be changed', async () => {
       suggest();
       answerLabel(() => label({ ...protein, role: 'none', by: 'person' }));

@@ -565,6 +565,33 @@ describe('the kind of food', () => {
     expect(screen.getByText(t.kind.missing)).toBeOnTheScreen();
   });
 
+  test('a question that was skipped with the label is not asked again on its result, but when the food is opened anew', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, kind: null });
+    await open('vi');
+    await readLabel('vi');
+    expect(screen.getByText(t.kind.question)).toBeOnTheScreen();
+    await confirm('vi');
+    await screen.findByText(t.checkOriginal);
+    expect(creates()[0].body).toMatchObject({ kind: null });
+    expect(screen.queryByText(t.kind.question)).toBeNull();
+    screen.unmount();
+
+    answers.find = () => stored({ barcode: code });
+    await open('vi');
+    await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    expect(await screen.findByText(t.kind.question)).toBeOnTheScreen();
+  });
+
+  test('a question that was not seen with the label is asked on its result', async () => {
+    await open('vi');
+    await readLabel('vi');
+    await act(async () => { suggest(); });
+    await confirm('vi');
+    await screen.findByText(t.checkOriginal);
+    expect(screen.getByText(t.kind.question)).toBeOnTheScreen();
+  });
+
   describe('said on the result', () => {
     const failure = new ApiError(500, 'server text');
     const kinds = () => sent('api/food-labels/41/kind', 'PUT').map(({ body }) => body?.kind);
