@@ -10,7 +10,11 @@ import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/fo
 import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
 import { Columns, FormPage } from '../../features/food/log-food-controls';
 import { savedUnit, SERVING } from '../../features/food/serving-unit';
+import { createLabelApi } from '../../features/labels/api';
+import { labelCopy } from '../../features/labels/copy';
+import { suggestionsOn } from '../../features/labels/kind';
 import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
+import { StoredKind } from '../../features/labels/stored-kind';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
 import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG, sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -57,6 +61,24 @@ const macros: readonly NutrientKey[] = ['proteinG', 'totalFatG', 'totalCarbohydr
 /** An empty field is unknown, which is not 0. */
 function amountOf(text: string) {
   return text.trim() ? Number(text.trim().replace(',', '.')) : undefined;
+}
+
+/** Only for a food with a label of this person. Without a barcode it cannot be opened in another place. */
+function ScannedKind({ foodId }: { foodId: number }) {
+  const { api } = useSession();
+  const client = useQueryClient();
+  const { language } = useLabelLanguage();
+  // Once, so that the question does not come or go while the person is here.
+  const [asks] = useState(() => suggestionsOn(client));
+  const { data: view } = useQuery({
+    queryKey: ['food-label', foodId], enabled: asks, queryFn: () => createLabelApi(api).findByFood(foodId),
+    // Kept only while open, so the next edit starts from the saved answer.
+    gcTime: 0,
+  });
+  return view ? <>
+    <StoredKind view={view} />
+    <Text style={styles.note}>{labelCopy[language].kind.editWarning}</Text>
+  </> : null;
 }
 
 function FoodForm({ value }: { value?: FoodDetails }) {
@@ -157,6 +179,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     }} />
     <Field label={t.name} placeholder={t.nameHint} value={draft.description} onChangeText={set('description')} />
     <Field label={t.brand} hint={copy.quick.optional} value={draft.brandName} onChangeText={set('brandName')} />
+    {saved && <ScannedKind foodId={saved.id} />}
     <Columns>
       <Field label={sizeLabel} keyboardType="decimal-pad" value={draft.servingSize} onChangeText={set('servingSize')} />
       <Field label={t.servingUnit} value={servingUnit} onChangeText={setTypedUnit} />

@@ -490,6 +490,27 @@ describe('the kind of food', () => {
     expect(screen.queryByText(t.kind.empty)).toBeNull();
   });
 
+  test.each([
+    ['corrected numbers', () => press(t.result.edit)],
+    ['new photos', async () => { await press(t.result.retake); await readAgain(); }],
+  ])('%s keep the kind that was answered on the result', async (_name, change) => {
+    suggest();
+    answers.find = () => stored({ barcode: code });
+    answers.read = () => ({ ...reading, kind: protein });
+    await open('vi');
+    await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    await choose('Canh, súp');
+    await choose('Có rau');
+    // In place, so that it can be corrected.
+    expect(radio('Có rau')).toBeChecked();
+    await change();
+    expect(radio('Canh, súp')).toBeChecked();
+    expect(radio('Có rau')).toBeChecked();
+    await confirm('vi');
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
+  });
+
   test('a stored kind this app does not know gives way to a guess', async () => {
     suggest();
     answers.read = () => ({ ...reading, kind: protein });

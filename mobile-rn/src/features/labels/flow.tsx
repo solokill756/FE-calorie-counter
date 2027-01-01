@@ -42,7 +42,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   const [draft, setDraft] = useState<LabelDraft>();
   /** The draft is made from `view`, not from photos. */
   const [editing, setEditing] = useState(false);
-  /** What is stored on the server. */
+  /** What is stored on the server, with what the person just said about its kind. */
   const [view, setView] = useState<LabelView>();
   // Here, so that they stay while the numbers are corrected.
   const [meal, setMeal] = useState(initialMeal);
@@ -194,6 +194,8 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       onSave={submit} />}
     {step === 'result' && view && <ResultStep view={view} date={date} meal={meal} changeMeal={setMeal}
       portion={portion} changePortion={setPortion} onLogged={onLogged}
+      // So that correcting the numbers or new photos do not empty it again.
+      onKind={(kind) => setView({ ...view, kind })}
       onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(draftFromView(view, language)); setEditing(true); setStep('check'); }}
       onRetake={() => {
         read.reset();

@@ -67,9 +67,9 @@ async function allPages<T extends { id: number }>(load: (page: number) => Promis
   }
 }
 
-/** After a food or a saved meal was created, changed or deleted. */
+/** After a food or a saved meal was created, changed or deleted. The next meal may be made of such a food. */
 export async function refreshFoods(client: QueryClient) {
-  const keys = [['foods'], ['meals'], ['recent-foods']];
+  const keys = [['foods'], ['meals'], ['recent-foods'], ['meal-suggestion']];
   // A list asked for before the change must not arrive after it.
   await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });

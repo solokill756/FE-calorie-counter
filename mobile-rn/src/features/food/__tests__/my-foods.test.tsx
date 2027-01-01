@@ -11,6 +11,7 @@ import { uiCopy } from '../../../components/ui-copy';
 import { ApiError } from '../../../lib/api-client';
 import { pickImage, uploadImage } from '../../../lib/media-upload';
 import { todayCopy } from '../../diary/today-copy';
+import { labelCopy } from '../../labels/copy';
 import { foodCopy } from '../food-copy';
 
 type Options = { method?: string; body?: Record<string, unknown>; query?: Record<string, unknown> };
@@ -212,6 +213,15 @@ describe('the Mine tab', () => {
     await act(async () => { buttons?.[1].onPress?.(); buttons?.[1].onPress?.(); });
     await riceGone();
     expect(sent('DELETE')).toHaveLength(1);
+  });
+
+  test('a deleted food leaves the suggestion', async () => {
+    client.setQueryData(['meal-suggestion', 1], { state: 'meal' });
+    await openMine();
+    press('Delete food: Rice, Akita');
+    confirm();
+    await riceGone();
+    expect(client.getQueryState(['meal-suggestion', 1])?.isInvalidated).toBe(true);
   });
 
   test('treats a food that is already gone as deleted', async () => {
@@ -510,6 +520,99 @@ describe('the food form', () => {
     await settle();
     show(<MyFood />, { edit: '1' });
     expect((await screen.findByLabelText('Protein (g)')).props.value).toBe('3');
+  });
+
+  test('a changed food leaves the suggestion', async () => {
+    client.setQueryData(['meal-suggestion', 1], { state: 'done_today' });
+    serve((path) => { if (path === 'api/food-labels/1') throw new ApiError(404, 'Not found'); });
+    show(<MyFood />, { edit: '1' });
+    fireEvent.changeText(await screen.findByLabelText('Protein (g)'), '3');
+    await savedBody('PUT');
+    expect(client.getQueryState(['meal-suggestion', 1])?.isInvalidated).toBe(true);
+  });
+
+  describe('of a food that was scanned', () => {
+    const t = labelCopy.en.kind;
+    const protein = { role: 'protein', style: 'other', hasVegetables: false };
+    const label = (kind: object | null) => ({ foodId: 1, owned: true, kind });
+    const labelPath = 'api/food-labels/1';
+    const radio = (name: string) => screen.getByRole('radio', { name });
+    const asked = () => mockRequest.mock.calls.filter(([path]) => path.startsWith('api/food-labels'));
+    const suggest = (state = 'meal') => client.setQueryData(['meal-suggestion', 1], { state });
+    const answerLabel = (answer: () => unknown) => serve((path) => {
+      if (path === labelPath) return answer();
+      return path === `${labelPath}/kind` ? {} : undefined;
+    });
+
+    test('editing a scanned food asks for its kind and warns about its numbers', async () => {
+      suggest();
+      answerLabel(() => label(null));
+      show(<MyFood />, { edit: '1' });
+      expect(await screen.findByRole('header', { name: t.question })).toBeOnTheScreen();
+      expect(screen.getByText(t.editWarning)).toBeOnTheScreen();
+      expect(screen.getByText(t.empty)).toBeOnTheScreen();
+      fireEvent.press(radio(t.roles.protein));
+      await waitFor(() => expect(sent('PUT').map(([path, options]) => [path, options.body]))
+        .toEqual([[`${labelPath}/kind`, { kind: protein }]]));
+      expect(radio(t.roles.protein)).toBeChecked();
+      await waitFor(() => expect(client.getQueryState(['meal-suggestion', 1])?.isInvalidated).toBe(true));
+      // The form is still open, with what was typed.
+      expect(router.back).not.toHaveBeenCalled();
+    });
+
+    test('shows the stored answer, also a refusal, and it can be changed', async () => {
+      suggest();
+      answerLabel(() => label({ ...protein, role: 'none', by: 'person' }));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      expect(radio(t.none)).toBeChecked();
+      expect(sent('PUT')).toHaveLength(0);
+      fireEvent.press(radio(t.roles.protein));
+      await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+      expect(radio(t.none)).not.toBeChecked();
+    });
+
+    test('opened again, it shows the answer that was saved', async () => {
+      suggest();
+      let kind: object | null = null;
+      answerLabel(() => label(kind));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      screen.unmount();
+      await settle();
+      kind = { ...protein, by: 'person' };
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      expect(radio(t.roles.protein)).toBeChecked();
+    });
+
+    test.each<[string, () => unknown]>([
+      ['a food that was typed in', () => { throw new ApiError(404, 'Not found'); }],
+      ['a label that cannot be read', () => { throw new Error('Network request failed'); }],
+      ['a label that is still loading', () => new Promise(() => undefined)],
+    ])('editing %s asks nothing', async (_name, answer) => {
+      suggest();
+      answerLabel(answer);
+      show(<MyFood />, { edit: '1' });
+      await screen.findByLabelText('Protein (g)');
+      await settle();
+      expect(asked()).toHaveLength(1);
+      expect(screen.queryByText(t.question)).toBeNull();
+      expect(screen.queryByText(t.editWarning)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByLabelText('Loading')).toBeNull();
+    });
+
+    test.each([
+      ['while suggestions are off', { edit: '1' }, 'off'], ['before a suggestion was read', { edit: '1' }, undefined],
+      ['for a new food', { edit: 'new' }, 'meal'],
+    ])('reads no label %s', async (_name, params, state) => {
+      if (state) suggest(state);
+      show(<MyFood />, params);
+      await screen.findByLabelText('Protein (g)');
+      await settle();
+      expect(asked()).toHaveLength(0);
+    });
   });
 
   test('says so when the food cannot be loaded', async () => {
