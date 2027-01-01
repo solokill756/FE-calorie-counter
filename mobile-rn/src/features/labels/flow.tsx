@@ -13,7 +13,7 @@ import { BarcodeStep } from './barcode-step';
 import { CheckStep } from './check-step';
 import { labelCopy, labelErrorText } from './copy';
 import { draftFrom, draftFromView, keepCorrections, keepIngredients, type LabelDraft } from './draft';
-import { draftKind } from './kind';
+import { draftKind, suggestionsOn } from './kind';
 import { useLabelLanguage } from './language';
 import { MAX_PHOTOS, PhotoStep } from './photo-step';
 import { forgetPhoto } from './photos';
@@ -47,6 +47,8 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   // Here, so that they stay while the numbers are corrected.
   const [meal, setMeal] = useState(initialMeal);
   const [portion, setPortion] = useState<Portion>();
+  /** Once on, it stays on: an answer must not be lost when the suggestion is no longer in memory. */
+  const [asksKind, setAsksKind] = useState(() => suggestionsOn(client));
 
   // An answer that comes after the person went on must not take them back.
   const lookup = useRef(0);
@@ -66,6 +68,11 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     setDraft(undefined);
     setEditing(false);
     setPortion(undefined);
+  }
+  function toCheck() {
+    // Only on the way there, so that the question does not come up while the person compares the numbers.
+    if (suggestionsOn(client)) setAsksKind(true);
+    setStep('check');
   }
   function toPhotos(code: string | null, unknown: boolean) {
     // Photos of another product.
@@ -106,7 +113,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       const next = keepCorrections(draft, known?.by === 'person' ? { ...fresh, kind: known } : fresh, language);
       setDraft(view ? keepIngredients(view, next) : next);
       setReadFrom(sent);
-      setStep('check');
+      toCheck();
     },
     onSettled: (_answer, _error, { run }) => { if (reading.current === run) reading.current = undefined; },
   });
@@ -181,13 +188,13 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     {step === 'photos' && <PhotoStep photos={photos} change={setPhotos} newCode={newCode} reading={read.isPending}
       error={read.isError ? labelErrorText(language, read.error, 'read') : undefined}
       alreadyRead={Boolean(draft) && readFrom === photos}
-      onRead={() => { if (draft && readFrom === photos) setStep('check'); else startReading(); }}
+      onRead={() => { if (draft && readFrom === photos) toCheck(); else startReading(); }}
       onStop={stopReading}
       onTypeIn={() => {
         setDraft(draft ?? (view ? draftFromView(view, language) : draftFrom(null, language, barcode)));
-        setStep('check');
+        toCheck();
       }} />}
-    {step === 'check' && draft && <CheckStep draft={draft} change={setDraft} photos={photos} saving={save.isPending}
+    {step === 'check' && draft && <CheckStep draft={draft} change={setDraft} photos={photos} saving={save.isPending} asksKind={asksKind}
       error={save.isError ? labelErrorText(language, save.error, 'save') : undefined}
       // Photos of a stored label are gone, and one more alone would not show all of it.
       onMorePhotos={photos.length > 0 && photos.length < MAX_PHOTOS ? () => { setEditing(false); setStep('photos'); } : undefined}
@@ -196,7 +203,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       portion={portion} changePortion={setPortion} onLogged={onLogged}
       // So that correcting the numbers or new photos do not empty it again.
       onKind={(kind) => setView({ ...view, kind })}
-      onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(draftFromView(view, language)); setEditing(true); setStep('check'); }}
+      onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(draftFromView(view, language)); setEditing(true); toCheck(); }}
       onRetake={() => {
         read.reset();
         startOver();

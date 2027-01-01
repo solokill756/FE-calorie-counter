@@ -1,5 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Action, Body, Field, Message, SectionTitle, Text } from '../../components/ui';
 import { todayCopy } from '../diary/today-copy';
@@ -12,7 +10,6 @@ import {
   amountFields, draftInput, energyMismatch, hasIngredients, invalidFields, mainFields, nutrientFieldsOf, unitOf,
   type LabelDraft, type NumberField,
 } from './draft';
-import { suggestionsOn } from './kind';
 import { KindQuestion } from './kind-question';
 import { LabelPhotoView } from './label-photo';
 import { useLabelLanguage } from './language';
@@ -20,13 +17,15 @@ import type { AllergenHit, SaveLabelInput } from './types';
 
 const basisKinds = ['package', 'serving', '100g', '100ml'] as const;
 
-export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, onSave }: {
+export function CheckStep({ draft, change, photos, saving, error, asksKind, onMorePhotos, onSave }: {
   draft: LabelDraft;
   change(draft: LabelDraft): void;
   photos: LabelPhoto[];
   saving: boolean;
   /** Already in the chosen language. */
   error?: string;
+  /** Without it the kind of food is neither asked for nor saved. */
+  asksKind: boolean;
   /** Left out when no photo can be added. */
   onMorePhotos?(): void;
   onSave(input: SaveLabelInput): void;
@@ -34,9 +33,6 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
   const { language } = useLabelLanguage();
   const t = labelCopy[language];
   const { width } = useWindowDimensions();
-  const client = useQueryClient();
-  // Once, so that the question does not come or go while the person is here.
-  const [asksKind] = useState(() => suggestionsOn(client));
   const { reading, source, basisKind } = draft;
   const ingredients = hasIngredients(draft);
   const translation = { vi: reading.ingredientsVi, ja: '', en: reading.ingredientsEn }[language].trim();

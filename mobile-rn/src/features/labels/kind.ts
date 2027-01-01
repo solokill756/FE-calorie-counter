@@ -35,8 +35,8 @@ export function savedKind(kind: DraftKind): SavedKind | null {
 }
 
 /**
- * Whether this person gets suggestions, from what was read before; it asks no server. An older server has no suggestions,
- * and would refuse a label with a kind.
+ * Whether this person gets suggestions, from what was read before; it asks no server. Without them a kind is neither asked
+ * for nor sent. A server that does not know the kind refuses the whole label, so one that does is released before this app.
  */
 export function suggestionsOn(client: QueryClient): boolean {
   return client.getQueriesData<MealSuggestionResponse>({ queryKey: ['meal-suggestion'] })

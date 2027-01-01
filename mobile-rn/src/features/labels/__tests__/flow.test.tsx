@@ -465,6 +465,43 @@ describe('the kind of food', () => {
     expect(creates()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
   });
 
+  test('an answer stays through more photos when the suggestion is no longer in memory', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, ingredientsJa: '', kind: null });
+    await open('vi');
+    await readLabel('vi');
+    await choose('Canh, súp');
+    await choose('Có rau');
+    await press(t.check.morePhotos);
+    client.removeQueries({ queryKey: ['meal-suggestion'] });
+    answers.read = () => ({ ...reading, kind: protein });
+    await readAgain();
+    expect(radio('Canh, súp')).toBeChecked();
+    expect(radio('Có rau')).toBeChecked();
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
+  });
+
+  test('is asked when the suggestion was read while the photos were taken', async () => {
+    await open('vi');
+    suggest();
+    await readLabel('vi');
+    expect(screen.getByText(t.kind.question)).toBeOnTheScreen();
+  });
+
+  test('does not come up while the person compares the numbers', async () => {
+    answers.read = () => ({ ...reading, kind: rice });
+    await open('vi');
+    await readLabel('vi');
+    await act(async () => { suggest(); });
+    fireEvent.changeText(screen.getByLabelText(/^Muối/), '1,3');
+    expect(screen.queryByText(t.kind.question)).toBeNull();
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).not.toHaveProperty('kind');
+  });
+
   test('new photos of a stored label keep the kind the person chose', async () => {
     suggest();
     answers.read = () => ({ ...reading, kind: protein });

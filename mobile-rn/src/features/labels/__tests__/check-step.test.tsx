@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { CheckStep } from '../check-step';
@@ -30,9 +29,7 @@ const reading: LabelReading = {
 };
 const unread = { ...reading.nutrients, calories: null, proteinG: null, fatG: null, carbsG: null, saltG: null };
 const onSave = jest.fn();
-let client: QueryClient;
-/** As after Today has read a suggestion. */
-const suggest = (state = 'meal') => client.setQueryData(['meal-suggestion', 1, '2026-12-28', 'lunch', 'vi'], { state });
+let asksKind: boolean;
 
 async function show(change: Partial<LabelReading> = {}, language: LabelLanguage = 'vi', onMorePhotos?: () => void) {
   await AsyncStorage.setItem('label-language', language);
@@ -40,10 +37,10 @@ async function show(change: Partial<LabelReading> = {}, language: LabelLanguage 
   const first = draftFrom({ ...reading, ...change }, language, null);
   function Wrapper() {
     const [draft, setDraft] = useState(first);
-    return <CheckStep draft={draft} change={setDraft} saving={false} onSave={onSave} onMorePhotos={onMorePhotos}
+    return <CheckStep draft={draft} change={setDraft} saving={false} onSave={onSave} onMorePhotos={onMorePhotos} asksKind={asksKind}
       photos={[{ uri: 'file:///a.jpg', name: 'label.jpg', type: 'image/jpeg' }]} />;
   }
-  render(<QueryClientProvider client={client}><Wrapper /></QueryClientProvider>);
+  render(<Wrapper />);
   await act(async () => undefined);
 }
 
@@ -57,7 +54,7 @@ function save() {
 
 beforeEach(() => {
   onSave.mockReset();
-  client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  asksKind = false;
 });
 
 test('shows the photo, what was read and where to find it on the label', async () => {
@@ -147,7 +144,7 @@ test('says what was not read and offers more photos', async () => {
 });
 
 test('has no Latin letters in Japanese but units and AI', async () => {
-  suggest();
+  asksKind = true;
   await show({ kind: { role: 'full_meal', style: 'noodle', hasVegetables: false } }, 'ja');
   const shown = JSON.stringify(screen.toJSON(), (key, value) => (key === 'props' ? undefined : value));
   const texts: string[] = [];
@@ -167,15 +164,14 @@ describe('the kind of food', () => {
   const noIngredients = { ingredientsJa: '' };
   const cupNoodles = { role: 'full_meal', style: 'noodle', hasVegetables: false } as const;
 
-  test.each([undefined, 'off', 'ineligible'])('asks nothing while the suggestions are %s', async (state) => {
-    if (state) suggest(state);
+  test('is neither asked nor saved when the flow does not want it', async () => {
     await show({ ...noIngredients, kind: cupNoodles });
     expect(screen.queryByText(t.question)).toBeNull();
     expect(save()).not.toHaveProperty('kind');
   });
 
   test('shows the guess chosen, and saves it as a guess', async () => {
-    suggest();
+    asksKind = true;
     await show({ ...noIngredients, kind: cupNoodles });
     expect(screen.getByRole('header', { name: 'Món này là gì trong bữa ăn?' })).toBeOnTheScreen();
     for (const name of ['Món trọn bữa (cơm hộp, bánh mì kẹp, mì ly)', 'Mì, bún, phở', 'Không có rau']) {
@@ -187,7 +183,7 @@ describe('the kind of food', () => {
   });
 
   test('saves the choice of the person', async () => {
-    suggest('none');
+    asksKind = true;
     await show({ ...noIngredients, kind: cupNoodles });
     answer('Rau, salad');
     expect(radio('Rau, salad')).toBeChecked();
@@ -198,7 +194,7 @@ describe('the kind of food', () => {
   });
 
   test('a tap on what was guessed makes it the choice of the person', async () => {
-    suggest();
+    asksKind = true;
     await show({ ...noIngredients, kind: cupNoodles });
     answer(t.roles.full_meal);
     expect(radio('Mì, bún, phở')).toBeChecked();
@@ -207,7 +203,7 @@ describe('the kind of food', () => {
   });
 
   test('can be skipped', async () => {
-    suggest('done_today');
+    asksKind = true;
     await show({ ...noIngredients, kind: null });
     expect(lines()).toEqual([t.empty]);
     for (const name of [...Object.values(t.roles), t.none]) expect(radio(name)).not.toBeChecked();
@@ -216,7 +212,7 @@ describe('the kind of food', () => {
   });
 
   test('a half answered question is saved as empty', async () => {
-    suggest();
+    asksKind = true;
     await show({ ...noIngredients, kind: null });
     answer('Canh, súp');
     expect(lines()).toEqual([t.missing]);
@@ -227,7 +223,7 @@ describe('the kind of food', () => {
   });
 
   test('asks which staple, and forgets it with another role', async () => {
-    suggest();
+    asksKind = true;
     await show({ ...noIngredients, kind: null });
     answer('Cơm, bánh mì, mì');
     expect(screen.getByText('Loại nào?')).toBeOnTheScreen();
@@ -254,7 +250,7 @@ describe('the kind of food', () => {
   });
 
   test('"something else" is an answer of its own', async () => {
-    suggest();
+    asksKind = true;
     await show({ ...noIngredients, kind: cupNoodles });
     answer('Món khác, đừng gợi ý');
     expect(radio(t.none)).toBeChecked();

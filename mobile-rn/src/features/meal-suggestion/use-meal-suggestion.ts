@@ -46,6 +46,8 @@ export function useMealSuggestion() {
     queryKey,
     queryFn: () => createSuggestionApi(api).get(language),
     enabled: ready && userId !== undefined,
+    // The scan of a label looks here whether there are suggestions, also long after the card left the screen.
+    gcTime: Infinity,
   });
   /** The person's own choice, for the suggestion with this `id`. */
   const [chosen, setChosen] = useState<{ id: number; key: string }>();
