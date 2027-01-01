@@ -161,6 +161,35 @@ test('a name that is the same in both languages stands once', async () => {
   expect(screen.getByText('ツナたまごサラダ')).toBeOnTheScreen();
 });
 
+describe('a food that the person scanned', () => {
+  const scanned = { ...salad, code: 'SCAN:2', scanned: true };
+  const withScan = { ...lunch, options: [{ ...mealA, items: [mealA.items[0], scanned, ...mealA.items.slice(2)] }, mealB] };
+
+  test.each<[LabelLanguage, string]>([
+    ['vi', 'món bạn đã quét'], ['ja', '読み取った食品'], ['en', 'you scanned this'],
+  ])('marks a scanned food in %s', async (language, mark) => {
+    mockLanguage = { language, ready: true };
+    get.mockResolvedValue(withScan);
+    await show();
+    expect(screen.getAllByText(mark, { includeHiddenElements: true })).toHaveLength(1);
+
+    get.mockResolvedValue(lunch);
+    await readAgain();
+    expect(screen.getByText(language === 'ja' ? salad.nameJa : salad.name)).toBeOnTheScreen();
+    expect(screen.queryByText(mark, { includeHiddenElements: true })).toBeNull();
+  });
+
+  test('reads the mark together with the name', async () => {
+    get.mockResolvedValue(withScan);
+    await show();
+    expect(screen.getByLabelText('Salad cá ngừ trứng, món bạn đã quét')).toBeOnTheScreen();
+    // Not once more as a loose word, and the other names stay as they are.
+    expect(screen.queryByText('món bạn đã quét')).toBeNull();
+    expect(screen.getAllByLabelText(/món bạn đã quét/)).toHaveLength(1);
+    expect(screen.getByText('ツナたまごサラダ')).toHaveProp('accessibilityLanguage', 'ja');
+  });
+});
+
 test('says which of its notes apply', async () => {
   get.mockResolvedValue({ ...lunch, notes: { saltUnknown: true, saturatedFatUnknown: true, checkLabels: true } });
   await show();
