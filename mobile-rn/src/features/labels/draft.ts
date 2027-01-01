@@ -1,5 +1,5 @@
 import { typedNumber } from '../diary/today-copy';
-import { noKind, savedKind, type DraftKind } from './kind';
+import { draftKind, savedKind, type DraftKind } from './kind';
 import type { LabelLanguage } from './language';
 import type { LabelBasis, LabelNutrients, LabelReading, LabelView, SaveLabelInput } from './types';
 
@@ -60,14 +60,14 @@ export function draftFrom(reading: LabelReading | null, language: LabelLanguage,
     fields: Object.fromEntries(typed) as LabelDraft['fields'],
     storedIngredients: false,
     ingredientsConfirmed: null,
-    kind: label.kind ? { ...label.kind, by: 'ai' } : noKind,
+    kind: draftKind(label.kind && { ...label.kind, by: 'ai' }),
   };
 }
 
 export function draftFromView(view: LabelView, language: LabelLanguage): LabelDraft {
   return {
-    ...draftFrom(view, language, view.barcode), source: view.source, storedIngredients: true, ingredientsConfirmed: view.ingredientsConfirmed,
-    kind: view.kind ?? noKind,
+    ...draftFrom({ ...view, kind: null }, language, view.barcode), source: view.source, storedIngredients: true,
+    ingredientsConfirmed: view.ingredientsConfirmed, kind: draftKind(view.kind),
   };
 }
 

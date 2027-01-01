@@ -253,13 +253,15 @@ describe('the kind of food', () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  test('"something else" is an answer, and stores no kind', async () => {
+  test('"something else" is an answer of its own', async () => {
     suggest();
     await show({ ...noIngredients, kind: cupNoodles });
     answer('Món khác, đừng gợi ý');
     expect(radio(t.none)).toBeChecked();
     expect(radio(t.roles.full_meal)).not.toBeChecked();
-    expect(lines()).toEqual([t.empty]);
-    expect(save().kind).toBeNull();
+    expect(screen.queryByText(t.style)).toBeNull();
+    expect(screen.queryByText(t.vegetables)).toBeNull();
+    expect(lines()).toEqual([]);
+    expect(save().kind).toEqual({ role: 'none', style: 'other', hasVegetables: false, by: 'person' });
   });
 });

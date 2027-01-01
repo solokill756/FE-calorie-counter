@@ -13,6 +13,7 @@ import { BarcodeStep } from './barcode-step';
 import { CheckStep } from './check-step';
 import { labelCopy, labelErrorText } from './copy';
 import { draftFrom, draftFromView, keepCorrections, keepIngredients, type LabelDraft } from './draft';
+import { draftKind } from './kind';
 import { useLabelLanguage } from './language';
 import { MAX_PHOTOS, PhotoStep } from './photo-step';
 import { forgetPhoto } from './photos';
@@ -101,8 +102,8 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       if (run.signal.aborted) return;
       const fresh = draftFrom(answer, language, barcode);
       // The first reading of new photos: what the person once said about this food still counts more than a guess.
-      const chosen = !draft && view?.owned && view.kind?.by === 'person' ? view.kind : undefined;
-      const next = keepCorrections(draft, chosen ? { ...fresh, kind: chosen } : fresh, language);
+      const known = !draft && view?.owned ? draftKind(view.kind) : undefined;
+      const next = keepCorrections(draft, known?.by === 'person' ? { ...fresh, kind: known } : fresh, language);
       setDraft(view ? keepIngredients(view, next) : next);
       setReadFrom(sent);
       setStep('check');

@@ -36,7 +36,8 @@ export type ShopItemStyle = 'rice' | 'bread' | 'noodle' | 'other';
 
 /** What the food is in a meal. It is only used to suggest meals. */
 export type FoodKind = { role: ShopItemRole; style: ShopItemStyle; hasVegetables: boolean };
-export type SavedKind = FoodKind & { by: 'ai' | 'person' };
+/** `none`: the person does not want it suggested. The AI never says so. */
+export type SavedKind = Omit<FoodKind, 'role'> & { role: ShopItemRole | 'none'; by: 'ai' | 'person' };
 
 export type LabelReading = {
   nameJa: string; nameVi: string; nameEn: string; brand: string;
@@ -56,7 +57,7 @@ export type SaveLabelInput = Omit<LabelReading, 'kind'> & {
   ingredientsConfirmed: boolean;
   barcode: string | null;
   source: 'ai' | 'manual';
-  /** Left out, the stored one stays. `null` empties it. */
+  /** Left out, the stored one stays. `null`: not answered. */
   kind?: SavedKind | null;
 };
 

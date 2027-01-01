@@ -104,6 +104,16 @@ test.each([undefined, null])('a reading or a stored label with the kind %s has n
   expect(draftInput(draftFrom({ ...reading, kind }, 'vi', null), 'vi', true)).toHaveProperty('kind', null);
 });
 
+test.each(['none', 'dessert'])('a reading with the role "%s" has no kind', (role) => {
+  expect(draftFrom({ ...reading, kind: { ...rice, role: role as 'starch' } }, 'vi', null).kind).toEqual(noKind);
+});
+
+test('a stored refusal opens as one, and a stored role that is not known as no answer', () => {
+  const refused = { role: 'none', style: 'other', hasVegetables: false, by: 'person' } as const;
+  expect(draftInput(draftFromView({ ...view, kind: refused }, 'vi'), 'vi', true)).toHaveProperty('kind', refused);
+  expect(draftFromView({ ...view, kind: { ...refused, role: 'dessert' as 'soup' } }, 'vi').kind).toEqual(noKind);
+});
+
 test('a typed label starts without a kind', () => expect(draftFrom(null, 'vi', null).kind).toEqual(noKind));
 
 test.each(['ai', 'person'] as const)('a stored kind stays the one of: %s', (by) => {
@@ -112,7 +122,7 @@ test.each(['ai', 'person'] as const)('a stored kind stays the one of: %s', (by) 
 
 test.each<[string, DraftKind, 'old' | 'new']>([
   ['a choice stays', { role: 'soup', style: null, hasVegetables: true, by: 'person' }, 'old'],
-  ['"something else" stays', { ...noKind, by: 'person' }, 'old'],
+  ['a refusal stays', { ...noKind, role: 'none', by: 'person' }, 'old'],
   ['a guess gives way', { role: 'protein', style: 'other', hasVegetables: false, by: 'ai' }, 'new'],
   ['an open question gives way', noKind, 'new'],
 ])('with a new reading %s', (_name, kind, kept) => {

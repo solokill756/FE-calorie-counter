@@ -36,7 +36,7 @@ type LabelCopy = {
   /** What the food is in a meal. */
   kind: {
     question: string; guessed: string; empty: string; missing: string; roles: Record<ShopItemRole, string>;
-    /** No kind: the food is not suggested. */
+    /** The person does not want it suggested. */
     none: string;
     style: string; styles: Record<ShopItemStyle, string>; vegetables: string; withVegetables: string; withoutVegetables: string;
     scanned: string; editWarning: string;

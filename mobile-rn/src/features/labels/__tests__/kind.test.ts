@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { labelCopy } from '../copy';
-import { noKind, savedKind, suggestionsOn, type DraftKind } from '../kind';
+import { draftKind, noKind, savedKind, suggestionsOn, type DraftKind } from '../kind';
+import type { SavedKind } from '../types';
 
 const kind = (change: Partial<DraftKind>): DraftKind => ({ ...noKind, by: 'person', ...change });
 
@@ -16,6 +17,27 @@ test.each<[Partial<DraftKind>, object]>([
 ])('saves %j', (change, saved) => {
   expect(savedKind(kind(change))).toEqual({ ...saved, by: 'person' });
   expect(savedKind(kind({ ...change, by: 'ai' }))).toEqual({ ...saved, by: 'ai' });
+});
+
+test('saves a refusal as an answer of its own', () => {
+  expect(savedKind(kind({ role: 'none' }))).toEqual({ role: 'none', style: 'other', hasVegetables: false, by: 'person' });
+});
+
+test.each<SavedKind>([
+  { role: 'soup', style: 'other', hasVegetables: true, by: 'ai' },
+  { role: 'starch', style: 'rice', hasVegetables: false, by: 'person' },
+  { role: 'none', style: 'other', hasVegetables: false, by: 'person' },
+])('opens the stored %j as it is', (stored) => {
+  expect(draftKind(stored)).toEqual(stored);
+  expect(savedKind(draftKind(stored))).toEqual(stored);
+});
+
+test.each([
+  undefined, null, { role: 'dessert', style: 'other', hasVegetables: false, by: 'person' },
+  // Only a person refuses a food, and only for themselves: the kind of someone else comes as a guess.
+  { role: 'none', style: 'other', hasVegetables: false, by: 'ai' },
+])('takes %j from the server as not answered', (stored) => {
+  expect(draftKind(stored as SavedKind)).toEqual(noKind);
 });
 
 test.each<Partial<DraftKind>>([

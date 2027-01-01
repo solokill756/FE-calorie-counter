@@ -2,10 +2,9 @@ import { StyleSheet, View } from 'react-native';
 import { SectionTitle, Text } from '../../components/ui';
 import { Choice, Choices, Hint } from '../profile/parts';
 import { labelCopy } from './copy';
-import { asksStyle, asksVegetables, noKind, savedKind, type DraftKind } from './kind';
+import { asksStyle, asksVegetables, noKind, roles, savedKind, type DraftKind } from './kind';
 import { useLabelLanguage } from './language';
 
-const roles = ['starch', 'protein', 'vegetable', 'fruit_dairy', 'soup', 'full_meal'] as const;
 const styleNames = ['rice', 'bread', 'noodle', 'other'] as const;
 
 /** What a food is in a meal. It can be left without an answer. */
@@ -17,6 +16,8 @@ export function KindQuestion({ kind, change, disabled }: {
   const { role, style, hasVegetables, by } = kind;
   const line = role === null ? t.empty : savedKind(kind) === null ? t.missing : by === 'ai' ? t.guessed : undefined;
   const answer = (part: Partial<DraftKind>) => change({ ...kind, ...part, by: 'person' });
+  // The answers below were about the other role.
+  const choose = (next: DraftKind['role']) => answer(role === next ? {} : { ...noKind, role: next });
 
   return <View style={styles.question}>
     <SectionTitle>{t.question}</SectionTitle>
@@ -24,9 +25,8 @@ export function KindQuestion({ kind, change, disabled }: {
     {line && <View accessibilityLiveRegion="polite"><Hint>{line}</Hint></View>}
     <Choices label={t.question}>
       {roles.map((one) => <Choice key={one} label={t.roles[one]} selected={role === one} disabled={disabled}
-        // The answers below were about the other role.
-        onPress={() => answer(role === one ? {} : { ...noKind, role: one })} />)}
-      <Choice label={t.none} selected={role === null && by === 'person'} disabled={disabled} onPress={() => answer(noKind)} />
+        onPress={() => choose(one)} />)}
+      <Choice label={t.none} selected={role === 'none'} disabled={disabled} onPress={() => choose('none')} />
     </Choices>
     {asksStyle(kind) && <>
       <Text style={styles.part}>{t.style}</Text>

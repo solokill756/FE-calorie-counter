@@ -4,13 +4,22 @@ import type { SavedKind, ShopItemRole, ShopItemStyle } from './types';
 
 /** What a food is in a meal, as far as it is answered. It is only used to suggest meals. */
 export type DraftKind = {
-  role: ShopItemRole | null;
+  /** `null`: not answered. `none`: the person does not want it suggested. */
+  role: SavedKind['role'] | null;
   style: ShopItemStyle | null;
   hasVegetables: boolean | null;
   by: 'ai' | 'person';
 };
 
 export const noKind: DraftKind = { role: null, style: null, hasVegetables: null, by: 'ai' };
+
+export const roles: readonly ShopItemRole[] = ['starch', 'protein', 'vegetable', 'fruit_dairy', 'soup', 'full_meal'];
+
+/** From what the server gives. A role that this app does not know is no answer, and only the person can refuse a food. */
+export function draftKind(kind: SavedKind | null | undefined): DraftKind {
+  const isAnswer = kind && (kind.role === 'none' ? kind.by === 'person' : roles.includes(kind.role));
+  return isAnswer ? kind : noKind;
+}
 
 /** Only a food with a staple in it is asked which one. */
 export const asksStyle = ({ role }: DraftKind) => role === 'starch' || role === 'full_meal';

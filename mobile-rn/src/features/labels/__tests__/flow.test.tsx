@@ -475,6 +475,28 @@ describe('the kind of food', () => {
     expect(changes()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
   });
 
+  test('a refused food stays refused: opened again, and with new photos', async () => {
+    const refused = { role: 'none', style: 'other', hasVegetables: false, by: 'person' } as const;
+    suggest();
+    answers.read = () => ({ ...reading, kind: protein });
+    await retake(stored({ barcode: code, kind: refused }));
+    expect(radio(t.kind.none)).toBeChecked();
+    expect(radio(t.kind.roles.protein)).not.toBeChecked();
+    await confirm('vi');
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0].body).toMatchObject({ kind: refused });
+    await press(t.result.edit);
+    expect(radio(t.kind.none)).toBeChecked();
+    expect(screen.queryByText(t.kind.empty)).toBeNull();
+  });
+
+  test('a stored kind this app does not know gives way to a guess', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, kind: protein });
+    await retake(stored({ barcode: code, kind: { ...soup, role: 'dessert' as 'soup', by: 'person' } }));
+    expect(radio(t.kind.roles.protein)).toBeChecked();
+  });
+
   test('a guess gives way to a newer guess', async () => {
     suggest();
     answers.read = () => ({ ...reading, ingredientsJa: '', kind: rice });
