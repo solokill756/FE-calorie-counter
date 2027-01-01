@@ -7,7 +7,7 @@ import { nutrientNames } from '../nutrition/nutrient-names';
 import type { AmountField, NumberField, NutrientField } from './draft';
 import type { LabelLanguage } from './language';
 import type { PortionKind } from './portions';
-import type { AllergenKey, AllergyStatus, LabelBasis, PortionInfo } from './types';
+import type { AllergenKey, AllergyStatus, LabelBasis, PortionInfo, ShopItemRole, ShopItemStyle } from './types';
 
 type LabelCopy = {
   scanLabel: string;
@@ -33,6 +33,16 @@ type LabelCopy = {
   confirmStored: string;
   /** Why the main button does not work yet. */
   needed: { name: string; energy: string; answer: string; amount: string };
+  /** What the food is in a meal. */
+  kind: {
+    question: string; guessed: string; empty: string; missing: string; roles: Record<ShopItemRole, string>;
+    /** The person does not want it suggested. */
+    none: string;
+    style: string; styles: Record<ShopItemStyle, string>; vegetables: string; withVegetables: string; withoutVegetables: string;
+    /** Names the answer: on the form of a food, whose other changes are not saved yet, "Saved" would say too much. */
+    saved: string;
+    scanned: string; editWarning: string;
+  };
   yes: string;
   no: string;
   matchesLabel: string;
@@ -113,6 +123,29 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
     needed: {
       name: 'Hãy nhập tên món.', energy: 'Hãy nhập năng lượng.', answer: 'Hãy trả lời Có hoặc Không về thành phần.',
       amount: 'Hãy nhập lượng ăn lớn hơn.',
+    },
+    kind: {
+      question: 'Món này là gì trong bữa ăn?',
+      guessed: 'AI đoán. Hãy đổi nếu chưa đúng.',
+      empty: 'Chọn để app gợi ý món này cho các bữa sau. Bỏ qua cũng được.',
+      missing: 'Còn một câu chưa chọn, nên app chưa gợi ý món này.',
+      roles: {
+        starch: 'Cơm, bánh mì, mì',
+        protein: 'Thịt, cá, trứng, đậu phụ',
+        vegetable: 'Rau, salad',
+        fruit_dairy: 'Trái cây, sữa',
+        soup: 'Canh, súp',
+        full_meal: 'Món trọn bữa (cơm hộp, bánh mì kẹp, mì ly)',
+      },
+      none: 'Món khác, đừng gợi ý',
+      style: 'Loại nào?',
+      styles: { rice: 'Cơm', bread: 'Bánh mì', noodle: 'Mì, bún, phở', other: 'Khác' },
+      vegetables: 'Có rau không?',
+      withVegetables: 'Có rau',
+      withoutVegetables: 'Không có rau',
+      saved: 'Đã lưu câu trả lời.',
+      scanned: 'món bạn đã quét',
+      editWarning: 'Sửa số hoặc đơn vị ở đây thì món không còn khớp nhãn, và app không gợi ý món này nữa. Muốn gợi ý lại, hãy quét lại nhãn.',
     },
     yes: 'Có',
     no: 'Không',
@@ -214,6 +247,29 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       name: '商品名を入力してください。', energy: 'エネルギーを入力してください。',
       answer: '原材料名の質問に「はい」か「いいえ」で答えてください。', amount: 'もう少し大きい量を入力してください。',
     },
+    kind: {
+      question: 'この食品は食事の中で何にあたりますか？',
+      guessed: 'AIの推測です。違う場合は選び直してください。',
+      empty: '選ぶと、今後の食事のおすすめに使われます。選ばなくてもかまいません。',
+      missing: '未選択の項目があるため、まだおすすめには使われません。',
+      roles: {
+        starch: '主食（ごはん・パン・麺）',
+        protein: '主菜（肉・魚・卵・豆腐）',
+        vegetable: '野菜・サラダ',
+        fruit_dairy: '果物・乳製品',
+        soup: '汁物・スープ',
+        full_meal: '一食になるもの（弁当・サンドイッチ・カップ麺）',
+      },
+      none: 'その他（おすすめに使わない）',
+      style: '主食の種類',
+      styles: { rice: 'ごはん', bread: 'パン', noodle: '麺', other: 'その他' },
+      vegetables: '野菜は入っていますか？',
+      withVegetables: '野菜あり',
+      withoutVegetables: '野菜なし',
+      saved: '回答を保存しました。',
+      scanned: '読み取った食品',
+      editWarning: 'ここで数値や単位を変えると表示と合わなくなり、おすすめに使われません。もう一度使うには、ラベルを読み取り直してください。',
+    },
     yes: 'はい',
     no: 'いいえ',
     matchesLabel: '表示と一致',
@@ -311,6 +367,29 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
     needed: {
       name: 'Enter the product name.', energy: 'Enter the energy.', answer: 'Answer Yes or No about the ingredients.',
       amount: 'Enter a larger amount.',
+    },
+    kind: {
+      question: 'What is this food in a meal?',
+      guessed: 'AI guessed this. Change it if it is wrong.',
+      empty: 'Choose one so that the app can suggest this food for later meals. You can also skip this.',
+      missing: 'One answer is still missing, so the app does not suggest this food yet.',
+      roles: {
+        starch: 'Rice, bread or noodles',
+        protein: 'Meat, fish, egg or tofu',
+        vegetable: 'Vegetables or salad',
+        fruit_dairy: 'Fruit or dairy',
+        soup: 'Soup',
+        full_meal: 'A whole meal (boxed meal, sandwich, cup noodles)',
+      },
+      none: 'Something else, do not suggest it',
+      style: 'Which kind?',
+      styles: { rice: 'Rice', bread: 'Bread', noodle: 'Noodles', other: 'Other' },
+      vegetables: 'Does it have vegetables?',
+      withVegetables: 'With vegetables',
+      withoutVegetables: 'No vegetables',
+      saved: 'Answer saved.',
+      scanned: 'you scanned this',
+      editWarning: 'If you change the numbers or the unit here, they no longer match the label and the app stops suggesting this food. Scan the label again to bring it back.',
     },
     yes: 'Yes',
     no: 'No',

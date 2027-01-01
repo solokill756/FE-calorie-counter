@@ -8,21 +8,24 @@ import type { LabelPhoto } from './api';
 import { fieldName, labelCopy, listed, nutrientUnitOf, printedNames } from './copy';
 import {
   amountFields, draftInput, energyMismatch, hasIngredients, invalidFields, mainFields, nutrientFieldsOf, unitOf,
-  type LabelDraft, type NumberField,
+  withBasis, type LabelDraft, type NumberField,
 } from './draft';
+import { KindQuestion } from './kind-question';
 import { LabelPhotoView } from './label-photo';
 import { useLabelLanguage } from './language';
 import type { AllergenHit, SaveLabelInput } from './types';
 
 const basisKinds = ['package', 'serving', '100g', '100ml'] as const;
 
-export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, onSave }: {
+export function CheckStep({ draft, change, photos, saving, error, asksKind, onMorePhotos, onSave }: {
   draft: LabelDraft;
   change(draft: LabelDraft): void;
   photos: LabelPhoto[];
   saving: boolean;
   /** Already in the chosen language. */
   error?: string;
+  /** Without it the kind of food is neither asked for nor saved. */
+  asksKind: boolean;
   /** Left out when no photo can be added. */
   onMorePhotos?(): void;
   onSave(input: SaveLabelInput): void;
@@ -39,7 +42,7 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
   ] : [];
   const question = draft.storedIngredients ? t.confirmStored : t.confirmIngredients;
   const invalid = invalidFields(draft);
-  const input = draftInput(draft, language);
+  const input = draftInput(draft, language, asksKind);
   const unanswered = ingredients && draft.ingredientsConfirmed === null;
   const type = (key: NumberField) => (text: string) => change({ ...draft, fields: { ...draft.fields, [key]: text } });
   const images = photos.map((photo, index) => <LabelPhotoView key={photo.uri} uri={photo.uri} number={index + 1}
@@ -69,12 +72,12 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
     <SectionTitle>{t.check.basis}</SectionTitle>
     <Choices label={t.check.basis}>
       {basisKinds.map((kind) => <Choice key={kind} label={t.check.basisKinds[kind]} selected={basisKind === kind}
-        onPress={() => change({ ...draft, basisKind: kind })} />)}
+        onPress={() => change(withBasis(draft, kind, language))} />)}
     </Choices>
     {(basisKind === 'package' || basisKind === 'serving') && <Pills label={t.check.unit} options={{ g: 'g', ml: 'ml' }}
       value={draft.amountUnit} onChange={(amountUnit) => change({ ...draft, amountUnit })} />}
     <Columns>
-      {amountFields(basisKind).map((key) => <Field key={key} keyboardType="decimal-pad" value={draft.fields[key]}
+      {amountFields(draft).map((key) => <Field key={key} keyboardType="decimal-pad" value={draft.fields[key]}
         onChangeText={type(key)}
         label={key === 'servingsPerPackage' ? fieldName(language, key)
           : withUnit(language, fieldName(language, key), unitOf(draft))} />)}
@@ -103,6 +106,7 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
           onPress={() => change({ ...draft, ingredientsConfirmed: answer })} />)}
       </Choices>
     </>}
+    {asksKind && <KindQuestion kind={draft.kind} disabled={saving} change={(kind) => change({ ...draft, kind })} />}
   </FormPage>;
 
   /** Each once; "may be present" only when no hit of it says more. */

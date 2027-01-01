@@ -1,4 +1,5 @@
 import { typedNumber } from '../diary/today-copy';
+import { draftKind, savedKind, type DraftKind } from './kind';
 import type { LabelLanguage } from './language';
 import type { LabelBasis, LabelNutrients, LabelReading, LabelView, SaveLabelInput } from './types';
 
@@ -25,6 +26,7 @@ export type LabelDraft = {
   storedIngredients: boolean;
   /** `null`: not answered yet. */
   ingredientsConfirmed: boolean | null;
+  kind: DraftKind;
 };
 
 const emptyReading: LabelReading = {
@@ -41,11 +43,19 @@ export function displayName(label: Pick<LabelReading, 'nameJa' | 'nameVi' | 'nam
   return [label[nameKeys[language]], label.nameJa, label.nameVi, label.nameEn].map((name) => name.trim()).find(Boolean) ?? '';
 }
 
+/**
+ * "1袋(1000g)当たり" is read as the amount that the numbers are for, and is how much the package holds too. Null when that
+ * was read by itself, or when the numbers are for something else. Without a unit it may be a count: "1袋(2枚)当たり".
+ */
+const packageAmountFrom = ({ kind, servingAmount, packageAmount, amountUnit }: LabelBasis) =>
+  (kind === 'package' && packageAmount === null && amountUnit !== null ? servingAmount || null : null);
+
 /** `reading` is null when the person types everything. */
 export function draftFrom(reading: LabelReading | null, language: LabelLanguage, barcode: string | null): LabelDraft {
   const label = reading ?? emptyReading;
   const { basis, nutrients } = label;
-  const { servingAmount, servingsPerPackage, packageAmount } = basis;
+  const { servingAmount, servingsPerPackage } = basis;
+  const packageAmount = basis.packageAmount ?? packageAmountFrom(basis);
   const typed = Object.entries({ ...nutrients, servingAmount, servingsPerPackage, packageAmount })
     .map(([key, value]) => [key, value === null ? '' : typedNumber(language, value)]);
   return {
@@ -58,13 +68,27 @@ export function draftFrom(reading: LabelReading | null, language: LabelLanguage,
     fields: Object.fromEntries(typed) as LabelDraft['fields'],
     storedIngredients: false,
     ingredientsConfirmed: null,
+    kind: draftKind(label.kind && { ...label.kind, by: 'ai' }),
   };
 }
 
 export function draftFromView(view: LabelView, language: LabelLanguage): LabelDraft {
   return {
-    ...draftFrom(view, language, view.barcode), source: view.source, storedIngredients: true, ingredientsConfirmed: view.ingredientsConfirmed,
+    ...draftFrom({ ...view, kind: null }, language, view.barcode), source: view.source, storedIngredients: true,
+    ingredientsConfirmed: view.ingredientsConfirmed, kind: draftKind(view.kind),
   };
+}
+
+/** With what the numbers are for, as the person chose it. An amount that only stood for the one that was read goes with that. */
+export function withBasis(draft: LabelDraft, basisKind: LabelBasis['kind'], language: LabelLanguage): LabelDraft {
+  const { reading: { basis }, fields } = draft;
+  const assumed = packageAmountFrom(basis);
+  const result = { ...draft, basisKind };
+  const [leaves, returns] = [draft.basisKind === basis.kind, basisKind === basis.kind];
+  if (assumed === null || leaves === returns) return result;
+  // One that the person typed stays.
+  if (typedValue(fields.packageAmount) !== (leaves ? assumed : null)) return result;
+  return { ...result, fields: { ...fields, packageAmount: leaves ? '' : typedNumber(language, assumed) } };
 }
 
 /**
@@ -73,16 +97,18 @@ export function draftFromView(view: LabelView, language: LabelLanguage): LabelDr
  */
 export function keepCorrections(old: LabelDraft | undefined, next: LabelDraft, language: LabelLanguage): LabelDraft {
   if (!old) return next;
-  const { name, basisKind, amountUnit, fields } = draftFrom(old.reading, language, null);
+  const before = draftFrom(old.reading, language, null);
+  const { name, basisKind, amountUnit } = before;
+  const { fields } = withBasis(before, old.basisKind, language);
   const result = {
-    ...next,
+    ...(old.basisKind === basisKind ? next : withBasis(next, old.basisKind, language)),
     name: old.name === name ? next.name : old.name,
-    basisKind: old.basisKind === basisKind ? next.basisKind : old.basisKind,
     amountUnit: old.amountUnit === amountUnit ? next.amountUnit : old.amountUnit,
+    kind: old.kind.by === 'person' ? old.kind : next.kind,
   };
   if (result.basisKind !== old.basisKind) return result;
   const corrected = Object.entries(old.fields).filter(([key, value]) => value !== fields[key as NumberField]);
-  return { ...result, fields: { ...next.fields, ...Object.fromEntries(corrected) } };
+  return { ...result, fields: { ...result.fields, ...Object.fromEntries(corrected) } };
 }
 
 /** New photos without the ingredients must not take known allergens away. The person is asked about them again. */
@@ -104,9 +130,10 @@ export function typedValue(text: string): number | null | undefined {
   return /^(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : undefined;
 }
 
-/** The amounts that belong to what the numbers are given for. */
-export function amountFields(kind: LabelBasis['kind']): AmountField[] {
-  return kind === 'serving' ? ['servingAmount', 'servingsPerPackage', 'packageAmount'] : ['packageAmount'];
+/** The amounts that belong to what the numbers are given for, and that the package holds several servings when that was read. */
+export function amountFields({ basisKind, reading }: LabelDraft): AmountField[] {
+  if (basisKind === 'serving') return ['servingAmount', 'servingsPerPackage', 'packageAmount'];
+  return (reading.basis.servingsPerPackage ?? 0) > 1 ? ['servingsPerPackage', 'packageAmount'] : ['packageAmount'];
 }
 
 /** The other nutrients only when they were read: what is not shown must not be saved unseen. */
@@ -115,21 +142,24 @@ export function nutrientFieldsOf({ reading }: LabelDraft): NutrientField[] {
 }
 
 export function invalidFields(draft: LabelDraft): NumberField[] {
-  return [...nutrientFieldsOf(draft), ...amountFields(draft.basisKind)].filter((key) => typedValue(draft.fields[key]) === undefined);
+  return [...nutrientFieldsOf(draft), ...amountFields(draft)].filter((key) => typedValue(draft.fields[key]) === undefined);
 }
 
 export const unitOf = ({ basisKind, amountUnit }: LabelDraft) =>
   (basisKind === '100g' ? 'g' : basisKind === '100ml' ? 'ml' : amountUnit);
 
-/** What to save, or null while something is missing or is no number. */
-export function draftInput(draft: LabelDraft, language: LabelLanguage): SaveLabelInput | null {
+/** What to save, or null while something is missing or is no number. `withKind`: the person was asked what the food is. */
+export function draftInput(draft: LabelDraft, language: LabelLanguage, withKind = false): SaveLabelInput | null {
   const { reading, basisKind: kind, fields, source, barcode } = draft;
   const name = draft.name.trim();
   if (!name || invalidFields(draft).length || typedValue(fields.calories) === null) return null;
-  const amounts = amountFields(kind);
+  const amounts = amountFields(draft);
   const amount = (key: AmountField) => (amounts.includes(key) ? typedValue(fields[key]) ?? null : null);
   const basis = {
-    kind, servingAmount: amount('servingAmount'), servingsPerPackage: amount('servingsPerPackage'),
+    kind, servingAmount: amount('servingAmount'),
+    // Without a field it is one serving or none, which says nothing about another basis.
+    servingsPerPackage: amounts.includes('servingsPerPackage') || kind !== reading.basis.kind ? amount('servingsPerPackage')
+      : reading.basis.servingsPerPackage,
     packageAmount: amount('packageAmount'),
   };
   const shown = nutrientFieldsOf(draft);
@@ -145,6 +175,7 @@ export function draftInput(draft: LabelDraft, language: LabelLanguage): SaveLabe
     nutrients, estimated, ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete,
     ingredientsConfirmed: hasIngredients(draft) && draft.ingredientsConfirmed === true,
     barcode, source,
+    ...(withKind && { kind: savedKind(draft.kind) }),
   };
 }
 

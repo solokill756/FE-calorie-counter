@@ -15,13 +15,18 @@ import { Choice, Choices, Hint } from '../profile/parts';
 import { AllergyList } from './allergy-list';
 import { fieldName, labelCopy, nutrientUnitOf, portionName } from './copy';
 import { displayName, mainFields, type NutrientField } from './draft';
+import { draftKind, suggestionsOn } from './kind';
 import { useLabelLanguage } from './language';
 import { defaultPortion, loggedAmount, portionKinds, servingsFor, startValue, type Portion, type PortionKind } from './portions';
+import { KindAnswerQuestion, type KindAnswer } from './stored-kind';
 import { isStoreCode, type LabelView } from './types';
 
-export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, onEdit, onRetake, onLogged }: {
+export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortion, changePortion, kindAnswer, skippedKind,
+  onEdit, onRetake, onLogged }: {
   view: LabelView; /** The day in the diary, as YYYY-MM-DD. */ date: string; meal: Meal; changeMeal(meal: Meal): void;
   /** `undefined`: not chosen yet. */ portion?: Portion; changePortion(portion: Portion): void;
+  /** What the person says about `view.kind`. */ kindAnswer: KindAnswer;
+  /** The person was asked about it a moment ago, with the label. */ skippedKind: boolean;
   onEdit(): void; onRetake(): void; /** The entry is in the diary. */ onLogged(): void;
 }) {
   const { api, profile } = useSession();
@@ -29,6 +34,9 @@ export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortio
   const { language } = useLabelLanguage();
   const t = labelCopy[language];
   const [open, setOpen] = useState(false);
+  // Once, so that the question stays in place after its answer.
+  const [asksKind] = useState(() => view.owned && !skippedKind && suggestionsOn(client)
+    && (kindAnswer.isOpen || draftKind(view.kind).role === null));
 
   const { nutrients, portion: info } = view;
   // Corrected numbers may be for something else, for which not every kind can be worked out.
@@ -153,6 +161,7 @@ export function ResultStep({ view, date, meal, changeMeal, portion: chosenPortio
     {servings === null && <Hint>{t.needed.amount}</Hint>}
     <OtherDay date={date} />
     <MealPills meal={meal} change={changeMeal} disabled={busy} />
+    {asksKind && <KindAnswerQuestion answer={kindAnswer} />}
     <Columns>
       <Action title={t.result.edit} variant="soft" disabled={busy} onPress={onEdit} />
       <Action title={t.result.retake} variant="soft" disabled={busy} onPress={onRetake} />

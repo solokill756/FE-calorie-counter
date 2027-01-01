@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Keyboard, StyleSheet } from 'react-native';
@@ -10,7 +10,11 @@ import { createFoodApi, refreshFoods, type FoodDetails } from '../../features/fo
 import { foodCopy, formFailure, withUnit } from '../../features/food/food-copy';
 import { Columns, FormPage } from '../../features/food/log-food-controls';
 import { savedUnit, SERVING } from '../../features/food/serving-unit';
+import { createLabelApi } from '../../features/labels/api';
+import { labelCopy } from '../../features/labels/copy';
+import { suggestionsOn } from '../../features/labels/kind';
 import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
+import { kindKey, StoredKind } from '../../features/labels/stored-kind';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
 import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG, sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -52,11 +56,34 @@ function savedText(language: LabelLanguage, food: FoodDetails | undefined, key: 
 const zeroWhenEmpty: readonly NutrientKey[] = [
   'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'dietaryFibersG',
 ];
+/** What the server compares with the label of a scanned food, besides the serving. */
+const comparedWithLabel: readonly NutrientKey[] = [
+  'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'saturatedFatG',
+];
 const macros: readonly NutrientKey[] = ['proteinG', 'totalFatG', 'totalCarbohydratesG'];
 
 /** An empty field is unknown, which is not 0. */
 function amountOf(text: string) {
   return text.trim() ? Number(text.trim().replace(',', '.')) : undefined;
+}
+
+/** The label of this person, while they get suggestions. Nothing while it loads, when it cannot be read or there is none. */
+function useScannedLabel(foodId: number | undefined) {
+  const { api } = useSession();
+  const client = useQueryClient();
+  // Once, so that the question does not come or go while the person is here.
+  const [asks] = useState(() => suggestionsOn(client));
+  // An answer from the last visit that is still on its way: what is stored would be the one before it.
+  const isSaving = useIsMutating({ mutationKey: kindKey(Number(foodId)) }) > 0;
+  const { data } = useQuery({
+    queryKey: ['food-label', foodId], enabled: asks && foodId !== undefined && !isSaving,
+    // Read once: after that the question knows its own answers.
+    staleTime: Infinity,
+    queryFn: () => createLabelApi(api).findByFood(Number(foodId)),
+    // Kept only while open, so the next edit starts from the saved answer.
+    gcTime: 0,
+  });
+  return data;
 }
 
 function FoodForm({ value }: { value?: FoodDetails }) {
@@ -67,6 +94,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const t = copy.food;
   const sizeLabel = todayCopy[language].servingSize();
   const [saved] = useState(value);
+  const label = useScannedLabel(saved?.id);
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     description: saved?.description ?? '', brandName: saved?.brandName ?? '',
@@ -98,6 +126,13 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const notPositive = copy.form.list([['servingSize', sizeLabel], ['servingsPerContainer', t.perContainer]]
     .filter(([key]) => !positive(key)).map(([, label]) => label));
   const valid = Boolean(draft.description.trim() && servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
+
+  const isOther = (key: string, before: string) => {
+    const amount = amountOf(draft[key]);
+    return amount !== undefined && Number.isFinite(amount) && amount !== amountOf(before);
+  };
+  const leavesLabel = Boolean(label) && (comparedWithLabel.some((key) => isOther(key, savedText(language, saved, key)))
+    || isOther('servingSize', String(saved?.servingSize ?? 1)) || (servingUnit.trim() !== '' && savedUnit(servingUnit) !== unit));
 
   // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
   // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
@@ -147,6 +182,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
 
   return <FormPage footer={<>
     <Message error={save.isError && formFailure(language, save.error, !saved)} />
+    {leavesLabel && <Text accessibilityLiveRegion="polite" style={styles.note}>{labelCopy[language].kind.editWarning}</Text>}
     <Action title={t.save} disabled={!valid || save.isPending} onPress={submit} />
   </>}>
     <Stack.Screen options={{
@@ -172,6 +208,8 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     <Columns>{mainNutrientFields.map(nutrient)}</Columns>
     <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
     {more && <Columns>{otherNutrientFields.map(nutrient)}</Columns>}
+    {/* Comes later than the form, so it stands below: no field may move under a finger. */}
+    {label && <StoredKind view={label} />}
   </FormPage>;
 }
 

@@ -45,6 +45,25 @@ test('finds no label for a barcode nobody saved, and passes other errors on', as
   expect(request).toHaveBeenLastCalledWith('api/food-labels/barcode/4901234567894');
 });
 
+test('finds no label for a food that was typed in, and passes other errors on', async () => {
+  await expect(api.findByFood(9)).resolves.toEqual({ foodId: 9 });
+  expect(request.mock.calls).toEqual([['api/food-labels/9']]);
+  request.mockRejectedValueOnce(new ApiError(404, 'Not found'));
+  await expect(api.findByFood(9)).resolves.toBeNull();
+  const failure = new ApiError(500, 'Internal server error');
+  request.mockRejectedValueOnce(failure);
+  await expect(api.findByFood(9)).rejects.toBe(failure);
+});
+
+test('saves the kind alone', async () => {
+  const kind = { role: 'none', style: 'other', hasVegetables: false } as const;
+  await api.setKind(9, kind);
+  await api.setKind(9, null);
+  expect(request.mock.calls).toEqual([kind, null].map((one) => ['api/food-labels/9/kind', {
+    method: 'PUT', body: { kind: one }, timeoutMs: 10_000,
+  }]));
+});
+
 const languages = ['vi', 'ja', 'en'] as const;
 
 test.each(languages)('says in %s what went wrong with a reading', (language) => {

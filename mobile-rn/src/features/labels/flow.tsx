@@ -13,11 +13,13 @@ import { BarcodeStep } from './barcode-step';
 import { CheckStep } from './check-step';
 import { labelCopy, labelErrorText } from './copy';
 import { draftFrom, draftFromView, keepCorrections, keepIngredients, type LabelDraft } from './draft';
+import { suggestionsOn } from './kind';
 import { useLabelLanguage } from './language';
 import { MAX_PHOTOS, PhotoStep } from './photo-step';
 import { forgetPhoto } from './photos';
 import type { Portion } from './portions';
 import { ResultStep } from './result-step';
+import { labelScope, useKindAnswer } from './stored-kind';
 import { isStoreCode, type LabelView, type SaveLabelInput } from './types';
 
 type Step = 'code' | 'photos' | 'check' | 'result';
@@ -43,9 +45,16 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   const [editing, setEditing] = useState(false);
   /** What is stored on the server. */
   const [view, setView] = useState<LabelView>();
+  /** What the person said about its kind on the result. Here, so that it stays until the server has it. */
+  const kindAnswer = useKindAnswer(view, ({ foodId, kind }) =>
+    setView((current) => (current?.foodId === foodId ? { ...current, kind } : current)));
+  /** The label was saved with the question about its kind left open. */
+  const [skippedKind, setSkippedKind] = useState(false);
   // Here, so that they stay while the numbers are corrected.
   const [meal, setMeal] = useState(initialMeal);
   const [portion, setPortion] = useState<Portion>();
+  /** Once on, it stays on: an answer must not be lost when the suggestion is no longer in memory. */
+  const [asksKind, setAsksKind] = useState(() => suggestionsOn(client));
 
   // An answer that comes after the person went on must not take them back.
   const lookup = useRef(0);
@@ -66,6 +75,17 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     setEditing(false);
     setPortion(undefined);
   }
+  /** `undefined`: the next product is not known yet. What was said about the one before is not about this one. */
+  function openLabel(next: LabelView | undefined, skipped = false) {
+    setView(next);
+    setSkippedKind(skipped);
+    kindAnswer.forget();
+  }
+  function toCheck() {
+    // Only on the way there, so that the question does not come up while the person compares the numbers.
+    if (suggestionsOn(client)) setAsksKind(true);
+    setStep('check');
+  }
   function toPhotos(code: string | null, unknown: boolean) {
     // Photos of another product.
     if (code !== barcode) startOver();
@@ -85,7 +105,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       if (!found) return toPhotos(code, true);
       startOver();
       setBarcode(found.barcode);
-      setView(found);
+      openLabel(found);
       setStep('result');
     },
   });
@@ -99,10 +119,13 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     mutationFn: ({ sent, run }: { sent: LabelPhoto[]; run: AbortController }) => labels.read(sent, run.signal),
     onSuccess: (answer, { sent, run }) => {
       if (run.signal.aborted) return;
-      const next = keepCorrections(draft, draftFrom(answer, language, barcode), language);
+      const fresh = draftFrom(answer, language, barcode);
+      // The first reading of new photos: what the person once said about this food still counts more than a guess.
+      const known = !draft && view?.owned ? kindAnswer.kind : undefined;
+      const next = keepCorrections(draft, known?.by === 'person' ? { ...fresh, kind: known } : fresh, language);
       setDraft(view ? keepIngredients(view, next) : next);
       setReadFrom(sent);
-      setStep('check');
+      toCheck();
     },
     onSettled: (_answer, _error, { run }) => { if (reading.current === run) reading.current = undefined; },
   });
@@ -122,18 +145,22 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
   // isPending reaches the screen a moment late; this stops a second tap at once.
   const saving = useRef(false);
   const save = useMutation({
+    // After what was said about the kind before, which must not take the place of this.
+    scope: view?.owned ? labelScope(view.foodId) : undefined,
     // Someone else's label stays as it is; corrected, it becomes one of this person.
     mutationFn: (input: SaveLabelInput) => (view?.owned ? labels.update(view.foodId, input)
       : sendOnce(input, (requestId) => labels.create(input, requestId))),
-    onSuccess: (saved) => {
-      setView(saved);
+    onSuccess: (saved, { kind }) => {
+      openLabel(saved, kind === null);
       setDraft(undefined);
       setEditing(false);
       setStep('result');
       void client.invalidateQueries({ queryKey: ['foods'] });
+      void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
     },
     onSettled: () => { saving.current = false; },
   });
+  const storedDraft = (stored: LabelView) => ({ ...draftFromView(stored, language), kind: kindAnswer.kind });
   function submit(input: SaveLabelInput) {
     if (saving.current) return;
     saving.current = true;
@@ -176,27 +203,28 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     {step === 'photos' && <PhotoStep photos={photos} change={setPhotos} newCode={newCode} reading={read.isPending}
       error={read.isError ? labelErrorText(language, read.error, 'read') : undefined}
       alreadyRead={Boolean(draft) && readFrom === photos}
-      onRead={() => { if (draft && readFrom === photos) setStep('check'); else startReading(); }}
+      onRead={() => { if (draft && readFrom === photos) toCheck(); else startReading(); }}
       onStop={stopReading}
       onTypeIn={() => {
-        setDraft(draft ?? (view ? draftFromView(view, language) : draftFrom(null, language, barcode)));
-        setStep('check');
+        setDraft(draft ?? (view ? storedDraft(view) : draftFrom(null, language, barcode)));
+        toCheck();
       }} />}
-    {step === 'check' && draft && <CheckStep draft={draft} change={setDraft} photos={photos} saving={save.isPending}
+    {step === 'check' && draft && <CheckStep draft={draft} change={setDraft} photos={photos} saving={save.isPending} asksKind={asksKind}
       error={save.isError ? labelErrorText(language, save.error, 'save') : undefined}
       // Photos of a stored label are gone, and one more alone would not show all of it.
       onMorePhotos={photos.length > 0 && photos.length < MAX_PHOTOS ? () => { setEditing(false); setStep('photos'); } : undefined}
       onSave={submit} />}
     {step === 'result' && view && <ResultStep view={view} date={date} meal={meal} changeMeal={setMeal}
       portion={portion} changePortion={setPortion} onLogged={onLogged}
-      onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(draftFromView(view, language)); setEditing(true); setStep('check'); }}
+      kindAnswer={kindAnswer} skippedKind={skippedKind}
+      onEdit={() => { save.reset(); setReadFrom(undefined); setDraft(storedDraft(view)); setEditing(true); toCheck(); }}
       onRetake={() => {
         read.reset();
         startOver();
         setBarcode(view.barcode);
         setNewCode(false);
         // Another shop may use the code for another product, which must not replace this one.
-        if (isStoreCode(view.barcode)) setView(undefined);
+        if (isStoreCode(view.barcode)) openLabel(undefined);
         setStep('photos');
       }} />}
   </>;
