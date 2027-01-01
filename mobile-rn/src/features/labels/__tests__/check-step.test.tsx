@@ -134,6 +134,24 @@ test('has a fixed unit for 100 ml', async () => {
   expect(save().basis).toMatchObject({ kind: '100ml', amountUnit: 'ml' });
 });
 
+test('shows how much the package holds, and takes it away with another basis', async () => {
+  const basis = { kind: 'package', servingAmount: 1000, servingsPerPackage: null, packageAmount: null, amountUnit: 'g' } as const;
+  await show({ ingredientsJa: '', basis });
+  expect(screen.getByLabelText('Lượng cả gói (g)')).toHaveProp('value', '1000');
+  expect(screen.queryByLabelText('Số phần trong gói')).toBeNull();
+  answer('100 g');
+  expect(screen.getByLabelText('Lượng cả gói (g)')).toHaveProp('value', '');
+  expect(save().basis).toEqual({ kind: '100g', servingAmount: null, servingsPerPackage: null, packageAmount: null, amountUnit: null });
+});
+
+test('shows that a package holds several servings', async () => {
+  const basis = { kind: 'package', servingAmount: null, servingsPerPackage: 3, packageAmount: 600, amountUnit: 'g' } as const;
+  await show({ ingredientsJa: '', basis });
+  expect(screen.getByLabelText('Số phần trong gói')).toHaveProp('value', '3');
+  type('Số phần trong gói', '2');
+  expect(save().basis).toEqual({ ...basis, servingsPerPackage: 2 });
+});
+
 test('says what was not read and offers more photos', async () => {
   const more = jest.fn();
   await show({ nutrients: unread, ingredientsJa: '' }, 'vi', more);

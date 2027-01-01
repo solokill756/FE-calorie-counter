@@ -8,7 +8,7 @@ import type { LabelPhoto } from './api';
 import { fieldName, labelCopy, listed, nutrientUnitOf, printedNames } from './copy';
 import {
   amountFields, draftInput, energyMismatch, hasIngredients, invalidFields, mainFields, nutrientFieldsOf, unitOf,
-  type LabelDraft, type NumberField,
+  withBasis, type LabelDraft, type NumberField,
 } from './draft';
 import { KindQuestion } from './kind-question';
 import { LabelPhotoView } from './label-photo';
@@ -72,12 +72,12 @@ export function CheckStep({ draft, change, photos, saving, error, asksKind, onMo
     <SectionTitle>{t.check.basis}</SectionTitle>
     <Choices label={t.check.basis}>
       {basisKinds.map((kind) => <Choice key={kind} label={t.check.basisKinds[kind]} selected={basisKind === kind}
-        onPress={() => change({ ...draft, basisKind: kind })} />)}
+        onPress={() => change(withBasis(draft, kind, language))} />)}
     </Choices>
     {(basisKind === 'package' || basisKind === 'serving') && <Pills label={t.check.unit} options={{ g: 'g', ml: 'ml' }}
       value={draft.amountUnit} onChange={(amountUnit) => change({ ...draft, amountUnit })} />}
     <Columns>
-      {amountFields(basisKind).map((key) => <Field key={key} keyboardType="decimal-pad" value={draft.fields[key]}
+      {amountFields(draft).map((key) => <Field key={key} keyboardType="decimal-pad" value={draft.fields[key]}
         onChangeText={type(key)}
         label={key === 'servingsPerPackage' ? fieldName(language, key)
           : withUnit(language, fieldName(language, key), unitOf(draft))} />)}
