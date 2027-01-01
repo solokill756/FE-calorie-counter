@@ -75,6 +75,7 @@ describe('how much a package holds', () => {
     ['but not in place of a printed one', { servingAmount: 50, packageAmount: 110 }, '110', { packageAmount: 110, amountUnit: 'g' }],
     ['and nothing when none was read', { servingAmount: null, amountUnit: null }, '', {}],
     ['and not 0', { servingAmount: 0 }, '', {}],
+    ['and not a count such as "1袋(2枚)当たり"', { servingAmount: 2, amountUnit: null }, '', {}],
   ])('of a label per package: %s', (_name, change, shown, sent) => {
     const value = read({ ...bag, ...change });
     expect(value.fields.packageAmount).toBe(shown);
@@ -144,6 +145,8 @@ describe('how much a package holds', () => {
     expect(keepCorrections(corrected, read({ ...bag, packageAmount: 5000 }), 'vi').fields.packageAmount).toBe('5000');
     expect(keepCorrections(read(bag), read({ ...bag, packageAmount: 5000 }), 'vi').fields.packageAmount).toBe('5000');
     expect(keepCorrections(typing(read(bag), { packageAmount: '900' }), read(bag), 'vi').fields.packageAmount).toBe('900');
+    // A count without a unit is no amount here either.
+    expect(keepCorrections(read(bag), read({ ...bag, servingAmount: 2, amountUnit: null }), 'vi').fields.packageAmount).toBe('');
   });
 });
 

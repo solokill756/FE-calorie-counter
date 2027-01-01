@@ -45,10 +45,10 @@ export function displayName(label: Pick<LabelReading, 'nameJa' | 'nameVi' | 'nam
 
 /**
  * "1袋(1000g)当たり" is read as the amount that the numbers are for, and is how much the package holds too. Null when that
- * was read by itself, or when the numbers are for something else.
+ * was read by itself, or when the numbers are for something else. Without a unit it may be a count: "1袋(2枚)当たり".
  */
-const packageAmountFrom = ({ kind, servingAmount, packageAmount }: LabelBasis) =>
-  (kind === 'package' && packageAmount === null ? servingAmount || null : null);
+const packageAmountFrom = ({ kind, servingAmount, packageAmount, amountUnit }: LabelBasis) =>
+  (kind === 'package' && packageAmount === null && amountUnit !== null ? servingAmount || null : null);
 
 /** `reading` is null when the person types everything. */
 export function draftFrom(reading: LabelReading | null, language: LabelLanguage, barcode: string | null): LabelDraft {
