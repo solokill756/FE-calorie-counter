@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Keyboard, StyleSheet } from 'react-native';
@@ -14,7 +14,7 @@ import { createLabelApi } from '../../features/labels/api';
 import { labelCopy } from '../../features/labels/copy';
 import { suggestionsOn } from '../../features/labels/kind';
 import { useLabelLanguage, type LabelLanguage } from '../../features/labels/language';
-import { StoredKind } from '../../features/labels/stored-kind';
+import { kindKey, StoredKind } from '../../features/labels/stored-kind';
 import { mainNutrientFields, nutrientFields, otherNutrientFields, type NutrientKey } from '../../features/nutrition/fields';
 import { nutrientNames, nutrientUnit } from '../../features/nutrition/nutrient-names';
 import { saltG, sodiumMgFromSalt } from '../../features/nutrition/salt';
@@ -73,8 +73,12 @@ function useScannedLabel(foodId: number | undefined) {
   const client = useQueryClient();
   // Once, so that the question does not come or go while the person is here.
   const [asks] = useState(() => suggestionsOn(client));
+  // An answer from the last visit that is still on its way: what is stored would be the one before it.
+  const isSaving = useIsMutating({ mutationKey: kindKey(Number(foodId)) }) > 0;
   const { data } = useQuery({
-    queryKey: ['food-label', foodId], enabled: asks && foodId !== undefined,
+    queryKey: ['food-label', foodId], enabled: asks && foodId !== undefined && !isSaving,
+    // Read once: after that the question knows its own answers.
+    staleTime: Infinity,
     queryFn: () => createLabelApi(api).findByFood(Number(foodId)),
     // Kept only while open, so the next edit starts from the saved answer.
     gcTime: 0,

@@ -225,7 +225,7 @@ describe('the kind of a food that was scanned before', () => {
     await choose('Cơm, bánh mì, mì');
     expect(mockRequest).not.toHaveBeenCalled();
     await choose('Cơm');
-    await waitFor(() => expect(puts()).toEqual([['api/food-labels/7/kind', { method: 'PUT', body: { kind: rice } }]]));
+    await waitFor(() => expect(puts()).toEqual([['api/food-labels/7/kind', expect.objectContaining({ method: 'PUT', body: { kind: rice } })]]));
     await waitFor(() => expect(client.getQueryState(suggestion)?.isInvalidated).toBe(true));
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -323,6 +323,24 @@ describe('the kind of a food that was scanned before', () => {
     expect(announce).not.toHaveBeenCalled();
     os.restore();
     announce.mockRestore();
+  });
+
+  test('an answer that is stored is not sent again, but one after a failed change is', async () => {
+    suggest();
+    await show({ kind: null }, 'vi');
+    await choose(t.roles.protein);
+    await screen.findByText('Đã lưu câu trả lời.');
+    await choose(t.roles.protein);
+    expect(kinds()).toEqual([protein]);
+    expect(screen.getByText('Đã lưu câu trả lời.')).toBeOnTheScreen();
+
+    mockRequest.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await choose(t.none);
+    await screen.findByRole('alert');
+    // It may have been stored after all, so the answer from before has to be sent.
+    await choose(t.roles.protein);
+    await waitFor(() => expect(kinds()).toEqual([protein, refused, protein]));
+    await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
   });
 
   test('the line about the answer stands below all of its buttons', async () => {

@@ -59,7 +59,9 @@ test('saves the kind alone', async () => {
   const kind = { role: 'none', style: 'other', hasVegetables: false } as const;
   await api.setKind(9, kind);
   await api.setKind(9, null);
-  expect(request.mock.calls).toEqual([kind, null].map((one) => ['api/food-labels/9/kind', { method: 'PUT', body: { kind: one } }]));
+  expect(request.mock.calls).toEqual([kind, null].map((one) => ['api/food-labels/9/kind', {
+    method: 'PUT', body: { kind: one }, timeoutMs: 10_000,
+  }]));
 });
 
 const languages = ['vi', 'ja', 'en'] as const;

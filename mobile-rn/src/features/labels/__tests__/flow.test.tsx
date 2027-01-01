@@ -595,6 +595,7 @@ describe('the kind of food', () => {
 
   describe('said on the result', () => {
     const failure = new ApiError(500, 'server text');
+    const shop = '2006282196057';
     const kinds = () => sent('api/food-labels/41/kind', 'PUT').map(({ body }) => body?.kind);
     const back = () => press(foodCopy.vi.form.back);
     async function openStored() {
@@ -697,6 +698,26 @@ describe('the kind of food', () => {
       await screen.findByText(t.checkOriginal);
       await press(t.result.edit);
       expect(radio(t.kind.roles.protein)).toBeChecked();
+    });
+
+    test('an answer about one product of a shop does not go to the next one with the same code', async () => {
+      let refuse!: (error: Error) => void;
+      answers.kind = () => new Promise((_resolve, reject) => { refuse = reject; });
+      suggest();
+      answers.find = () => stored({ barcode: shop });
+      answers.read = () => ({ ...reading, kind: protein });
+      await open('vi');
+      await act(async () => { mockScan?.({ data: shop, type: 'ean13' }); });
+      await answerSoup();
+      await press(t.result.retake);
+      await readAgain();
+      expect(radio(t.kind.roles.protein)).toBeChecked();
+      await act(async () => refuse(failure));
+      await confirm('vi');
+      await screen.findByText(t.checkOriginal);
+      expect(creates()[0].body).toMatchObject({ kind: { ...protein, by: 'ai' } });
+      expect(screen.queryByText(t.kind.question)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
 
     test('a refused answer that was then saved with the label is no longer an error', async () => {

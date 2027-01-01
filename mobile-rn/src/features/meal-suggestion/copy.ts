@@ -1,5 +1,6 @@
 import { known } from '../diary/api';
 import { showNumber, todayCopy } from '../diary/today-copy';
+import { labelCopy, listed } from '../labels/copy';
 import type { LabelLanguage } from '../labels/language';
 import type { MainMeal, MealTotals, SuggestedItem } from './types';
 
@@ -126,4 +127,10 @@ export function totalsText(language: LabelLanguage, totals: MealTotals): string 
 export function itemName(language: LabelLanguage, item: SuggestedItem): string {
   const name = language === 'ja' ? item.nameJa : item.name;
   return item.servings === 2 ? `2 × ${name}` : name;
+}
+
+/** For a screen reader: with the mark of a scanned food. */
+export function spokenItem(language: LabelLanguage, item: SuggestedItem): string {
+  const name = itemName(language, item);
+  return item.scanned ? listed(language, [name, labelCopy[language].kind.scanned]) : name;
 }

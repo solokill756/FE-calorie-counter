@@ -8,7 +8,7 @@ import type { Outcome } from '../diary/request-ids';
 import { failureText } from '../diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { createSuggestionApi } from './api';
-import { itemName, suggestionCopy, totalsText } from './copy';
+import { spokenItem, suggestionCopy, totalsText } from './copy';
 import { eatOnce } from './eat-once';
 import { type MealSlot, useMealSlot } from './meal-slot';
 import type { MainMeal, MealSuggestionResponse, MealView, SuggestedMeal } from './types';
@@ -28,7 +28,7 @@ export function suggestionKey(
 /** What a screen reader says about the meal that came on screen. */
 function spokenMeal(language: LabelLanguage, options: SuggestedMeal[], index: number): string {
   const { items, totals } = options[index];
-  const names = items.map((item) => itemName(language, item)).join(language === 'ja' ? '、' : ', ');
+  const names = items.map((item) => spokenItem(language, item)).join(language === 'ja' ? '、' : ', ');
   return `${suggestionCopy[language].position(index + 1, options.length)}: ${names}. ${totalsText(language, totals)}`;
 }
 

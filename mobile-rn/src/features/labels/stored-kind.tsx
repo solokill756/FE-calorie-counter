@@ -12,8 +12,14 @@ import type { LabelView, SavedKind } from './types';
 /** What is saved about one label goes one after another, so the last answer is also the last one for the server. */
 export const labelScope = (foodId: number) => ({ id: `label-kind-${foodId}` });
 
+/** Of every request that saves what one food is in a meal. */
+export const kindKey = (foodId: number) => ['label-kind', foodId];
+
 /** `null`: taken back. */
 type Answer = { foodId: number; kind: SavedKind | null };
+
+const isSameKind = (a: SavedKind, b: SavedKind) =>
+  a.role === b.role && a.style === b.style && a.hasVegetables === b.hasVegetables;
 
 /**
  * What the person says about a stored food. Every complete answer is saved at once, and a half one takes the saved one
@@ -23,10 +29,15 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
   const { api } = useSession();
   const client = useQueryClient();
   const [said, setSaid] = useState<DraftKind>();
-  /** Whether the server has a kind, or may have one once it has answered. `undefined`: as in `view`. */
-  const isStored = useRef<boolean>(undefined);
+  /** The last answer that was sent. `undefined`: none, so the server has what is in `view`. */
+  const last = useRef<{ answer: Answer; state: 'sent' | 'stored' | 'failed' }>(undefined);
+  /** An older answer, or one about another label, says nothing about the last one. */
+  const settle = (answer: Answer, state: 'stored' | 'failed') => {
+    if (last.current?.answer === answer) last.current = { answer, state };
+  };
   // Nothing of what the server sends back is shown: it may be about an older tap.
   const save = useMutation({
+    mutationKey: view && kindKey(view.foodId),
     scope: view && labelScope(view.foodId),
     // Never waits in silence for a connection.
     networkMode: 'always',
@@ -34,16 +45,22 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
     mutationFn: ({ foodId, kind }: Answer) => createLabelApi(api).setKind(foodId,
       kind && { role: kind.role, style: kind.style, hasVegetables: kind.hasVegetables }),
     onSuccess: (_label, answer) => {
+      settle(answer, 'stored');
       onStored?.(answer);
       void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
     },
-    // The kind may still be there, so the next half answer tries again.
-    onError: () => { isStored.current = true; },
+    onError: (_error, answer) => settle(answer, 'failed'),
   });
 
   function send(answer: Answer) {
-    isStored.current = answer.kind !== null;
+    last.current = { answer, state: 'sent' };
     save.mutate(answer);
+  }
+  /** Whether the server has, or will have, just this. After a failure nobody knows what it has. */
+  function isKnown(kind: SavedKind | null) {
+    const { answer, state } = last.current ?? { answer: { kind: view?.kind ?? null }, state: 'stored' };
+    if (!kind) return answer.kind === null && state !== 'failed';
+    return state === 'stored' && answer.kind?.by === 'person' && isSameKind(answer.kind, kind);
   }
 
   return {
@@ -56,7 +73,7 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
       if (!view) return;
       setSaid(next);
       const kind = savedKind(next);
-      if (kind || (isStored.current ?? Boolean(view.kind))) send({ foodId: view.foodId, kind });
+      if (!isKnown(kind)) send({ foodId: view.foodId, kind });
     },
     retry() {
       if (save.variables) send(save.variables);
@@ -64,7 +81,7 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
     /** After something newer was stored, or another label was opened. */
     forget() {
       setSaid(undefined);
-      isStored.current = undefined;
+      last.current = undefined;
       save.reset();
     },
   };

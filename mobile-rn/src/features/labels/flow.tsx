@@ -75,6 +75,12 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     setEditing(false);
     setPortion(undefined);
   }
+  /** `undefined`: the next product is not known yet. What was said about the one before is not about this one. */
+  function openLabel(next: LabelView | undefined, skipped = false) {
+    setView(next);
+    setSkippedKind(skipped);
+    kindAnswer.forget();
+  }
   function toCheck() {
     // Only on the way there, so that the question does not come up while the person compares the numbers.
     if (suggestionsOn(client)) setAsksKind(true);
@@ -99,9 +105,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       if (!found) return toPhotos(code, true);
       startOver();
       setBarcode(found.barcode);
-      setView(found);
-      setSkippedKind(false);
-      kindAnswer.forget();
+      openLabel(found);
       setStep('result');
     },
   });
@@ -147,9 +151,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     mutationFn: (input: SaveLabelInput) => (view?.owned ? labels.update(view.foodId, input)
       : sendOnce(input, (requestId) => labels.create(input, requestId))),
     onSuccess: (saved, { kind }) => {
-      setView(saved);
-      setSkippedKind(kind === null);
-      kindAnswer.forget();
+      openLabel(saved, kind === null);
       setDraft(undefined);
       setEditing(false);
       setStep('result');
@@ -222,7 +224,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
         setBarcode(view.barcode);
         setNewCode(false);
         // Another shop may use the code for another product, which must not replace this one.
-        if (isStoreCode(view.barcode)) setView(undefined);
+        if (isStoreCode(view.barcode)) openLabel(undefined);
         setStep('photos');
       }} />}
   </>;

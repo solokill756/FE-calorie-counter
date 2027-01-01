@@ -182,6 +182,17 @@ describe('a food that the person scanned', () => {
     expect(screen.queryByText(mark, { includeHiddenElements: true })).toBeNull();
   });
 
+  test.each<[LabelLanguage, string, string]>([
+    ['vi', 'Bữa khác', '2 × Cơm nắm cá hồi, Salad cá ngừ trứng, món bạn đã quét. '],
+    ['ja', '別の食事', '2 × 鮭おにぎり、ツナたまごサラダ、読み取った食品. '],
+  ])('says the mark when another meal comes, in %s', async (language, button, names) => {
+    mockLanguage = { language, ready: true };
+    get.mockResolvedValue({ ...lunch, options: [mealA, { ...mealB, items: [mealB.items[0], scanned] }] });
+    await show();
+    fireEvent.press(screen.getByRole('button', { name: button }));
+    expect(announce).toHaveBeenLastCalledWith(expect.stringContaining(names));
+  });
+
   test('reads the mark together with the name', async () => {
     get.mockResolvedValue(withScan);
     await show();

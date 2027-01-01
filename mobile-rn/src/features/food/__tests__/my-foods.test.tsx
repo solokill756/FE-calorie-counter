@@ -21,7 +21,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
-jest.mock('../../../lib/media-upload', () => ({ pickImage: jest.fn(), uploadImage: jest.fn() }));
+jest.mock('../../../lib/media-upload', () => ({
+  pickImage: jest.fn(), uploadImage: jest.fn(), CameraAccessError: class extends Error {},
+}));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   Stack: { Screen: ({ options }: { options: { headerLeft?: () => React.ReactNode } }) => options.headerLeft?.() ?? null },
@@ -629,6 +631,61 @@ describe('the food form', () => {
       fireEvent.press(radio(t.roles.protein));
       await waitFor(() => expect(sent('PUT')).toHaveLength(1));
       expect(radio(t.none)).not.toBeChecked();
+    });
+
+    test.each([['ai', 1], ['person', 0]])('a tap on the answer that is stored by %s sends %s', async (by, times) => {
+      suggest();
+      answerLabel(() => label({ ...protein, by }));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      fireEvent.press(radio(t.roles.protein));
+      await settle();
+      expect(sent('PUT')).toHaveLength(times);
+      expect(radio(t.roles.protein)).toBeChecked();
+    });
+
+    test.each([
+      ['saved', (resolve: (value: unknown) => void) => resolve({}), t.roles.protein],
+      ['refused', (_resolve: unknown, reject: (error: Error) => void) => reject(new ApiError(500, 'no')), t.none],
+    ])('opened again while an answer is on its way, it reads the label once that is %s', async (_name, finish, chosen) => {
+      const refusal = { ...protein, role: 'none', by: 'person' };
+      let kind: object = refusal;
+      let end!: () => void;
+      suggest();
+      serve((path) => {
+        if (path === labelPath) return label(kind);
+        return path === `${labelPath}/kind`
+          ? new Promise((resolve, reject) => { end = () => finish(resolve, reject); }) : undefined;
+      });
+      const reads = () => mockRequest.mock.calls.filter(([path]) => path === labelPath);
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      fireEvent.press(radio(t.roles.protein));
+      await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+      screen.unmount();
+      await settle();
+
+      show(<MyFood />, { edit: '1' });
+      await screen.findByLabelText('Protein (g)');
+      await settle();
+      expect(reads()).toHaveLength(1);
+      expect(screen.queryByText(t.question)).toBeNull();
+      if (chosen === t.roles.protein) kind = { ...protein, by: 'person' };
+      await act(async () => end());
+      await screen.findByText(t.question);
+      expect(radio(chosen)).toBeChecked();
+      expect(reads()).toHaveLength(2);
+
+      // Its own answers do not take the question away, and are no reason to read again.
+      fireEvent.press(radio(t.roles.fruit_dairy));
+      await waitFor(() => expect(sent('PUT')).toHaveLength(2));
+      await settle();
+      expect(radio(t.roles.fruit_dairy)).toBeChecked();
+      await act(async () => end());
+      await settle();
+      expect(radio(t.roles.fruit_dairy)).toBeChecked();
+      expect(screen.queryAllByRole('alert')).toHaveLength(chosen === t.none ? 1 : 0);
+      expect(reads()).toHaveLength(2);
     });
 
     test('a half answer takes the stored kind back before the next one is saved, also when that is slow', async () => {

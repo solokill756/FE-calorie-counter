@@ -7,6 +7,9 @@ export type LabelPhoto = { uri: string; name: string; type: string; file?: Blob 
 /** A little longer than the server waits for the AI, so that its own answer comes first. */
 const READ_TIMEOUT_MS = 50_000;
 
+/** Short, because the label is saved only after the answers before it. */
+const KIND_TIMEOUT_MS = 10_000;
+
 function nullWhenMissing(error: unknown) {
   if (error instanceof ApiError && error.status === 404) return null;
   throw error;
@@ -31,6 +34,6 @@ export function createLabelApi(api: ApiClient) {
     findByFood: (foodId: number) => api.request<LabelView>(`api/food-labels/${foodId}`).catch(nullWhenMissing),
     /** `null`: not answered. */
     setKind: (foodId: number, kind: Omit<SavedKind, 'by'> | null) =>
-      api.request<LabelView>(`api/food-labels/${foodId}/kind`, { method: 'PUT', body: { kind } }),
+      api.request<LabelView>(`api/food-labels/${foodId}/kind`, { method: 'PUT', body: { kind }, timeoutMs: KIND_TIMEOUT_MS }),
   };
 }
