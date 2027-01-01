@@ -159,11 +159,14 @@ test('goes back without waiting for a new suggestion', async () => {
   jest.mocked(router.back).mockClear();
   const client = show();
   const queryFn = jest.fn(() => new Promise<never>(() => undefined));
-  const unsubscribe = new QueryObserver(client, { queryKey: ['meal-suggestion', 1], queryFn }).subscribe(() => {});
+  client.setQueryData(['meal-suggestion', 1], 'Old meal');
+  const unsubscribe = new QueryObserver(client, { queryKey: ['meal-suggestion', 1], queryFn, staleTime: Infinity })
+    .subscribe(() => {});
   fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  expect(queryFn).not.toHaveBeenCalled();
   await save();
   await waitFor(() => expect(router.back).toHaveBeenCalled());
-  expect(queryFn).toHaveBeenCalled();
+  expect(queryFn).toHaveBeenCalledTimes(1);
   unsubscribe();
 });
 
