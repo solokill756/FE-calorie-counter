@@ -26,5 +26,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   name: { flexShrink: 1, fontSize: 17, lineHeight: 25, fontWeight: '600' },
   small: { flexShrink: 1, color: colors.adviceNote, fontSize: 13, lineHeight: 19 },
-  mark: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  mark: { color: colors.adviceNote, fontSize: 14, lineHeight: 20 },
 });

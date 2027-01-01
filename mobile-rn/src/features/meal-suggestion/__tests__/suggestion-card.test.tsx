@@ -171,7 +171,10 @@ describe('a food that the person scanned', () => {
     mockLanguage = { language, ready: true };
     get.mockResolvedValue(withScan);
     await show();
-    expect(screen.getAllByText(mark, { includeHiddenElements: true })).toHaveLength(1);
+    const marks = screen.getAllByText(mark, { includeHiddenElements: true });
+    expect(marks).toHaveLength(1);
+    // `muted` is too faint on this card.
+    expect(marks[0]).toHaveStyle({ color: colors.adviceNote });
 
     get.mockResolvedValue(lunch);
     await readAgain();
