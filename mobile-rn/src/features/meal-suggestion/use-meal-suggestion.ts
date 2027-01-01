@@ -1,13 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { useTodayKey } from '../../lib/use-today';
 import { useSession } from '../account/session';
+import { refreshDiaryViews } from '../diary/api';
+import type { Outcome } from '../diary/request-ids';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { createSuggestionApi } from './api';
 import { itemName, suggestionCopy, totalsText } from './copy';
+import { eatOnce } from './eat-once';
 import { type MealSlot, useMealSlot } from './meal-slot';
-import type { MealSuggestionResponse, SuggestedMeal } from './types';
+import type { MainMeal, MealSuggestionResponse, MealView, SuggestedMeal } from './types';
+
+/** The meal on screen at the tap, and `moment`: who tapped, and before which meal of which day. */
+type Eating = { view: MealView; key: string; moment: string };
 
 export function suggestionKey(
   userId: number | undefined, today: string, slot: MealSlot, language: LabelLanguage,
@@ -28,7 +34,10 @@ export function useMealSuggestion() {
   const client = useQueryClient();
   const { language, ready } = useLabelLanguage();
   const userId = profile?.id;
-  const queryKey = suggestionKey(userId, useTodayKey(), useMealSlot(), language);
+  const today = useTodayKey();
+  const slot = useMealSlot();
+  const queryKey = suggestionKey(userId, today, slot, language);
+  const moment = JSON.stringify([userId, today, slot]);
   const { data: view } = useQuery({
     queryKey,
     queryFn: () => createSuggestionApi(api).get(language),
@@ -36,10 +45,13 @@ export function useMealSuggestion() {
   });
   /** The person's own choice, for the suggestion with this `id`. */
   const [chosen, setChosen] = useState<{ id: number; key: string }>();
+  const [eaten, setEaten] = useState<{ meal: MainMeal; moment: string }>();
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
+      if (state !== 'active') return;
+      setEaten(undefined);
+      void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
     });
     return () => subscription.remove();
   }, [client]);
@@ -53,25 +65,68 @@ export function useMealSuggestion() {
     mutationFn: ({ id, key }: { id: number; key: string }) => createSuggestionApi(api).select(id, key),
   });
 
+  const mutationKey = ['meal-suggestion-eat', userId];
+  const { mutate: log } = useMutation({
+    mutationKey,
+    // Never waits in silence for a connection.
+    networkMode: 'always',
+    mutationFn: ({ view: { id, dateKey, meal }, key }: Eating) =>
+      eatOnce({ api, account: userId, view: { id, dateKey, meal }, key }),
+    // Neither waits for the diary: the next meal can be eaten while that is still being read.
+    onSuccess: (_outcome, { view: { meal, dateKey }, moment: then }) => {
+      setEaten({ meal, moment: then });
+      AccessibilityInfo.announceForAccessibility(suggestionCopy[language].saved(meal));
+      // First, and not only read again: the eaten meal must not stay on screen until the next one is there.
+      void client.resetQueries({ queryKey: ['meal-suggestion'] });
+      void refreshDiaryViews(client, dateKey);
+    },
+    // It may have been saved although no answer came.
+    onError: (_error, { view: { dateKey } }) => { void refreshDiaryViews(client, dateKey); },
+  });
+  // Not from `useMutation`: the card is drawn anew after a look at another day, also while a meal is being logged.
+  const eating = useMutationState({
+    filters: { mutationKey }, select: ({ state }) => state as MutationState<Outcome, Error, Eating>,
+  }).at(-1);
+  // isEating reaches the screen a moment late; this stops a second tap at once.
+  const isLogging = () => client.isMutating({ mutationKey }) > 0;
+
   const meal = view?.state === 'meal' ? view : undefined;
   const option = (key?: string) => meal?.options.find((one) => one.key === key);
   const shown = (chosen?.id === meal?.id && option(chosen?.key)) || option(meal?.selectedKey) || meal?.options[0];
 
   function choose(key: string) {
     if (!meal) return;
+    setEaten(undefined);
     setChosen({ id: meal.id, key });
     // For the card that is drawn after a look at another day. Not when the server answers: that may be many taps later.
     client.setQueryData<MealSuggestionResponse>(queryKey, (current) =>
-      (current?.state === 'meal' ? { ...current, selectedKey: key } : current));
+      // One that was read a moment ago may not be on screen yet.
+      (current?.state === 'meal' && current.id === meal.id ? { ...current, selectedKey: key } : current));
     mutate({ id: meal.id, key });
   }
 
   function another() {
-    if (!meal || !shown) return;
+    if (!meal || !shown || isLogging()) return;
     const next = (meal.options.indexOf(shown) + 1) % meal.options.length;
     choose(meal.options[next].key);
     AccessibilityInfo.announceForAccessibility(spokenMeal(language, meal.options, next));
   }
 
-  return { view, shown, queryKey, choose, another };
+  function eat() {
+    if (!meal || !shown || isLogging()) return;
+    log({ view: meal, key: shown.key, moment });
+  }
+
+  const tapped = eating?.variables;
+  const hasFailed = eating?.status === 'error' && tapped?.view.id === meal?.id && tapped?.key === shown?.key;
+  // Offered again: its food was removed from the diary.
+  const isOffered = view !== undefined && 'meal' in view && view.meal === eaten?.meal;
+  return {
+    view, shown, queryKey, choose, another, eat,
+    isEating: eating?.status === 'pending',
+    /** Why the meal on screen was not logged. */
+    eatError: hasFailed ? eating.error : null,
+    /** The meal that was logged just now. Until the next one is read there is no `view`. */
+    justEaten: eaten?.moment === moment && !isOffered ? eaten.meal : null,
+  };
 }

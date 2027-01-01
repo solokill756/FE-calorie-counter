@@ -1,9 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { AccessibilityInfo, ActivityIndicator, AppState, type AppStateStatus, StyleSheet, Text } from 'react-native';
 import { colors } from '../../../components/ui';
 import { ApiError, type RequestOptions } from '../../../lib/api-client';
+import { forgetRequests } from '../../diary/request-ids';
 import type { LabelLanguage } from '../../labels/language';
 import { MealSuggestionCard } from '../suggestion-card';
 import type { MealSuggestionResponse, MealView, SuggestedItem, SuggestedMeal } from '../types';
@@ -12,6 +14,7 @@ const mockRequest = jest.fn();
 let mockProfile: { id: number } | null = { id: 1 };
 let mockLanguage: { language: LabelLanguage; ready: boolean } = { language: 'vi', ready: true };
 
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const mockIcon = jest.fn();
 jest.mock('@expo/vector-icons/MaterialIcons', () => ({ name }: { name: string }) => { mockIcon(name); return null; });
@@ -48,6 +51,7 @@ const dinner: MealView = { ...lunch, id: 6, meal: 'dinner' };
 const never = () => new Promise<never>(() => undefined);
 let get: jest.Mock<Promise<MealSuggestionResponse>, [LabelLanguage]>;
 let select: jest.Mock<Promise<unknown>, [string, unknown]>;
+let eat: jest.Mock<Promise<unknown>, [string, unknown]>;
 let announce: jest.SpyInstance;
 let queryClient: QueryClient;
 let appListeners: Set<(state: AppStateStatus) => void>;
@@ -72,6 +76,7 @@ async function appBecomes(state: AppStateStatus) {
   await settle();
 }
 const another = () => screen.getByRole('button', { name: 'Bữa khác' });
+const eatThis = () => screen.getByRole('button', { name: 'Tôi ăn bữa này' });
 /** The closest view around it. */
 function viewAround(node: ReturnType<typeof another>) {
   let around = node.parent;
@@ -86,9 +91,14 @@ beforeEach(() => {
   mockLanguage = { language: 'vi', ready: true };
   get = jest.fn().mockResolvedValue(lunch);
   select = jest.fn().mockResolvedValue({ ok: true });
+  eat = jest.fn().mockResolvedValue({ ids: [8, 9], dateKey: '2026-12-27' });
+  forgetRequests();
+  let made = 0;
+  jest.mocked(randomUUID).mockImplementation(() => `request-${made += 1}`);
   mockRequest.mockImplementation((path: string, options: RequestOptions = {}) => {
     if (path === 'api/MealSuggestion') return get(options.query?.language as LabelLanguage);
     if (path.endsWith('/select')) return select(path, options.body);
+    if (path.endsWith('/eat')) return eat(path, options.body);
     throw new Error(`Not expected: ${path}`);
   });
   announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
@@ -156,8 +166,8 @@ test('says which of its notes apply', async () => {
   await show();
   const text = JSON.stringify(screen.toJSON());
   const places = [
-    'Gợi ý bữa trưa', 'Bánh mì gà trứng', 'Khoảng 485 kcal', 'Bữa này nhiều đạm.', 'Bữa khác',
-    'Luôn kiểm tra nhãn nếu bạn bị dị ứng.', 'Hôm nay có món chưa rõ lượng muối.', 'Hôm nay có món chưa rõ lượng béo bão hoà.',
+    'Gợi ý bữa trưa', 'Bánh mì gà trứng', 'Khoảng 485 kcal', 'Bữa này nhiều đạm.', 'Tôi ăn bữa này',
+    'Bữa khác', 'Luôn kiểm tra nhãn nếu bạn bị dị ứng.', 'Hôm nay có món chưa rõ lượng muối.', 'Hôm nay có món chưa rõ lượng béo bão hoà.',
     'Số thường gặp, gói thật có thể khác.',
   ].map((part) => text.indexOf(part));
   expect(places).not.toContain(-1);
@@ -267,11 +277,21 @@ test('a choice does not carry over to another suggestion', async () => {
   expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
 });
 
+test('a choice is not written into a newer suggestion that the screen does not show yet', async () => {
+  await show();
+  queryClient.setQueryData<MealSuggestionResponse>(['meal-suggestion', 1, '2026-12-27', 'lunch', 'vi'], dinner);
+  fireEvent.press(another());
+  await settle();
+  expect(screen.getByRole('header', { name: 'Gợi ý bữa tối' })).toBeOnTheScreen();
+  expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
+});
+
 test('one meal has no button for another', async () => {
   get.mockResolvedValue({ ...lunch, options: [mealA] });
   await show();
   expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Bữa khác' })).toBeNull();
+  expect(eatThis()).toBeEnabled();
 });
 
 test('a chosen meal that is gone gives way to the one of the server', async () => {
@@ -406,7 +426,228 @@ test('has room for large text', async () => {
     expect(props.numberOfLines).toBeUndefined();
     expect(props.allowFontScaling).not.toBe(false);
   }
-  for (const node of [screen.getByText('Bánh mì gà trứng'), another()]) {
+  for (const node of [screen.getByText('Bánh mì gà trứng'), another(), eatThis()]) {
     expect(StyleSheet.flatten(viewAround(node)?.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
   }
+});
+
+const lunchSaved = 'Đã ghi bữa trưa vào nhật ký.';
+const notSaved = 'Chưa lưu được. Hãy thử lại.';
+const lost = new TypeError('Network request failed');
+/** Holds the replies back until the test gives them. */
+function holdEat() {
+  let reply!: { resolve(): void; reject(error: unknown): void };
+  eat.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    reply = { resolve: () => resolve({ ids: [8, 9], dateKey: '2026-12-27' }), reject };
+  }));
+  return { resolve: () => reply.resolve(), reject: (error: unknown) => reply.reject(error) };
+}
+async function eatNow() {
+  fireEvent.press(eatThis());
+  await settle();
+}
+
+test('logs the meal on screen once, and moves on to the next', async () => {
+  queryClient.setQueryData(['diary', '2026-12-27'], {});
+  const reply = holdEat();
+  await show();
+  fireEvent.press(another());
+  await settle();
+  announce.mockClear();
+  fireEvent.press(eatThis());
+  fireEvent.press(eatThis());
+  fireEvent.press(another());
+  await settle();
+  expect(eatThis()).toBeDisabled();
+  expect(another()).toBeDisabled();
+  expect(screen.getByText('2 × Cơm nắm cá hồi')).toBeOnTheScreen();
+  expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  expect(announce).not.toHaveBeenCalled();
+
+  get.mockClear();
+  get.mockResolvedValue(dinner);
+  reply.resolve();
+  await settle();
+  expect(eat.mock.calls).toEqual([['api/MealSuggestion/5/eat', { key: 'b', requestId: 'request-1' }]]);
+  expect(screen.getByRole('header', { name: 'Gợi ý bữa tối' })).toBeOnTheScreen();
+  expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
+  expect(eatThis()).toBeEnabled();
+  const text = JSON.stringify(screen.toJSON());
+  expect(text.indexOf(lunchSaved)).toBeGreaterThan(text.indexOf('Gợi ý bữa tối'));
+  expect(text.indexOf(lunchSaved)).toBeLessThan(text.indexOf('Bánh mì gà trứng'));
+  expect(announce.mock.calls).toEqual([[lunchSaved]]);
+  expect(queryClient.getQueryState(['diary', '2026-12-27'])?.isInvalidated).toBe(true);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('the eaten meal is gone at once, while the next one is still being read', async () => {
+  await show();
+  get.mockImplementation(never);
+  await eatNow();
+  expect(screen.getByRole('header', { name: 'Gợi ý bữa ăn' })).toBeOnTheScreen();
+  expect(screen.getByText(lunchSaved)).toBeOnTheScreen();
+  expect(screen.getByTestId('meal-suggestion')).toHaveStyle({ backgroundColor: colors.surface });
+  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+});
+
+test('the eaten meal is gone even when the next one cannot be read', async () => {
+  await show();
+  get.mockRejectedValue(lost);
+  await eatNow();
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(lunchSaved)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Tôi ăn bữa này' })).toBeNull();
+});
+
+test('a reading from before the save does not bring the eaten meal back', async () => {
+  const reply = holdEat();
+  await show();
+  await eatNow();
+  let old!: (view: MealSuggestionResponse) => void;
+  get.mockImplementationOnce(() => new Promise((resolve) => { old = resolve; }));
+  await readAgain();
+  get.mockResolvedValue(dinner);
+  reply.resolve();
+  await settle();
+  old(lunch);
+  await settle();
+  expect(screen.getByRole('header', { name: 'Gợi ý bữa tối' })).toBeOnTheScreen();
+});
+
+test('the next meal does not wait for the diary', async () => {
+  const diary = new QueryObserver(queryClient, { queryKey: ['diary', '2026-12-27'], queryFn: never });
+  const stop = diary.subscribe(() => undefined);
+  await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  expect(diary.getCurrentResult().isFetching).toBe(true);
+  expect(screen.getByText('Gợi ý bữa tối')).toBeOnTheScreen();
+  expect(eatThis()).toBeEnabled();
+  stop();
+});
+
+test('the buttons stay off after a look at another day, and a failure is still told', async () => {
+  const reply = holdEat();
+  const view = await show();
+  await eatNow();
+  view.rerender(tree(false));
+  view.rerender(tree());
+  expect(eatThis()).toBeDisabled();
+  expect(another()).toBeDisabled();
+  fireEvent.press(eatThis());
+  reply.reject(new ApiError(500, 'no'));
+  await settle();
+  expect(eat).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert')).toHaveTextContent(notSaved);
+  expect(eatThis()).toBeEnabled();
+});
+
+test('says that it was not saved, and keeps the meal', async () => {
+  queryClient.setQueryData(['diary', '2026-12-27'], {});
+  eat.mockRejectedValueOnce(new ApiError(500, 'no'));
+  await show();
+  await eatNow();
+  expect(screen.getByRole('alert')).toHaveTextContent(notSaved);
+  expect(screen.getByRole('alert')).toHaveStyle({ color: colors.ink, fontWeight: '700' });
+  const text = JSON.stringify(screen.toJSON());
+  expect(text.indexOf(notSaved)).toBeGreaterThan(text.indexOf('Bữa này nhiều đạm.'));
+  expect(text.indexOf(notSaved)).toBeLessThan(text.indexOf('Tôi ăn bữa này'));
+  expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
+  expect(another()).toBeEnabled();
+  expect(eatThis()).toBeEnabled();
+  expect(announce).not.toHaveBeenCalled();
+  expect(queryClient.getQueryState(['diary', '2026-12-27'])?.isInvalidated).toBe(true);
+  expect(get).toHaveBeenCalledTimes(2);
+
+  await eatNow();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(eat).toHaveBeenLastCalledWith('api/MealSuggestion/5/eat', { key: 'a', requestId: 'request-2' });
+});
+
+test('says that it is not sure after a lost reply, and the next tap repeats it', async () => {
+  eat.mockRejectedValue(lost);
+  await show();
+  await eatNow();
+  expect(screen.getByRole('alert')).toHaveTextContent('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.');
+  await eatNow();
+  expect(eat.mock.calls.map(([, body]) => body)).toEqual([
+    { key: 'a', requestId: 'request-1' }, { key: 'a', requestId: 'request-1' },
+  ]);
+});
+
+test('the error goes away with its meal', async () => {
+  eat.mockRejectedValue(new ApiError(500, 'no'));
+  await show();
+  await eatNow();
+  expect(screen.getByRole('alert')).toBeOnTheScreen();
+  fireEvent.press(another());
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('the error does not pass to another suggestion with the same meal', async () => {
+  eat.mockRejectedValue(new ApiError(500, 'no'));
+  await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  expect(screen.getByText('Gợi ý bữa tối')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each<[string, MealSuggestionResponse]>([
+  ['a meal', lunch], ['no meal that fits', { state: 'none', meal: 'lunch' }],
+])('a removed lunch is offered without the words that it was logged: %s', async (_name, again) => {
+  await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  expect(screen.getByText(lunchSaved)).toBeOnTheScreen();
+  get.mockResolvedValue(again);
+  await readAgain();
+  expect(screen.getByRole('header', { name: 'Gợi ý bữa trưa' })).toBeOnTheScreen();
+  expect(screen.queryByText(lunchSaved)).toBeNull();
+});
+
+test('says the last meal of the day was logged', async () => {
+  get.mockResolvedValue(dinner);
+  await show();
+  get.mockResolvedValue({ state: 'done_today' });
+  await eatNow();
+  expect(screen.getByText('Đã ghi bữa tối vào nhật ký.')).toBeOnTheScreen();
+  expect(screen.getByText('Sáng mai sẽ có gợi ý mới.')).toBeOnTheScreen();
+});
+
+test('shows nothing when suggestions were turned off meanwhile', async () => {
+  await show();
+  get.mockResolvedValue({ state: 'off' });
+  await eatNow();
+  expect(eat).toHaveBeenCalledTimes(1);
+  expect(screen.toJSON()).toBeNull();
+});
+
+test.each<[string, (view: ReturnType<typeof render>) => unknown]>([
+  ['another meal is asked for', () => fireEvent.press(another())],
+  ['the app comes back', () => appBecomes('active')],
+  ['the hour of the next meal comes', async () => { await wait(3 * 3_600_000 + 10_000); await settle(); }],
+  ['another person is there', (view) => {
+    mockProfile = { id: 2 };
+    view.rerender(tree());
+    return settle();
+  }],
+])('the words that it was logged go away when %s', async (_name, change) => {
+  const view = await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  expect(screen.getByText(lunchSaved)).toBeOnTheScreen();
+  await change(view);
+  expect(screen.getByText('Gợi ý bữa tối')).toBeOnTheScreen();
+  expect(screen.queryByText(lunchSaved)).toBeNull();
+});
+
+test('the words that lunch was logged do not come back at lunch the next day', async () => {
+  await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  // The phone stays on, so the app never comes back.
+  await wait(24 * 3_600_000);
+  expect(screen.queryByText(lunchSaved)).toBeNull();
 });
