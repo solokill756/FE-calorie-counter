@@ -7,8 +7,10 @@ import { eatOnce } from '../eat-once';
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 
 const dateKey = '2027-01-01';
+/** The day of the entries, as the server says it. Not the one of the suggestion, so that a mix-up is seen. */
+const loggedOn = '2027-01-02';
 const lost = new TypeError('Network request failed');
-const answer = { ids: [8, 9], dateKey };
+const answer = { ids: [8, 9], dateKey: loggedOn };
 const day = (...ids: number[]) => ({ mealGroups: [{ mealType: 'Lunch', logs: ids.map((id) => ({ id })) }] });
 
 /** What the server does with each `eat`, in order; without one it answers. */
@@ -110,6 +112,22 @@ test('keeps the id when the day cannot be read after a repeat', async () => {
   await expect(tap()).rejects.toBeInstanceOf(UnknownOutcomeError);
   await expect(tap()).resolves.toBe('there');
   expect(sent()).toEqual(['request-1', 'request-1', 'request-1']);
+});
+
+test('looks for its entries on the day that the server gives', async () => {
+  eat.mockRejectedValueOnce(lost);
+  await expect(tap()).rejects.toBeInstanceOf(UnknownOutcomeError);
+  await tap();
+  const paths = request.mock.calls.map(([path]) => path as string);
+  expect(paths.filter((path) => path.startsWith('api/Diary/'))).toEqual([`api/Diary/${loggedOn}`]);
+});
+
+test('does not count an entry that is under another meal now', async () => {
+  eat.mockRejectedValueOnce(lost);
+  await expect(tap()).rejects.toBeInstanceOf(UnknownOutcomeError);
+  getDay.mockResolvedValue({ mealGroups: [{ mealType: 'Dinner', logs: [{ id: 8 }, { id: 9 }] }] });
+  await expect(tap()).resolves.toBe('added');
+  expect(sent()).toEqual(['request-1', 'request-1', 'request-2']);
 });
 
 test('another meal is another request', async () => {

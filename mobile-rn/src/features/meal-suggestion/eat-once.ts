@@ -60,7 +60,7 @@ async function run(key: string, { api, view, key: option }: Eat): Promise<Outcom
     else {
       // Not for the next person.
       if (!kept(request)) throw new UnknownOutcomeError();
-      // Removed or moved since: this one is meant as another.
+      // Removed since: this one is meant as another.
       request = { id: randomUUID() };
       await attempt(request, false);
     }
