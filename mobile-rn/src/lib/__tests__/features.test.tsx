@@ -32,7 +32,11 @@ jest.mock('../../features/account/session', () => ({
   useSession: () => ({ api: { request: mockRequest }, profile: mockProfile, account: {}, setProfile: jest.fn() }),
 }));
 jest.mock('../../features/diary/api', () => ({ ...jest.requireActual('../../features/diary/api'), createDiaryApi: jest.fn() }));
-jest.mock('../../features/advice/advice-card', () => ({ AdviceCard: () => null }));
+jest.mock('../../features/advice/advice-card', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { AdviceCard: () => <Text>advice card</Text> };
+});
+jest.mock('../../features/meal-suggestion/suggestion-card', () => ({ MealSuggestionCard: () => null }));
 jest.mock('../../features/food/api', () => ({
   ...jest.requireActual('../../features/food/api'),
   createFoodApi: () => ({ listMyFoods: async () => ({ items: [] }), listMeals: async () => ({ items: [] }) }),
@@ -66,8 +70,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof createDiaryApi>);
 });
 
-test('sets cooking, exercise and nutrient filters aside', () => {
-  expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false, labelScan: true });
+test('sets cooking, exercise, nutrient filters and the daily advice aside', () => {
+  expect(features).toEqual({ cooking: false, exercise: false, nutrientFilters: false, labelScan: true, advice: false });
 });
 
 test('the add sheet offers no recipes or exercise', async () => {
@@ -105,6 +109,7 @@ test('Today has no bell or exercise, also when the web logged some', async () =>
   show(<Today />);
   expect(await screen.findByRole('button', { name: /800 \/ 2,000 kcal, 1,200 kcal left/ })).toBeOnTheScreen();
   expect(screen.queryByText(/burned|walk/i)).toBeNull();
+  expect(screen.queryByText('advice card')).toBeNull();
   expectNothingHidden();
 });
 
@@ -114,6 +119,8 @@ test('the welcome pictures show nothing the app does not have', () => {
   const pictures = { includeHiddenElements: true };
   expect(screen.getByText('kcal left', pictures)).toBeOnTheScreen();
   expect(screen.queryByText(hidden, pictures)).toBeNull();
+  expect(screen.queryByText(/advice/i, pictures)).toBeNull();
+  expect(screen.getByText('Lunch idea', pictures)).toBeOnTheScreen();
 });
 
 test('the recipe job provider stays idle', async () => {

@@ -105,7 +105,9 @@ function Navigation() {
           <Stack.Screen name="pantry" options={{ title: 'Pantry' }} />
         </Stack.Protected>
         <Stack.Screen name="nutrition" options={{ title: nutritionCopy[language].title }} />
-        <Stack.Screen name="advice" options={{ title: adviceCopy[language].why }} />
+        <Stack.Protected guard={features.advice}>
+          <Stack.Screen name="advice" options={{ title: adviceCopy[language].why }} />
+        </Stack.Protected>
         <Stack.Screen name="water" options={{ title: waterCopy[language].title }} />
         <Stack.Screen name="sources" options={{ title: sourcesCopy[language].title }} />
         <Stack.Protected guard={features.labelScan}>

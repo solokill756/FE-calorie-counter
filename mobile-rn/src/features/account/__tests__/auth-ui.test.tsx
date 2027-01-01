@@ -99,10 +99,13 @@ it('lets a person choose the language before signing in, and keeps it', async ()
 });
 
 describe.each([
-  ['vi', 'Ăn gì ở Nhật cũng biết mình ăn bao nhiêu muối.', 'Đăng ký', 'Đăng nhập', '4,9/7,5 g'],
-  ['ja', '日本で何を食べても、塩分がすぐわかる。', '新規登録', 'ログイン', '4.9/7.5 g'],
-  ['en', 'Whatever you eat in Japan, know how much salt is in it.', 'Register', 'Log In', '4.9/7.5 g'],
-])('the welcome screen in %s', (language, title, signUp, logIn, salt) => {
+  ['vi', 'Ăn gì ở Nhật cũng biết mình ăn bao nhiêu muối.', 'Đăng ký', 'Đăng nhập', '4,9/7,5 g',
+    'Ghi món Việt, món Nhật và nhận gợi ý bữa ăn mua ở konbini.'],
+  ['ja', '日本で何を食べても、塩分がすぐわかる。', '新規登録', 'ログイン', '4.9/7.5 g',
+    'ベトナム料理も和食も記録して、コンビニで買える食事のおすすめを受け取れます。'],
+  ['en', 'Whatever you eat in Japan, know how much salt is in it.', 'Register', 'Log In', '4.9/7.5 g',
+    'Log Vietnamese and Japanese food, and get ideas for meals from the konbini.'],
+])('the welcome screen in %s', (language, title, signUp, logIn, salt, note) => {
   it('says what the app is for and leads to both ways in', async () => {
     await open(language, <Welcome />);
     expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
@@ -118,6 +121,12 @@ describe.each([
     expect(scrolling.getByRole('header', { name: title })).toBeOnTheScreen();
     expect(scrolling.queryByRole('button')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('promises meal ideas, not advice', async () => {
+    await open(language, <Welcome />);
+    expect(screen.getByText(note)).toBeOnTheScreen();
+    expect(screen.queryByText(/lời khuyên|アドバイス|advice/i, { includeHiddenElements: true })).toBeNull();
   });
 
   it('keeps the example in the picture from a screen reader', async () => {

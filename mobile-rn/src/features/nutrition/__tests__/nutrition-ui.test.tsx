@@ -76,8 +76,13 @@ beforeEach(async () => {
   mockParams = {};
   mockProfile = profile;
   await speak('en');
+  // The days below are of 2026, and a date of another year is written with its year.
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
 });
-afterEach(() => { jest.restoreAllMocks(); });
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 function show() {
   render(
@@ -558,5 +563,10 @@ test('leaves the cell of an unknown figure empty, and keeps a 0 that the server 
 
 test('keeps the measured 0 salt of a food of the Japanese table', () => {
   const [header, row] = nutritionCsv([{ sodiumMg: 0, food: { description: 'Gạo', source: 'MEXT:01088' } }], 'en').split('\r\n');
+  expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe('0');
+});
+
+test('keeps the measured 0 salt of a shop food', () => {
+  const [header, row] = nutritionCsv([{ sodiumMg: 0, food: { description: 'Apple', source: 'SHOP:apple' } }], 'en').split('\r\n');
   expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe('0');
 });

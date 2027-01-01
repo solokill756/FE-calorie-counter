@@ -19,6 +19,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request: mockRequest }, profile: { id: 1 } }) }));
 jest.mock('../../advice/advice-card', () => ({ AdviceCard: () => null }));
+jest.mock('../../meal-suggestion/suggestion-card', () => ({ MealSuggestionCard: () => null }));
 
 type Log = Record<string, unknown> & { id: number };
 const rice: Log = {

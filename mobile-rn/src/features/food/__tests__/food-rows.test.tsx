@@ -157,6 +157,8 @@ describe('salt of a food', () => {
     ['a 0 of any other source', { sodiumMg: 0, source: null }, undefined],
     ['a 0 of an older server', { sodiumMg: 0 }, undefined],
     ['none', { sodiumMg: null, source: 'MEXT:01088' }, undefined],
+    ['a 0 of a shop food', { sodiumMg: 0, source: 'SHOP:apple' }, '0,0 g'],
+    ['none of a shop food', { sodiumMg: null, source: 'SHOP:apple' }, undefined],
   ])('is the same in the list and in the portion sheet for %s', async (_, figures, salt) => {
     extra = [{ id: 3, description: 'Cơm trắng', calories: 156, servingSize: 100, servingUnit: 'g', ...figures }];
     await open();
@@ -188,7 +190,22 @@ test.each<[LabelLanguage, string]>([
   await open(language);
   press('Bánh mì');
   expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByText(foodCopy[language].portion.shopSource)).toBeNull();
   press(foodCopy[language].portion.close);
   press('Cơm trắng');
   expect(screen.getByText(text)).toBeOnTheScreen();
+  expect(screen.queryByText(foodCopy[language].portion.shopSource)).toBeNull();
+});
+
+test.each<[LabelLanguage, string, string]>([
+  ['vi', 'Nguồn: tính từ Bảng thành phần thực phẩm Nhật Bản (MEXT)', 'Nguồn: Bảng thành phần thực phẩm Nhật Bản (MEXT)'],
+  ['ja', '出典：日本食品標準成分表をもとに計算', '出典：日本食品標準成分表'],
+  ['en', 'Source: calculated from the Standard Tables of Food Composition in Japan (MEXT)',
+    'Source: Standard Tables of Food Composition in Japan (MEXT)'],
+])('names the table in %s as the source of a shop food', async (language, text, ofItsOwnFoods) => {
+  extra = [{ id: 3, description: 'Cơm trắng', calories: 156, servingSize: 100, servingUnit: 'g', source: 'SHOP:apple' }];
+  await open(language);
+  press('Cơm trắng');
+  expect(screen.getByText(text)).toBeOnTheScreen();
+  expect(screen.queryByText(ofItsOwnFoods)).toBeNull();
 });

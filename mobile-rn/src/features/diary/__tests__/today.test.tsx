@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
-import { Alert, AppState, StyleSheet } from 'react-native';
+import { Alert, AppState, RefreshControl, StyleSheet } from 'react-native';
 import Today from '../../../app/(tabs)/index';
 import { colors } from '../../../components/ui';
 import { ApiError } from '../../../lib/api-client';
@@ -22,6 +22,10 @@ jest.mock('../../account/session', () => ({ useSession: () => ({ api: { request:
 jest.mock('../../advice/advice-card', () => {
   const { Text } = jest.requireActual('react-native');
   return { AdviceCard: () => <Text>advice card</Text> };
+});
+jest.mock('../../meal-suggestion/suggestion-card', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { MealSuggestionCard: () => <Text>suggestion card</Text> };
 });
 
 const rice = { id: 5, foodName: 'Cơm nắm cá hồi', calories: 180 };
@@ -118,11 +122,12 @@ test.each<[LabelLanguage, string[], string]>([
   expect(screen.queryByText(/sodium|natri|ナトリウム/i)).toBeNull();
 });
 
-test('starts with the advice, then the figures, the meals, water and the note', async () => {
+test('starts with the suggestion, then the figures, the meals, water and the note', async () => {
   await open();
   await screen.findByText('5,2/7,5 g');
-  const parts = ['advice card', 'kcal còn lại', 'Bữa sáng', 'Bữa trưa', '600 / 2.000 ml', 'Ghi chú'];
+  const parts = ['suggestion card', 'kcal còn lại', 'Bữa sáng', 'Bữa trưa', '600 / 2.000 ml', 'Ghi chú'];
   expect(screen.getAllByText(new RegExp(`^(${parts.join('|')})$`)).map((part) => part.props.children)).toEqual(parts);
+  expect(screen.queryByText('advice card')).toBeNull();
 });
 
 test('has every text in every language', () => {
@@ -228,7 +233,7 @@ test('shows 0 on a day without food, because that is known', async () => {
   expect(ringShare()).toBe(0);
 });
 
-test('goes to yesterday with its figures, foods and add buttons, without advice', async () => {
+test('goes to yesterday with its figures, foods and add buttons, without a suggestion', async () => {
   diaries['2026-12-26'] = { ...eaten, totalCalories: 900, mealGroups: [{ mealType: 'dinner', logs: [{ ...rice, foodName: 'Phở' }] }] };
   await open();
   fireEvent.press(button('Ngày trước'));
@@ -236,13 +241,22 @@ test('goes to yesterday with its figures, foods and add buttons, without advice'
   expect(screen.getByText('T7 26/12')).toBeOnTheScreen();
   expect(figures()).toContain('900 / 2.000 kcal');
   expect(screen.queryByText('Cơm nắm cá hồi')).toBeNull();
+  expect(screen.queryByText('suggestion card')).toBeNull();
   expect(screen.queryByText('advice card')).toBeNull();
   expect(mockRequest).toHaveBeenCalledWith('api/dashboard/today', { query: { date: '2026-12-26' } });
   fireEvent.press(button('Thêm vào bữa trưa'));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/food/search', params: { date: '2026-12-26', meal: 'lunch' } });
   fireEvent.press(button('Ngày sau'));
   expect(await screen.findByText('Hôm nay · CN 27/12')).toBeOnTheScreen();
-  expect(screen.getByText('advice card')).toBeOnTheScreen();
+  expect(screen.getByText('suggestion card')).toBeOnTheScreen();
+  expect(screen.queryByText('advice card')).toBeNull();
+});
+
+test('pulling down reads the suggestion again', async () => {
+  await open();
+  client.setQueryData(['meal-suggestion', 1], 'old');
+  await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+  expect(client.getQueryState(['meal-suggestion', 1])?.isInvalidated).toBe(true);
 });
 
 function reopenApp(listen: jest.SpyInstance) {

@@ -664,7 +664,7 @@ describe('underweight', () => {
 
 it('says where the allergies are entered that logged foods are not checked', async () => {
   await openHealthStep();
-  expect(screen.getByText('App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
+  expect(screen.getByText('App chỉ dùng mục này để gợi ý bữa ăn, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
 });
 
 it.each(['vi', 'ja', 'en'] as const)('says in %s why the server refuses the goal or the weight', async (language) => {

@@ -8,6 +8,11 @@ import { resetLanguageForTests } from '../../labels/language';
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons/MaterialIcons', () => () => null);
+// The advice is set aside; its switch stays tested for when it is turned on again.
+jest.mock('../../../lib/features', () => {
+  const actual = jest.requireActual('../../../lib/features');
+  return { features: { ...actual.features, advice: true } };
+});
 jest.mock('../../notifications/runtime', () => ({ NotificationRuntime: () => null }));
 jest.mock('../../notifications/native', () => ({ hasReminderPermission: async () => true }));
 

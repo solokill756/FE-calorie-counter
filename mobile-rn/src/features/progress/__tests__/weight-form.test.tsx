@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import WeightEditor from '../../../app/weight/form';
 import { AppState } from 'react-native';
+import { router } from 'expo-router';
 import { localDateKey } from '../../../lib/local-date';
 import { weekCopy } from '../week-copy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -40,13 +41,15 @@ let mockProfile: object;
 
 function show(id?: string, date?: string) {
   mockParams = { id, date };
+  const client = new QueryClient({ defaultOptions: {
+    queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
+  } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: {
-      queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
-    } })}>
+    <QueryClientProvider client={client}>
       <WeightEditor />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const old = { id: 7, weightKg: 61.5, recordedAt: '2026-11-02T03:04:05.000Z', photoUrl: 'https://x.test/a.jpg' };
@@ -152,6 +155,21 @@ test('saves once when Save is tapped twice', async () => {
   expect(writes()).toHaveLength(1);
 });
 
+test('goes back without waiting for a new suggestion', async () => {
+  jest.mocked(router.back).mockClear();
+  const client = show();
+  const queryFn = jest.fn(() => new Promise<never>(() => undefined));
+  client.setQueryData(['meal-suggestion', 1], 'Old meal');
+  const unsubscribe = new QueryObserver(client, { queryKey: ['meal-suggestion', 1], queryFn, staleTime: Infinity })
+    .subscribe(() => {});
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  expect(queryFn).not.toHaveBeenCalled();
+  await save();
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});
+
 const evening = new Date(2026, 11, 27, 22, 0);
 const morning = new Date(2026, 11, 28, 7, 0);
 
@@ -210,6 +228,7 @@ test('says when that day could not be checked, and still saves', async () => {
 });
 
 test('says that both are kept when an edited entry moves to a day that has a weight', async () => {
+  jest.useFakeTimers({ now: evening });
   sameDay = [{ id: 3, weightKg: 62, recordedAt: '2026-11-05T03:00:00.000Z' }];
   show('7');
   fireEvent.press(await screen.findByRole('button', { name: 'More' }));
@@ -288,6 +307,7 @@ test.each([
 });
 
 test('shows a stored weight with the decimal comma of Vietnamese, and names the other one the same way', async () => {
+  jest.useFakeTimers({ now: evening });
   await speak('vi');
   sameDay = [{ id: 3, weightKg: 62.5, recordedAt: '2026-11-05T03:00:00.000Z', photoUrl: 'https://x.test/b.jpg' }];
   show(undefined, '2026-11-05');
