@@ -6,8 +6,10 @@ import type { ReactNode } from 'react';
 import { BackHandler } from 'react-native';
 import ScanLabel from '../../../app/labels';
 import { ApiError } from '../../../lib/api-client';
+import { uiCopy } from '../../../components/ui-copy';
 import { todayCopy } from '../../diary/today-copy';
-import { labelCopy } from '../copy';
+import { foodCopy } from '../../food/food-copy';
+import { labelCopy, labelErrorText } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
 import { forgetPhoto, pickLabelPhoto } from '../photos';
 import type { LabelReading, LabelView, SaveLabelInput } from '../types';
@@ -50,7 +52,7 @@ const stored = (input: Partial<SaveLabelInput> = {}, owned = true): LabelView =>
   }],
 });
 const code = '4901234567894';
-let answers: { find: () => unknown; read: (options: Options) => unknown; create: (options: Options) => unknown; log: () => unknown };
+let answers: { find: () => unknown; read: (options: Options) => unknown; create: (options: Options) => unknown; log: () => unknown; kind: () => unknown };
 
 function sent(path: string, method: string) {
   return mockRequest.mock.calls.filter(([to, options]) => to === path && options?.method === method).map(([, options]) => options as Options);
@@ -99,11 +101,13 @@ beforeEach(() => {
     read: () => reading,
     create: ({ body }) => { const { requestId, ...input } = body!; return stored(input as Partial<SaveLabelInput>); },
     log: () => ({ id: 5 }),
+    kind: () => stored(),
   };
   mockRequest.mockImplementation(async (path: string, options: Options = {}) => {
     if (path.startsWith('api/food-labels/barcode/')) return answers.find();
     if (path === 'api/food-labels/read') return answers.read(options);
     if (path === 'api/food-labels') return answers.create(options);
+    if (path.endsWith('/kind')) return answers.kind();
     if (path.startsWith('api/food-labels/')) return { ...stored(options.body as Partial<SaveLabelInput>), foodId: Number(path.split('/').pop()) };
     if (options.method === 'POST') return answers.log();
     return path.startsWith('api/Diary/') ? { totalCalories: 0 } : { items: [] };
@@ -557,7 +561,114 @@ describe('the kind of food', () => {
     await choose('Canh, súp');
     await press(t.result.edit);
     expect(radio(t.kind.roles.protein)).not.toBeChecked();
-    expect(screen.getByText(t.kind.empty)).toBeOnTheScreen();
+    expect(radio('Canh, súp')).toBeChecked();
+    expect(screen.getByText(t.kind.missing)).toBeOnTheScreen();
+  });
+
+  describe('said on the result', () => {
+    const failure = new ApiError(500, 'server text');
+    const kinds = () => sent('api/food-labels/41/kind', 'PUT').map(({ body }) => body?.kind);
+    const back = () => press(foodCopy.vi.form.back);
+    async function openStored() {
+      suggest();
+      answers.find = () => stored({ barcode: code });
+      answers.read = () => ({ ...reading, kind: protein });
+      await open('vi');
+      await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    }
+    async function answerSoup() {
+      await choose('Canh, súp');
+      await choose('Có rau');
+    }
+    const isSoup = () => {
+      expect(radio('Canh, súp')).toBeChecked();
+      expect(radio('Có rau')).toBeChecked();
+    };
+
+    test.each([
+      ['correcting the numbers', () => press(t.result.edit)],
+      ['new photos', async () => { await press(t.result.retake); await readAgain(); await back(); }],
+    ])('a refused answer is still there, with the error, after %s', async (_name, leave) => {
+      answers.kind = () => { throw failure; };
+      await openStored();
+      await answerSoup();
+      await screen.findByRole('alert');
+      await leave();
+      await back();
+      expect(screen.getByText(t.kind.question)).toBeOnTheScreen();
+      isSoup();
+      expect(screen.getByRole('alert')).toHaveTextContent(labelErrorText('vi', failure, 'save'));
+
+      answers.kind = () => stored();
+      await press(uiCopy.vi.retry);
+      await waitFor(() => expect(kinds()).toEqual([soup, soup]));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      isSoup();
+      // Stored now, so there is nothing to ask any more.
+      await press(t.result.edit);
+      isSoup();
+      await back();
+      expect(screen.queryByText(t.kind.question)).toBeNull();
+    });
+
+    test('an answer that is still on its way is there when the person comes back', async () => {
+      let answer!: (value: unknown) => void;
+      answers.kind = () => new Promise((resolve) => { answer = resolve; });
+      await openStored();
+      await answerSoup();
+      await press(t.result.edit);
+      isSoup();
+      await back();
+      isSoup();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => answer(stored()));
+      await act(async () => undefined);
+      isSoup();
+      expect(kinds()).toEqual([soup]);
+    });
+
+    test('a refused change does not hide behind the answer that was stored before', async () => {
+      await openStored();
+      await choose(t.kind.roles.protein);
+      await waitFor(() => expect(kinds()).toHaveLength(1));
+      answers.kind = () => { throw failure; };
+      await choose(t.kind.none);
+      await screen.findByRole('alert');
+      await press(t.result.edit);
+      await back();
+      expect(radio(t.kind.none)).toBeChecked();
+      expect(screen.getByRole('alert')).toBeOnTheScreen();
+    });
+
+    test('the label is saved after an older answer, and with the newer one', async () => {
+      let answer!: (value: unknown) => void;
+      answers.kind = () => new Promise((resolve) => { answer = resolve; });
+      await openStored();
+      await answerSoup();
+      await press(t.result.edit);
+      await choose(t.kind.roles.protein);
+      await press(t.matchesLabel);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      expect(changes()).toHaveLength(0);
+      await act(async () => answer(stored({ kind: { ...soup, by: 'person' } })));
+      await waitFor(() => expect(changes()).toHaveLength(1));
+      expect(changes()[0].body).toMatchObject({ kind: { ...protein, by: 'person' } });
+      await screen.findByText(t.checkOriginal);
+      await press(t.result.edit);
+      expect(radio(t.kind.roles.protein)).toBeChecked();
+    });
+
+    test('a refused answer that was then saved with the label is no longer an error', async () => {
+      answers.kind = () => { throw failure; };
+      await openStored();
+      await answerSoup();
+      await press(t.result.edit);
+      await press(t.matchesLabel);
+      await screen.findByText(t.checkOriginal);
+      expect(changes()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText(t.kind.question)).toBeNull();
+    });
   });
 
   test('a stored kind this app does not know gives way to a guess', async () => {

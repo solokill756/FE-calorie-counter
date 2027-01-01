@@ -11,6 +11,7 @@ import { labelCopy, labelErrorText } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
 import type { Portion } from '../portions';
 import { ResultStep } from '../result-step';
+import { useKindAnswer } from '../stored-kind';
 import type { AllergyCheck, LabelView } from '../types';
 
 const mockRequest = jest.fn();
@@ -52,14 +53,15 @@ const per100: LabelView = {
   portion: { servingSize: 100, servingUnit: 'g', servingsPerPackage: null, amountPerServing: 100, amountUnit: 'g' },
 };
 
-const handlers = { onKind: jest.fn(), onEdit: jest.fn(), onRetake: jest.fn(), onLogged: jest.fn() };
+const handlers = { onEdit: jest.fn(), onRetake: jest.fn(), onLogged: jest.fn() };
 const posts = () => mockRequest.mock.calls.filter(([, options]) => options?.method === 'POST');
 const logButton = () => screen.getByRole('button', { name: 'Add to diary' });
 
 function Result({ view: shown }: { view: LabelView }) {
   const [meal, changeMeal] = useState<Meal>('lunch');
   const [portion, changePortion] = useState<Portion>();
-  return <ResultStep view={shown} date="2026-12-28" {...{ meal, changeMeal, portion, changePortion }} {...handlers} />;
+  const kindAnswer = useKindAnswer(shown);
+  return <ResultStep view={shown} date="2026-12-28" {...{ kindAnswer, meal, changeMeal, portion, changePortion }} {...handlers} />;
 }
 
 let client: QueryClient;
@@ -281,7 +283,6 @@ describe('the kind of a food that was scanned before', () => {
     await waitFor(() => expect(kinds()).toEqual([protein]));
     await choose(t.roles.starch);
     expect(screen.getByText(t.missing)).toBeOnTheScreen();
-    expect(handlers.onKind).toHaveBeenLastCalledWith(null);
     await choose(t.roles.soup);
     await choose(t.roles.full_meal);
     await choose(t.styles.rice);

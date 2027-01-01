@@ -9,41 +9,77 @@ import { KindQuestion } from './kind-question';
 import { useLabelLanguage } from './language';
 import type { LabelView, SavedKind } from './types';
 
-/** What a stored food is in a meal. Every complete answer is saved at once, and a half one takes the saved one back. */
-export function StoredKind({ view: { foodId, kind: stored }, onAnswer }: {
-  view: LabelView; /** At the tap, before it is saved. `null`: taken back. */ onAnswer?(kind: SavedKind | null): void;
-}): ReactElement {
+/** What is saved about one label goes one after another, so the last answer is also the last one for the server. */
+export const labelScope = (foodId: number) => ({ id: `label-kind-${foodId}` });
+
+/** `null`: taken back. */
+type Answer = { foodId: number; kind: SavedKind | null };
+
+/**
+ * What the person says about a stored food. Every complete answer is saved at once, and a half one takes the saved one
+ * back. It lives as long as the screen that calls this, also while the question is not shown.
+ */
+export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: Answer) => void) {
   const { api } = useSession();
   const client = useQueryClient();
-  const { language } = useLabelLanguage();
-  const [kind, setKind] = useState(() => draftKind(stored));
-  /** Whether the server has a kind, or may have one once it has answered. */
-  const isStored = useRef(Boolean(stored));
-  // Nothing of its answer is shown: it may be about an older tap.
+  const [said, setSaid] = useState<DraftKind>();
+  /** Whether the server has a kind, or may have one once it has answered. `undefined`: as in `view`. */
+  const isStored = useRef<boolean>(undefined);
+  // Nothing of what the server sends back is shown: it may be about an older tap.
   const save = useMutation({
-    // One after another, so the last answer is also the last one for the server.
-    scope: { id: `label-kind-${foodId}` },
+    scope: view && labelScope(view.foodId),
     // Never waits in silence for a connection.
     networkMode: 'always',
     // The server writes itself that a person said so, and refuses a `by`.
-    mutationFn: (answer: SavedKind | null) => createLabelApi(api).setKind(foodId,
-      answer && { role: answer.role, style: answer.style, hasVegetables: answer.hasVegetables }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['meal-suggestion'] }),
+    mutationFn: ({ foodId, kind }: Answer) => createLabelApi(api).setKind(foodId,
+      kind && { role: kind.role, style: kind.style, hasVegetables: kind.hasVegetables }),
+    onSuccess: (_label, answer) => {
+      onStored?.(answer);
+      void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
+    },
     // The kind may still be there, so the next half answer tries again.
     onError: () => { isStored.current = true; },
   });
 
-  function change(next: DraftKind) {
-    setKind(next);
-    const answer = savedKind(next);
-    if (!answer && !isStored.current) return;
-    isStored.current = answer !== null;
-    onAnswer?.(answer);
+  function send(answer: Answer) {
+    isStored.current = answer.kind !== null;
     save.mutate(answer);
   }
 
+  return {
+    kind: said ?? draftKind(view?.kind),
+    /** The server does not have it yet, or refused it. */
+    isOpen: save.isPending || save.isError,
+    error: save.error,
+    change(next: DraftKind) {
+      if (!view) return;
+      setSaid(next);
+      const kind = savedKind(next);
+      if (kind || (isStored.current ?? Boolean(view.kind))) send({ foodId: view.foodId, kind });
+    },
+    retry() {
+      if (save.variables) send(save.variables);
+    },
+    /** After something newer was stored, or another label was opened. */
+    forget() {
+      setSaid(undefined);
+      isStored.current = undefined;
+      save.reset();
+    },
+  };
+}
+
+export type KindAnswer = ReturnType<typeof useKindAnswer>;
+
+export function KindAnswerQuestion({ answer: { kind, change, error, retry } }: { answer: KindAnswer }) {
+  const { language } = useLabelLanguage();
   return <>
     <KindQuestion kind={kind} change={change} />
-    <Message error={save.isError && labelErrorText(language, save.error, 'save')} />
+    <Message error={error && labelErrorText(language, error, 'save')} retry={retry} />
   </>;
+}
+
+/** What a stored food is in a meal. */
+export function StoredKind({ view }: { view: LabelView }): ReactElement {
+  return <KindAnswerQuestion answer={useKindAnswer(view)} />;
 }
