@@ -56,6 +56,10 @@ function savedText(language: LabelLanguage, food: FoodDetails | undefined, key: 
 const zeroWhenEmpty: readonly NutrientKey[] = [
   'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'dietaryFibersG',
 ];
+/** What the server compares with the label of a scanned food, besides the serving. */
+const comparedWithLabel: readonly NutrientKey[] = [
+  'calories', 'proteinG', 'totalFatG', 'totalCarbohydratesG', 'sodiumMg', 'saturatedFatG',
+];
 const macros: readonly NutrientKey[] = ['proteinG', 'totalFatG', 'totalCarbohydratesG'];
 
 /** An empty field is unknown, which is not 0. */
@@ -63,22 +67,19 @@ function amountOf(text: string) {
   return text.trim() ? Number(text.trim().replace(',', '.')) : undefined;
 }
 
-/** Only for a food with a label of this person. Without a barcode it cannot be opened in another place. */
-function ScannedKind({ foodId }: { foodId: number }) {
+/** The label of this person, while they get suggestions. Nothing while it loads, when it cannot be read or there is none. */
+function useScannedLabel(foodId: number | undefined) {
   const { api } = useSession();
   const client = useQueryClient();
-  const { language } = useLabelLanguage();
   // Once, so that the question does not come or go while the person is here.
   const [asks] = useState(() => suggestionsOn(client));
-  const { data: view } = useQuery({
-    queryKey: ['food-label', foodId], enabled: asks, queryFn: () => createLabelApi(api).findByFood(foodId),
+  const { data } = useQuery({
+    queryKey: ['food-label', foodId], enabled: asks && foodId !== undefined,
+    queryFn: () => createLabelApi(api).findByFood(Number(foodId)),
     // Kept only while open, so the next edit starts from the saved answer.
     gcTime: 0,
   });
-  return view ? <>
-    <StoredKind view={view} />
-    <Text style={styles.note}>{labelCopy[language].kind.editWarning}</Text>
-  </> : null;
+  return data;
 }
 
 function FoodForm({ value }: { value?: FoodDetails }) {
@@ -89,6 +90,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const t = copy.food;
   const sizeLabel = todayCopy[language].servingSize();
   const [saved] = useState(value);
+  const label = useScannedLabel(saved?.id);
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     description: saved?.description ?? '', brandName: saved?.brandName ?? '',
@@ -120,6 +122,13 @@ function FoodForm({ value }: { value?: FoodDetails }) {
   const notPositive = copy.form.list([['servingSize', sizeLabel], ['servingsPerContainer', t.perContainer]]
     .filter(([key]) => !positive(key)).map(([, label]) => label));
   const valid = Boolean(draft.description.trim() && servingUnit.trim() && !notPositive && !wrong.length && !needsCalories);
+
+  const isOther = (key: string, before: string) => {
+    const amount = amountOf(draft[key]);
+    return amount !== undefined && Number.isFinite(amount) && amount !== amountOf(before);
+  };
+  const leavesLabel = Boolean(label) && (comparedWithLabel.some((key) => isOther(key, savedText(language, saved, key)))
+    || isOther('servingSize', String(saved?.servingSize ?? 1)) || (servingUnit.trim() !== '' && savedUnit(servingUnit) !== unit));
 
   // Only what was typed is sent: unknown stays unknown, and salt is not rounded again.
   // Calories always go along: what is shown may be worked out from the macros while the saved number is 0.
@@ -169,6 +178,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
 
   return <FormPage footer={<>
     <Message error={save.isError && formFailure(language, save.error, !saved)} />
+    {leavesLabel && <Text accessibilityLiveRegion="polite" style={styles.note}>{labelCopy[language].kind.editWarning}</Text>}
     <Action title={t.save} disabled={!valid || save.isPending} onPress={submit} />
   </>}>
     <Stack.Screen options={{
@@ -195,7 +205,7 @@ function FoodForm({ value }: { value?: FoodDetails }) {
     <Action title={more ? t.less : t.more} variant="text" expanded={more} onPress={() => setMore(!more)} />
     {more && <Columns>{otherNutrientFields.map(nutrient)}</Columns>}
     {/* Comes later than the form, so it stands below: no field may move under a finger. */}
-    {saved && <ScannedKind foodId={saved.id} />}
+    {label && <StoredKind view={label} />}
   </FormPage>;
 }
 

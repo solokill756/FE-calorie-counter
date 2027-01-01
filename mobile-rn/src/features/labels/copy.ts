@@ -39,6 +39,8 @@ type LabelCopy = {
     /** The person does not want it suggested. */
     none: string;
     style: string; styles: Record<ShopItemStyle, string>; vegetables: string; withVegetables: string; withoutVegetables: string;
+    /** Names the answer: on the form of a food, whose other changes are not saved yet, "Saved" would say too much. */
+    saved: string;
     scanned: string; editWarning: string;
   };
   yes: string;
@@ -141,8 +143,9 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       vegetables: 'Có rau không?',
       withVegetables: 'Có rau',
       withoutVegetables: 'Không có rau',
+      saved: 'Đã lưu câu trả lời.',
       scanned: 'món bạn đã quét',
-      editWarning: 'Sửa số ở đây thì số không còn khớp nhãn, và app không gợi ý món này nữa. Muốn gợi ý lại, hãy quét lại nhãn.',
+      editWarning: 'Sửa số hoặc đơn vị ở đây thì món không còn khớp nhãn, và app không gợi ý món này nữa. Muốn gợi ý lại, hãy quét lại nhãn.',
     },
     yes: 'Có',
     no: 'Không',
@@ -263,8 +266,9 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       vegetables: '野菜は入っていますか？',
       withVegetables: '野菜あり',
       withoutVegetables: '野菜なし',
+      saved: '回答を保存しました。',
       scanned: '読み取った食品',
-      editWarning: 'ここで数値を変えると表示と合わなくなり、おすすめに使われません。もう一度使うには、ラベルを読み取り直してください。',
+      editWarning: 'ここで数値や単位を変えると表示と合わなくなり、おすすめに使われません。もう一度使うには、ラベルを読み取り直してください。',
     },
     yes: 'はい',
     no: 'いいえ',
@@ -383,8 +387,9 @@ export const labelCopy: Record<LabelLanguage, LabelCopy> = {
       vegetables: 'Does it have vegetables?',
       withVegetables: 'With vegetables',
       withoutVegetables: 'No vegetables',
+      saved: 'Answer saved.',
       scanned: 'you scanned this',
-      editWarning: 'If you change the numbers here, they no longer match the label and the app stops suggesting this food. Scan the label again to bring it back.',
+      editWarning: 'If you change the numbers or the unit here, they no longer match the label and the app stops suggesting this food. Scan the label again to bring it back.',
     },
     yes: 'Yes',
     no: 'No',

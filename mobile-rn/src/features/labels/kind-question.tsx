@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { SectionTitle, Text } from '../../components/ui';
 import { Choice, Choices, Hint } from '../profile/parts';
-import { profileCopy } from '../profile/profile-copy';
 import { labelCopy } from './copy';
 import { asksStyle, asksVegetables, noKind, roles, savedKind, type DraftKind } from './kind';
 import { useLabelLanguage } from './language';
@@ -17,17 +17,17 @@ export function KindQuestion({ kind, change, disabled, isSaved }: {
   const t = labelCopy[language].kind;
   const { role, style, hasVegetables, by } = kind;
   const line = role === null ? t.empty : savedKind(kind) === null ? t.missing : by === 'ai' ? t.guessed
-    : isSaved ? profileCopy[language].saved : undefined;
+    : isSaved ? t.saved : undefined;
+  // Android and browsers read the live region below.
+  useEffect(() => {
+    if (isSaved && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(t.saved);
+  }, [isSaved, t]);
   const answer = (part: Partial<DraftKind>) => change({ ...kind, ...part, by: 'person' });
   // The answers below were about the other role.
   const choose = (next: DraftKind['role']) => answer(role === next ? {} : { ...noKind, role: next });
 
   return <View style={styles.question}>
     <SectionTitle>{t.question}</SectionTitle>
-    {/* It changes with the answers below it, where a screen reader is by then. */}
-    {(line || isSaved !== undefined) && <View testID="kind-line" accessibilityLiveRegion="polite"
-      // Keeps its place while an answer is on its way, so that no button moves under a finger.
-      style={isSaved !== undefined && styles.line}>{line && <Hint>{line}</Hint>}</View>}
     <Choices label={t.question}>
       {roles.map((one) => <Choice key={one} label={t.roles[one]} selected={role === one} disabled={disabled}
         onPress={() => choose(one)} />)}
@@ -47,11 +47,12 @@ export function KindQuestion({ kind, change, disabled, isSaved }: {
           selected={hasVegetables === one} disabled={disabled} onPress={() => answer({ hasVegetables: one })} />)}
       </Choices>
     </>}
+    {/* Below the answers: it changes with each of them, and none may move under a finger. */}
+    {line && <View testID="kind-line" accessibilityLiveRegion="polite"><Hint>{line}</Hint></View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   question: { gap: 14 },
-  line: { minHeight: 21 },
   part: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
 });

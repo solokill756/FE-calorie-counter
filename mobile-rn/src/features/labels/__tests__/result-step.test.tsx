@@ -2,11 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { ApiError } from '../../../lib/api-client';
 import type { Meal } from '../../diary/api';
 import { forgetRequests } from '../../diary/request-ids';
 import { todayCopy } from '../../diary/today-copy';
-import { profileCopy } from '../../profile/profile-copy';
 import { AllergyList } from '../allergy-list';
 import { labelCopy, labelErrorText } from '../copy';
 import { resetLanguageForTests, type LabelLanguage } from '../language';
@@ -277,8 +277,7 @@ describe('the kind of a food that was scanned before', () => {
 
   test.each(['vi', 'ja', 'en'] as const)('says in %s that an answer was stored, once it is', async (language) => {
     const copy = labelCopy[language].kind;
-    const saved = { vi: 'Đã lưu.', ja: '保存しました。', en: 'Saved.' }[language];
-    expect(profileCopy[language].saved).toBe(saved);
+    const saved = { vi: 'Đã lưu câu trả lời.', ja: '回答を保存しました。', en: 'Answer saved.' }[language];
     const answers: { resolve(value: unknown): void; reject(error: Error): void }[] = [];
     mockRequest.mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
     suggest();
@@ -302,6 +301,45 @@ describe('the kind of a food that was scanned before', () => {
     await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
     expect(screen.queryByText(saved)).toBeNull();
     expect(screen.getByText(copy.missing)).toBeOnTheScreen();
+  });
+
+  test.each(['ios', 'android'] as const)('a stored answer is said aloud once on %s', async (system) => {
+    const os = jest.replaceProperty(Platform, 'OS', system);
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    suggest();
+    await show({ kind: null }, 'vi');
+    await choose(t.roles.protein);
+    await screen.findByText('Đã lưu câu trả lời.');
+    // Android reads the live region.
+    expect(announce.mock.calls).toEqual(system === 'ios' ? [['Đã lưu câu trả lời.']] : []);
+
+    // Not for an answer that is stored after the person left.
+    let answer!: (value: unknown) => void;
+    mockRequest.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await choose(t.none);
+    announce.mockClear();
+    screen.unmount();
+    await act(async () => answer({}));
+    expect(announce).not.toHaveBeenCalled();
+    os.restore();
+    announce.mockRestore();
+  });
+
+  test('the line about the answer stands below all of its buttons', async () => {
+    suggest();
+    await show({ kind: null }, 'vi');
+    const inOrder = (...parts: string[]) => {
+      const text = JSON.stringify(screen.toJSON());
+      const places = parts.map((part) => text.lastIndexOf(part));
+      expect(places).not.toContain(-1);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+    };
+    inOrder(t.question, t.none, t.empty);
+    await choose(t.roles.full_meal);
+    inOrder(t.question, t.none, t.styles.other, t.withoutVegetables, t.missing);
+    await choose(t.roles.protein);
+    await screen.findByText('Đã lưu câu trả lời.');
+    inOrder(t.question, t.none, 'Đã lưu câu trả lời.');
   });
 
   test('a half answer takes the saved one back, once', async () => {

@@ -544,12 +544,12 @@ describe('the food form', () => {
       return path === `${labelPath}/kind` ? {} : undefined;
     });
 
-    test('editing a scanned food asks for its kind and warns about its numbers', async () => {
+    test('editing a scanned food asks for its kind', async () => {
       suggest();
       answerLabel(() => label(null));
       show(<MyFood />, { edit: '1' });
       expect(await screen.findByRole('header', { name: t.question })).toBeOnTheScreen();
-      expect(screen.getByText(t.editWarning)).toBeOnTheScreen();
+      expect(screen.queryByText(t.editWarning)).toBeNull();
       expect(screen.getByText(t.empty)).toBeOnTheScreen();
       fireEvent.press(radio(t.roles.protein));
       await waitFor(() => expect(sent('PUT').map(([path, options]) => [path, options.body]))
@@ -566,9 +566,57 @@ describe('the food form', () => {
       show(<MyFood />, { edit: '1' });
       await screen.findByText(t.question);
       const text = JSON.stringify(screen.toJSON());
-      const places = ['Protein (g)', foodCopy.en.food.more, t.question, t.editWarning].map((part) => text.indexOf(part));
+      const places = ['Protein (g)', foodCopy.en.food.more, t.question].map((part) => text.indexOf(part));
       expect(places).not.toContain(-1);
       expect(places).toEqual([...places].sort((a, b) => a - b));
+    });
+
+    test.each([
+      ['Energy (kcal)', '151', '150'], ['Protein (g)', '3', '2.50'], ['Fat (g)', '1', ''], ['Carbs (g)', '30', ''],
+      ['Salt (g)', '1.3', '1.1'], ['Saturated fat (g)', '0', ''], ['Serving size', '2', '1'], ['Serving unit', 'cup', 'bowl'],
+    ])('says what a change of %s does, until it is taken back', async (field, other, same) => {
+      suggest();
+      answerLabel(() => label({ ...protein, by: 'person' }));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      expect(screen.queryByText(t.editWarning)).toBeNull();
+      fireEvent.changeText(screen.getByLabelText(field), other);
+      expect(screen.getByText(t.editWarning)).toBeOnTheScreen();
+      // In the footer: below everything that scrolls, and above the button.
+      const text = JSON.stringify(screen.toJSON());
+      expect(text.indexOf(t.editWarning)).toBeGreaterThan(text.indexOf(t.question));
+      expect(text.indexOf(t.editWarning)).toBeLessThan(text.lastIndexOf('Save food'));
+      fireEvent.changeText(screen.getByLabelText(field), same);
+      expect(screen.queryByText(t.editWarning)).toBeNull();
+    });
+
+    test('says nothing about a change that the label does not have', async () => {
+      suggest();
+      answerLabel(() => label({ ...protein, by: 'person' }));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      press(foodCopy.en.food.more);
+      for (const field of ['Food name', 'Sugars (g)', 'Fiber (g)', 'Potassium (mg)', 'Servings per container']) {
+        fireEvent.changeText(screen.getByLabelText(field), '7');
+      }
+      expect(screen.queryByText(t.editWarning)).toBeNull();
+      // An emptied number stays as it is saved, and what is no number cannot be saved.
+      for (const text of ['', '-', 'x']) fireEvent.changeText(screen.getByLabelText('Protein (g)'), text);
+      fireEvent.changeText(screen.getByLabelText('Serving unit'), '');
+      expect(screen.queryByText(t.editWarning)).toBeNull();
+    });
+
+    test('a unit of the label that is typed over is a change, in the words of the app', async () => {
+      foods = [{ ...rice, servingUnit: 'package' }];
+      suggest();
+      answerLabel(() => label({ ...protein, by: 'person' }));
+      show(<MyFood />, { edit: '1' });
+      await screen.findByText(t.question);
+      fireEvent.changeText(screen.getByLabelText('Serving unit'), 'gói');
+      expect(screen.getByText(t.editWarning)).toBeOnTheScreen();
+      expect([labelCopy.vi, labelCopy.ja, labelCopy.en].map(({ kind }) => kind.editWarning)).toEqual([
+        expect.stringContaining('số hoặc đơn vị'), expect.stringContaining('数値や単位'), expect.stringContaining('numbers or the unit'),
+      ]);
     });
 
     test('shows the stored answer, also a refusal, and it can be changed', async () => {
@@ -633,6 +681,7 @@ describe('the food form', () => {
       answerLabel(answer);
       show(<MyFood />, { edit: '1' });
       await screen.findByLabelText('Protein (g)');
+      fireEvent.changeText(screen.getByLabelText('Protein (g)'), '9');
       await settle();
       expect(asked()).toHaveLength(1);
       expect(screen.queryByText(t.question)).toBeNull();

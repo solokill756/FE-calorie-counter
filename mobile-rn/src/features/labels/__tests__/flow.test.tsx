@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
-import { BackHandler } from 'react-native';
+import { AccessibilityInfo, BackHandler } from 'react-native';
 import ScanLabel from '../../../app/labels';
 import { ApiError } from '../../../lib/api-client';
 import { uiCopy } from '../../../components/ui-copy';
@@ -653,6 +653,19 @@ describe('the kind of food', () => {
       await act(async () => undefined);
       isSoup();
       expect(kinds()).toEqual([soup]);
+    });
+
+    test('an answer that is stored while another step is shown is not said aloud there', async () => {
+      const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+      let answer!: (value: unknown) => void;
+      answers.kind = () => new Promise((resolve) => { answer = resolve; });
+      await openStored();
+      await answerSoup();
+      await press(t.result.edit);
+      await act(async () => answer(stored()));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      expect(announce).not.toHaveBeenCalled();
+      announce.mockRestore();
     });
 
     test('a refused change does not hide behind the answer that was stored before', async () => {

@@ -80,7 +80,7 @@ test('has every text of the kind in every language', () => {
   const texts = (value: object, path = ''): [string, string][] => Object.entries(value).flatMap(([key, item]) =>
     (typeof item === 'object' ? texts(item, `${path}${key}.`) : [[path + key, item] as [string, string]]));
   const vi = texts(labelCopy.vi.kind);
-  expect(vi).toHaveLength(21);
+  expect(vi).toHaveLength(22);
   for (const { kind: copy } of Object.values(labelCopy)) {
     expect(texts(copy).map(([key]) => key)).toEqual(vi.map(([key]) => key));
     for (const [, text] of texts(copy)) {
