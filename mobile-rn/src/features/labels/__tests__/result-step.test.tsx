@@ -343,6 +343,38 @@ describe('the kind of a food that was scanned before', () => {
     await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
   });
 
+  test.each<[string, string, typeof protein | null]>([
+    ['an answer', t.roles.protein, protein],
+    ['a half one', t.roles.starch, null],
+  ])('%s that is on its way is not sent a second time', async (_name, role, sent) => {
+    suggest();
+    await show({ kind: null }, 'vi');
+    // So that there is something to take back.
+    await choose(t.none);
+    await screen.findByText('Đã lưu câu trả lời.');
+    let store!: (value: unknown) => void;
+    mockRequest.mockImplementation(() => new Promise((resolve) => { store = resolve; }));
+    await choose(role);
+    await choose(role);
+    await act(async () => store({}));
+    await act(async () => undefined);
+    expect(kinds()).toEqual([refused, sent]);
+    expect(radio(role)).toBeChecked();
+    // And not after it was stored.
+    await choose(role);
+    expect(kinds()).toEqual([refused, sent]);
+  });
+
+  test('the place that is read aloud stays when there is nothing to say', async () => {
+    mockRequest.mockImplementation(() => new Promise(() => undefined));
+    suggest();
+    await show({ kind: null }, 'vi');
+    await choose(t.roles.protein);
+    // Android reads only what changes in a live region that is already there.
+    expect(screen.getByTestId('kind-line')).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(within(screen.getByTestId('kind-line')).queryAllByText(/./).length).toBe(0);
+  });
+
   test('the line about the answer stands below all of its buttons', async () => {
     suggest();
     await show({ kind: null }, 'vi');

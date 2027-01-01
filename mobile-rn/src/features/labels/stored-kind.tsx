@@ -59,8 +59,9 @@ export function useKindAnswer(view: LabelView | undefined, onStored?: (answer: A
   /** Whether the server has, or will have, just this. After a failure nobody knows what it has. */
   function isKnown(kind: SavedKind | null) {
     const { answer, state } = last.current ?? { answer: { kind: view?.kind ?? null }, state: 'stored' };
-    if (!kind) return answer.kind === null && state !== 'failed';
-    return state === 'stored' && answer.kind?.by === 'person' && isSameKind(answer.kind, kind);
+    if (state === 'failed') return false;
+    if (!kind) return answer.kind === null;
+    return answer.kind?.by === 'person' && isSameKind(answer.kind, kind);
   }
 
   return {

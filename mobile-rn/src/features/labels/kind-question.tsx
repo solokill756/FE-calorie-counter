@@ -48,7 +48,7 @@ export function KindQuestion({ kind, change, disabled, isSaved }: {
       </Choices>
     </>}
     {/* Below the answers: it changes with each of them, and none may move under a finger. */}
-    {line && <View testID="kind-line" accessibilityLiveRegion="polite"><Hint>{line}</Hint></View>}
+    <View testID="kind-line" accessibilityLiveRegion="polite">{line && <Hint>{line}</Hint>}</View>
   </View>;
 }
 
