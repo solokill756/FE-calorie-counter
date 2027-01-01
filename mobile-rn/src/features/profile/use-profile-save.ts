@@ -26,6 +26,8 @@ export function useProfileSave<Change>(
     onSuccess: (profile) => {
       setProfile(profile);
       onSaved();
+      // The old meal may hold what the person can no longer eat, so it goes at once and not when the new one arrives.
+      void client.resetQueries({ queryKey: ['meal-suggestion'] });
       // Everything, the advice included, is worked out from the profile.
       void client.invalidateQueries();
     },

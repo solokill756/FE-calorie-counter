@@ -100,10 +100,14 @@ function WeightForm({ entry, askedDay }: { entry?: WeightEntry; askedDay?: strin
       return createProgressApi(api).save({ weightKg: parseNumber(weight), recordedAt, photoUrl }, entry?.id);
     },
     onSuccess: async () => {
-      // Advice comes in the background, so it does not hold up the form.
+      // Advice and the meal suggestion come in the background, so they do not hold up the form.
       void client.invalidateQueries({ queryKey: ['advice'] });
+      void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
       await Promise.all([
-        client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'advice' }), restore(),
+        client.invalidateQueries({
+          predicate: ({ queryKey }) => queryKey[0] !== 'advice' && queryKey[0] !== 'meal-suggestion',
+        }),
+        restore(),
       ]);
       router.back();
     },

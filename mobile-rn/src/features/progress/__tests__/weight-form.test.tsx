@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import WeightEditor from '../../../app/weight/form';
 import { AppState } from 'react-native';
+import { router } from 'expo-router';
 import { localDateKey } from '../../../lib/local-date';
 import { weekCopy } from '../week-copy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -40,13 +41,15 @@ let mockProfile: object;
 
 function show(id?: string, date?: string) {
   mockParams = { id, date };
+  const client = new QueryClient({ defaultOptions: {
+    queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
+  } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: {
-      queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity },
-    } })}>
+    <QueryClientProvider client={client}>
       <WeightEditor />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const old = { id: 7, weightKg: 61.5, recordedAt: '2026-11-02T03:04:05.000Z', photoUrl: 'https://x.test/a.jpg' };
@@ -150,6 +153,18 @@ test('saves once when Save is tapped twice', async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(writes()).toHaveLength(1);
+});
+
+test('goes back without waiting for a new suggestion', async () => {
+  jest.mocked(router.back).mockClear();
+  const client = show();
+  const queryFn = jest.fn(() => new Promise<never>(() => undefined));
+  const unsubscribe = new QueryObserver(client, { queryKey: ['meal-suggestion', 1], queryFn }).subscribe(() => {});
+  fireEvent.changeText(screen.getByLabelText('Weight (kg)'), '60');
+  await save();
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
+  expect(queryFn).toHaveBeenCalled();
+  unsubscribe();
 });
 
 const evening = new Date(2026, 11, 27, 22, 0);

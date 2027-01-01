@@ -13,6 +13,7 @@ test('records the selected food portion and invalidates the affected views after
   queryClient.setQueryData(['dashboard', '2026-11-21'], { calories: { consumed: 0 } });
   queryClient.setQueryData(['advice', 1, '2026-11-21', 'vi'], { id: 3 });
   queryClient.setQueryData(['progress', 'trends', '2026-11-21'], { days: [] });
+  queryClient.setQueryData(['meal-suggestion', 1, '2026-11-21', 'lunch', 'vi'], { meal: 'lunch' });
   const request = jest.fn().mockResolvedValue(undefined);
   const api = createDiaryApi({ request });
 
@@ -41,11 +42,12 @@ test('records the selected food portion and invalidates the affected views after
   expect(queryClient.getQueryState(['dashboard', '2026-11-21'])?.isInvalidated).toBe(true);
   expect(queryClient.getQueryState(['advice', 1, '2026-11-21', 'vi'])?.isInvalidated).toBe(true);
   expect(queryClient.getQueryState(['progress', 'trends', '2026-11-21'])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(['meal-suggestion', 1, '2026-11-21', 'lunch', 'vi'])?.isInvalidated).toBe(true);
 });
 
-test('confirms a saved food while the advice on screen still refreshes', async () => {
+test.each([['advice'], ['meal-suggestion']])('confirms a saved food while %s on screen still refreshes', async (name) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
-  const queryKey = ['advice', 1, '2026-11-21', 'vi'];
+  const queryKey = [name, 1, '2026-11-21', 'vi'];
   let completeAdvice!: (value: string) => void;
   const pendingAdvice = new Promise<string>((resolve) => { completeAdvice = resolve; });
   const queryFn = jest.fn(() => pendingAdvice);

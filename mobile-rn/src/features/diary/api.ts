@@ -258,8 +258,9 @@ export function knownTotals(diary: Diary) {
 }
 
 export async function refreshDiaryViews(queryClient: QueryClient, dateKey: string) {
-  // Refresh the advice in the background so it does not delay a saved log.
+  // Refresh the advice and the meal suggestion in the background so they do not delay a saved log.
   void queryClient.invalidateQueries({ queryKey: ['advice'] });
+  void queryClient.invalidateQueries({ queryKey: ['meal-suggestion'] });
 
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['diary', dateKey] }),
