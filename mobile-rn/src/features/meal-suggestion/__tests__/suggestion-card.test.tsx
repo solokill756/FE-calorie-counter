@@ -442,7 +442,10 @@ function holdEat() {
   }));
   return { resolve: () => reply.resolve(), reject: (error: unknown) => reply.reject(error) };
 }
+/** Until a tap on "I'll eat this" counts for the meal that came on screen. */
+const pause = () => wait(700);
 async function eatNow() {
+  await pause();
   fireEvent.press(eatThis());
   await settle();
 }
@@ -452,7 +455,7 @@ test('logs the meal on screen once, and moves on to the next', async () => {
   const reply = holdEat();
   await show();
   fireEvent.press(another());
-  await settle();
+  await pause();
   announce.mockClear();
   fireEvent.press(eatThis());
   fireEvent.press(eatThis());
@@ -650,4 +653,58 @@ test('the words that lunch was logged do not come back at lunch the next day', a
   // The phone stays on, so the app never comes back.
   await wait(24 * 3_600_000);
   expect(screen.queryByText(lunchSaved)).toBeNull();
+});
+
+test.each([0, 300, 650])('a second tap does not log the next meal, %i ms after that came', async (ms) => {
+  await show();
+  get.mockResolvedValue(dinner);
+  await eatNow();
+  expect(screen.getByText('Gợi ý bữa tối')).toBeOnTheScreen();
+  await wait(ms);
+  fireEvent.press(eatThis());
+  await settle();
+  expect(eat).toHaveBeenCalledTimes(1);
+
+  await eatNow();
+  expect(eat.mock.calls.map(([path]) => path)).toEqual(['api/MealSuggestion/5/eat', 'api/MealSuggestion/6/eat']);
+});
+
+test('a second tap on "another meal" does not log it when the other button took its place', async () => {
+  await show();
+  await pause();
+  fireEvent.press(another());
+  fireEvent.press(eatThis());
+  await wait(600);
+  fireEvent.press(eatThis());
+  await settle();
+  expect(eat).not.toHaveBeenCalled();
+
+  await eatNow();
+  expect(eat.mock.calls).toEqual([['api/MealSuggestion/5/eat', { key: 'b', requestId: 'request-1' }]]);
+});
+
+test('a tap just when the card is drawn logs nothing', async () => {
+  await show();
+  fireEvent.press(eatThis());
+  await settle();
+  expect(eat).not.toHaveBeenCalled();
+});
+
+test('the same meal read again, also in another language, is no other meal', async () => {
+  const view = await show();
+  await pause();
+  await readAgain();
+  mockLanguage = { language: 'en', ready: true };
+  view.rerender(tree());
+  await settle();
+  fireEvent.press(screen.getByRole('button', { name: "I'll eat this" }));
+  await settle();
+  expect(eat).toHaveBeenCalledTimes(1);
+});
+
+test.each([-3_600_000, 3_600_000])('a clock that is put %i ms on does not lengthen the pause', async (ms) => {
+  await show();
+  jest.setSystemTime(Date.now() + ms);
+  await eatNow();
+  expect(eat).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,5 @@
 import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { useTodayKey } from '../../lib/use-today';
 import { useSession } from '../account/session';
@@ -11,6 +11,9 @@ import { itemName, suggestionCopy, totalsText } from './copy';
 import { eatOnce } from './eat-once';
 import { type MealSlot, useMealSlot } from './meal-slot';
 import type { MainMeal, MealSuggestionResponse, MealView, SuggestedMeal } from './types';
+
+/** How long a meal must be on screen before it can be eaten: a quick second tap was meant for what stood there before. */
+const PAUSE_MS = 700;
 
 /** The meal on screen at the tap, and `moment`: who tapped, and before which meal of which day. */
 type Eating = { view: MealView; key: string; moment: string };
@@ -94,6 +97,22 @@ export function useMealSuggestion() {
   const option = (key?: string) => meal?.options.find((one) => one.key === key);
   const shown = (chosen?.id === meal?.id && option(chosen?.key)) || option(meal?.selectedKey) || meal?.options[0];
 
+  const mealId = meal?.id;
+  const shownKey = shown?.key;
+  const arrived = useRef<{ id: number; key: string; at: number }>(undefined);
+  // Before a finger can reach it. The same meal, read again or in another language, has not arrived anew.
+  useLayoutEffect(() => {
+    if (mealId === undefined || shownKey === undefined) return;
+    if (arrived.current?.id === mealId && arrived.current.key === shownKey) return;
+    arrived.current = { id: mealId, key: shownKey, at: Date.now() };
+  }, [mealId, shownKey]);
+
+  function justArrived() {
+    const age = Date.now() - (arrived.current?.at ?? 0);
+    // Below 0 the clock of the phone was put back.
+    return age >= 0 && age < PAUSE_MS;
+  }
+
   function choose(key: string) {
     if (!meal) return;
     setEaten(undefined);
@@ -113,7 +132,7 @@ export function useMealSuggestion() {
   }
 
   function eat() {
-    if (!meal || !shown || isLogging()) return;
+    if (!meal || !shown || isLogging() || justArrived()) return;
     log({ view: meal, key: shown.key, moment });
   }
 
