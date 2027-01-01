@@ -324,7 +324,8 @@ describe('one product never gets what belongs to another', () => {
     await scan(code);
     await screen.findByRole('button', { name: labelCopy.vi.code.another });
     await press(labelCopy.vi.code.another);
-    await waitFor(() => expect(screen.queryByRole('button', { name: labelCopy.vi.code.another })).toBeNull());
+    // Counted: printing the element for each failed try takes almost as long as waitFor waits.
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: labelCopy.vi.code.another }).length).toBe(0));
     await readLabel('vi');
     await confirm('vi');
     await waitFor(() => expect(creates()).toHaveLength(1));
@@ -629,7 +630,7 @@ describe('the kind of food', () => {
       answers.kind = () => stored();
       await press(uiCopy.vi.retry);
       await waitFor(() => expect(kinds()).toEqual([soup, soup]));
-      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
       isSoup();
       // Stored now, so there is nothing to ask any more.
       await press(t.result.edit);

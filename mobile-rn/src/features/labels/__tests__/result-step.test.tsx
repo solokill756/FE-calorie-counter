@@ -272,7 +272,7 @@ describe('the kind of a food that was scanned before', () => {
     mockRequest.mockResolvedValue({});
     await choose('Cơm');
     await waitFor(() => expect(kinds()).toEqual([rice, rice]));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
   });
 
   test.each(['vi', 'ja', 'en'] as const)('says in %s that an answer was stored, once it is', async (language) => {
@@ -299,7 +299,7 @@ describe('the kind of a food that was scanned before', () => {
     await choose(copy.roles.soup);
     await waitFor(() => expect(answers).toHaveLength(3));
     await act(async () => answers[2].resolve({}));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
     expect(screen.queryByText(saved)).toBeNull();
     expect(screen.getByText(copy.missing)).toBeOnTheScreen();
   });
@@ -333,7 +333,7 @@ describe('the kind of a food that was scanned before', () => {
     expect(radio(t.roles.starch)).toBeChecked();
     await choose(t.roles.soup);
     await waitFor(() => expect(kinds()).toEqual([protein, null, null]));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByRole('alert').length).toBe(0));
   });
 
   test('sends quick answers one after another, and the last one counts', async () => {
