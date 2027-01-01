@@ -1,4 +1,7 @@
-import { displayName, draftFrom, draftFromView, draftInput, energyMismatch, typedValue, type LabelDraft } from '../draft';
+import {
+  displayName, draftFrom, draftFromView, draftInput, energyMismatch, keepCorrections, typedValue, type LabelDraft,
+} from '../draft';
+import { noKind, type DraftKind } from '../kind';
 import type { LabelReading, LabelView } from '../types';
 
 const reading: LabelReading = {
@@ -57,13 +60,14 @@ test('drops the serving amount of a package', () => {
   });
 });
 
+const view: LabelView = {
+  ...reading, ingredientsConfirmed: true, barcode: '4901234567894', source: 'ai', kind: null, foodId: 1,
+  scannedAt: '2026-12-28T00:00:00Z', owned: true, allergyChecks: [],
+  portion: { servingSize: 1, servingUnit: 'package', servingsPerPackage: 1, amountPerServing: 110, amountUnit: 'g' },
+};
+
 test('gives nothing but what is saved, also from a stored label', () => {
   expect(Object.keys(draftInput(draft(), 'vi')!).sort()).toEqual(inputKeys);
-  const view: LabelView = {
-    ...reading, ingredientsConfirmed: true, barcode: '4901234567894', source: 'ai', foodId: 1,
-    scannedAt: '2026-12-28T00:00:00Z', owned: true, allergyChecks: [],
-    portion: { servingSize: 1, servingUnit: 'package', servingsPerPackage: 1, amountPerServing: 110, amountUnit: 'g' },
-  };
   const input = draftInput(draftFromView(view, 'vi'), 'vi')!;
   expect(Object.keys(input).sort()).toEqual(inputKeys);
   expect(input).toMatchObject({ ingredientsConfirmed: true, barcode: '4901234567894' });
@@ -84,4 +88,41 @@ test('names it in the chosen language, then Japanese, Vietnamese and English', (
   expect(displayName({ ...names, nameEn: ' ' }, 'en')).toBe('ja');
   expect(displayName({ ...names, nameEn: '', nameJa: '' }, 'en')).toBe('vi');
   expect(displayName({ ...names, nameVi: '', nameJa: '' }, 'vi')).toBe('en');
+});
+
+const rice = { role: 'starch', style: 'rice', hasVegetables: false } as const;
+
+test('gives the kind only when it is asked for', () => {
+  const guessed = draftFrom({ ...reading, kind: rice }, 'vi', null);
+  expect(draftInput(guessed, 'vi')).not.toHaveProperty('kind');
+  expect(draftInput(guessed, 'vi', true)).toHaveProperty('kind', { ...rice, by: 'ai' });
+});
+
+test.each([undefined, null])('a reading or a stored label with the kind %s has none', (kind) => {
+  expect(draftFrom({ ...reading, kind }, 'vi', null).kind).toEqual(noKind);
+  expect(draftFromView({ ...view, kind }, 'vi').kind).toEqual(noKind);
+  expect(draftInput(draftFrom({ ...reading, kind }, 'vi', null), 'vi', true)).toHaveProperty('kind', null);
+});
+
+test('a typed label starts without a kind', () => expect(draftFrom(null, 'vi', null).kind).toEqual(noKind));
+
+test.each(['ai', 'person'] as const)('a stored kind stays the one of: %s', (by) => {
+  expect(draftFromView({ ...view, kind: { ...rice, by } }, 'vi').kind).toEqual({ ...rice, by });
+});
+
+test.each<[string, DraftKind, 'old' | 'new']>([
+  ['a choice stays', { role: 'soup', style: null, hasVegetables: true, by: 'person' }, 'old'],
+  ['"something else" stays', { ...noKind, by: 'person' }, 'old'],
+  ['a guess gives way', { role: 'protein', style: 'other', hasVegetables: false, by: 'ai' }, 'new'],
+  ['an open question gives way', noKind, 'new'],
+])('with a new reading %s', (_name, kind, kept) => {
+  const next = draftFrom({ ...reading, kind: rice }, 'vi', null);
+  const result = keepCorrections({ ...draft(), kind }, next, 'vi');
+  expect(result.kind).toEqual(kept === 'old' ? kind : { ...rice, by: 'ai' });
+});
+
+test('a choice also stays when the numbers are read for another amount', () => {
+  const kind: DraftKind = { ...noKind, role: 'vegetable', by: 'person' };
+  const next = draftFrom({ ...reading, basis: { ...reading.basis, kind: '100g' }, kind: rice }, 'vi', null);
+  expect(keepCorrections({ ...draft(), kind }, next, 'vi').kind).toEqual(kind);
 });

@@ -1,0 +1,35 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { MealSuggestionResponse } from '../meal-suggestion/types';
+import type { SavedKind, ShopItemRole, ShopItemStyle } from './types';
+
+/** What a food is in a meal, as far as it is answered. It is only used to suggest meals. */
+export type DraftKind = {
+  role: ShopItemRole | null;
+  style: ShopItemStyle | null;
+  hasVegetables: boolean | null;
+  by: 'ai' | 'person';
+};
+
+export const noKind: DraftKind = { role: null, style: null, hasVegetables: null, by: 'ai' };
+
+/** Only a food with a staple in it is asked which one. */
+export const asksStyle = ({ role }: DraftKind) => role === 'starch' || role === 'full_meal';
+/** Only a dish that may or may not have them is asked about vegetables. */
+export const asksVegetables = ({ role }: DraftKind) => role === 'soup' || role === 'full_meal';
+
+/** What to save, by the rules of the server, or null while an answer is missing. */
+export function savedKind(kind: DraftKind): SavedKind | null {
+  const { role, by } = kind;
+  const style = asksStyle(kind) ? kind.style : 'other';
+  const hasVegetables = asksVegetables(kind) ? kind.hasVegetables : role === 'vegetable';
+  return role === null || style === null || hasVegetables === null ? null : { role, style, hasVegetables, by };
+}
+
+/**
+ * Whether this person gets suggestions, from what was read before; it asks no server. An older server has no suggestions,
+ * and would refuse a label with a kind.
+ */
+export function suggestionsOn(client: QueryClient): boolean {
+  return client.getQueriesData<MealSuggestionResponse>({ queryKey: ['meal-suggestion'] })
+    .some(([, answer]) => answer?.state === 'meal' || answer?.state === 'none' || answer?.state === 'done_today');
+}

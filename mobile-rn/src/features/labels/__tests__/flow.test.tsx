@@ -42,7 +42,7 @@ const reading: LabelReading = {
   allergens: [{ key: 'soy', evidence: '大豆', level: 'contains' }], ingredientsComplete: true,
 };
 const stored = (input: Partial<SaveLabelInput> = {}, owned = true): LabelView => ({
-  ...reading, ingredientsConfirmed: true, barcode: null, source: 'ai', ...input,
+  ...reading, ingredientsConfirmed: true, barcode: null, source: 'ai', kind: null, ...input,
   foodId: 41, scannedAt: '2026-12-27T03:00:00.000Z', owned,
   portion: { servingSize: 1, servingUnit: 'package', servingsPerPackage: 1, amountPerServing: 110, amountUnit: 'g' },
   allergyChecks: [{
@@ -58,12 +58,14 @@ function sent(path: string, method: string) {
 const reads = () => sent('api/food-labels/read', 'POST');
 const creates = () => sent('api/food-labels', 'POST');
 
+let client: QueryClient;
+/** As after Today has read a suggestion. */
+const suggest = (state = 'meal') => client.setQueryData(['meal-suggestion', 1, '2026-12-28', 'lunch', 'vi'], { state });
+
 async function open(language: LabelLanguage) {
   await AsyncStorage.setItem('label-language', language);
   resetLanguageForTests();
-  const shown = render(<QueryClientProvider client={new QueryClient({
-    defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } },
-  })}><ScanLabel /></QueryClientProvider>);
+  const shown = render(<QueryClientProvider client={client}><ScanLabel /></QueryClientProvider>);
   await act(async () => undefined);
   return shown;
 }
@@ -87,6 +89,9 @@ let photo = 0;
 beforeEach(() => {
   jest.clearAllMocks();
   mockScan = undefined;
+  client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } },
+  });
   jest.mocked(useLocalSearchParams).mockReturnValue({ date: '2026-12-28', meal: 'lunch' });
   jest.mocked(pickLabelPhoto).mockImplementation(async () => ({ uri: `file:///cache/${++photo}.jpg`, name: 'label.jpg', type: 'image/jpeg' }));
   answers = {
@@ -397,4 +402,99 @@ test('leaving while the entry is saved closes no other screen, and a tap after i
   screen.unmount();
   await act(async () => { answer(); });
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+describe('the kind of food', () => {
+  const t = labelCopy.vi;
+  const soup = { role: 'soup', style: 'other', hasVegetables: true } as const;
+  const protein = { role: 'protein', style: 'other', hasVegetables: false } as const;
+  const rice = { role: 'starch', style: 'rice', hasVegetables: false } as const;
+  const choose = (name: string) => act(async () => { fireEvent.press(screen.getByRole('radio', { name })); });
+  const radio = (name: string) => screen.getByRole('radio', { name });
+  const changes = () => sent('api/food-labels/41', 'PUT');
+  async function readAgain() {
+    await press(t.photos.take);
+    await press(t.photos.read);
+    await screen.findByRole('button', { name: t.matchesLabel });
+  }
+  async function retake(view: LabelView) {
+    answers.find = () => view;
+    await open('vi');
+    await act(async () => { mockScan?.({ data: code, type: 'ean13' }); });
+    await press(t.result.retake);
+    await readAgain();
+  }
+
+  test.each([undefined, 'off', 'ineligible'])('asks nothing and sends nothing while suggestions are %s', async (state) => {
+    if (state) suggest(state);
+    answers.read = () => ({ ...reading, kind: rice });
+    await open('vi');
+    await readLabel('vi');
+    expect(screen.queryByText(t.kind.question)).toBeNull();
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).not.toHaveProperty('kind');
+  });
+
+  test('is saved with the label, and the suggestion is read again', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, kind: rice });
+    await open('vi');
+    await readLabel('vi');
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ kind: { ...rice, by: 'ai' } });
+    await screen.findByText(t.checkOriginal);
+    expect(client.getQueryState(['meal-suggestion', 1, '2026-12-28', 'lunch', 'vi'])?.isInvalidated).toBe(true);
+  });
+
+  test('a new reading keeps what the person chose', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, ingredientsJa: '', kind: null });
+    await open('vi');
+    await readLabel('vi');
+    await choose('Canh, súp');
+    await choose('Có rau');
+    await press(t.check.morePhotos);
+    answers.read = () => ({ ...reading, kind: protein });
+    await readAgain();
+    expect(radio('Canh, súp')).toBeChecked();
+    expect(radio('Có rau')).toBeChecked();
+    await confirm('vi');
+    await waitFor(() => expect(creates()).toHaveLength(1));
+    expect(creates()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
+  });
+
+  test('new photos of a stored label keep the kind the person chose', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, kind: protein });
+    await retake(stored({ barcode: code, kind: { ...soup, by: 'person' } }));
+    expect(radio('Canh, súp')).toBeChecked();
+    await confirm('vi');
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0].body).toMatchObject({ kind: { ...soup, by: 'person' } });
+  });
+
+  test('a guess gives way to a newer guess', async () => {
+    suggest();
+    answers.read = () => ({ ...reading, ingredientsJa: '', kind: rice });
+    await open('vi');
+    await readLabel('vi');
+    await press(t.check.morePhotos);
+    answers.read = () => ({ ...reading, kind: protein });
+    await readAgain();
+    expect(radio(t.kind.roles.protein)).toBeChecked();
+    expect(screen.getByText(t.kind.guessed)).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['a stored guess', stored({ barcode: code, kind: { ...soup, by: 'ai' } })],
+    ['the kind of someone else', stored({ barcode: code, kind: { ...soup, by: 'person' } }, false)],
+  ])('new photos replace %s', async (_name, view) => {
+    suggest();
+    answers.read = () => ({ ...reading, kind: protein });
+    await retake(view);
+    expect(radio(t.kind.roles.protein)).toBeChecked();
+    expect(screen.getByText(t.kind.guessed)).toBeOnTheScreen();
+  });
 });

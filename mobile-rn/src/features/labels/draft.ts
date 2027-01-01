@@ -1,4 +1,5 @@
 import { typedNumber } from '../diary/today-copy';
+import { noKind, savedKind, type DraftKind } from './kind';
 import type { LabelLanguage } from './language';
 import type { LabelBasis, LabelNutrients, LabelReading, LabelView, SaveLabelInput } from './types';
 
@@ -25,6 +26,7 @@ export type LabelDraft = {
   storedIngredients: boolean;
   /** `null`: not answered yet. */
   ingredientsConfirmed: boolean | null;
+  kind: DraftKind;
 };
 
 const emptyReading: LabelReading = {
@@ -58,12 +60,14 @@ export function draftFrom(reading: LabelReading | null, language: LabelLanguage,
     fields: Object.fromEntries(typed) as LabelDraft['fields'],
     storedIngredients: false,
     ingredientsConfirmed: null,
+    kind: label.kind ? { ...label.kind, by: 'ai' } : noKind,
   };
 }
 
 export function draftFromView(view: LabelView, language: LabelLanguage): LabelDraft {
   return {
     ...draftFrom(view, language, view.barcode), source: view.source, storedIngredients: true, ingredientsConfirmed: view.ingredientsConfirmed,
+    kind: view.kind ?? noKind,
   };
 }
 
@@ -79,6 +83,7 @@ export function keepCorrections(old: LabelDraft | undefined, next: LabelDraft, l
     name: old.name === name ? next.name : old.name,
     basisKind: old.basisKind === basisKind ? next.basisKind : old.basisKind,
     amountUnit: old.amountUnit === amountUnit ? next.amountUnit : old.amountUnit,
+    kind: old.kind.by === 'person' ? old.kind : next.kind,
   };
   if (result.basisKind !== old.basisKind) return result;
   const corrected = Object.entries(old.fields).filter(([key, value]) => value !== fields[key as NumberField]);
@@ -121,8 +126,8 @@ export function invalidFields(draft: LabelDraft): NumberField[] {
 export const unitOf = ({ basisKind, amountUnit }: LabelDraft) =>
   (basisKind === '100g' ? 'g' : basisKind === '100ml' ? 'ml' : amountUnit);
 
-/** What to save, or null while something is missing or is no number. */
-export function draftInput(draft: LabelDraft, language: LabelLanguage): SaveLabelInput | null {
+/** What to save, or null while something is missing or is no number. `withKind`: the person was asked what the food is. */
+export function draftInput(draft: LabelDraft, language: LabelLanguage, withKind = false): SaveLabelInput | null {
   const { reading, basisKind: kind, fields, source, barcode } = draft;
   const name = draft.name.trim();
   if (!name || invalidFields(draft).length || typedValue(fields.calories) === null) return null;
@@ -145,6 +150,7 @@ export function draftInput(draft: LabelDraft, language: LabelLanguage): SaveLabe
     nutrients, estimated, ingredientsJa, ingredientsVi, ingredientsEn, allergens, ingredientsComplete,
     ingredientsConfirmed: hasIngredients(draft) && draft.ingredientsConfirmed === true,
     barcode, source,
+    ...(withKind && { kind: savedKind(draft.kind) }),
   };
 }
 

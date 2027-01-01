@@ -99,7 +99,10 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
     mutationFn: ({ sent, run }: { sent: LabelPhoto[]; run: AbortController }) => labels.read(sent, run.signal),
     onSuccess: (answer, { sent, run }) => {
       if (run.signal.aborted) return;
-      const next = keepCorrections(draft, draftFrom(answer, language, barcode), language);
+      const fresh = draftFrom(answer, language, barcode);
+      // The first reading of new photos: what the person once said about this food still counts more than a guess.
+      const chosen = !draft && view?.owned && view.kind?.by === 'person' ? view.kind : undefined;
+      const next = keepCorrections(draft, chosen ? { ...fresh, kind: chosen } : fresh, language);
       setDraft(view ? keepIngredients(view, next) : next);
       setReadFrom(sent);
       setStep('check');
@@ -131,6 +134,7 @@ export function LabelFlow({ date, initialMeal, onLogged }: { date: string; initi
       setEditing(false);
       setStep('result');
       void client.invalidateQueries({ queryKey: ['foods'] });
+      void client.invalidateQueries({ queryKey: ['meal-suggestion'] });
     },
     onSettled: () => { saving.current = false; },
   });

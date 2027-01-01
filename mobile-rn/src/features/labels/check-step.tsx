@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Action, Body, Field, Message, SectionTitle, Text } from '../../components/ui';
 import { todayCopy } from '../diary/today-copy';
@@ -10,6 +12,8 @@ import {
   amountFields, draftInput, energyMismatch, hasIngredients, invalidFields, mainFields, nutrientFieldsOf, unitOf,
   type LabelDraft, type NumberField,
 } from './draft';
+import { suggestionsOn } from './kind';
+import { KindQuestion } from './kind-question';
 import { LabelPhotoView } from './label-photo';
 import { useLabelLanguage } from './language';
 import type { AllergenHit, SaveLabelInput } from './types';
@@ -30,6 +34,9 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
   const { language } = useLabelLanguage();
   const t = labelCopy[language];
   const { width } = useWindowDimensions();
+  const client = useQueryClient();
+  // Once, so that the question does not come or go while the person is here.
+  const [asksKind] = useState(() => suggestionsOn(client));
   const { reading, source, basisKind } = draft;
   const ingredients = hasIngredients(draft);
   const translation = { vi: reading.ingredientsVi, ja: '', en: reading.ingredientsEn }[language].trim();
@@ -39,7 +46,7 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
   ] : [];
   const question = draft.storedIngredients ? t.confirmStored : t.confirmIngredients;
   const invalid = invalidFields(draft);
-  const input = draftInput(draft, language);
+  const input = draftInput(draft, language, asksKind);
   const unanswered = ingredients && draft.ingredientsConfirmed === null;
   const type = (key: NumberField) => (text: string) => change({ ...draft, fields: { ...draft.fields, [key]: text } });
   const images = photos.map((photo, index) => <LabelPhotoView key={photo.uri} uri={photo.uri} number={index + 1}
@@ -103,6 +110,7 @@ export function CheckStep({ draft, change, photos, saving, error, onMorePhotos, 
           onPress={() => change({ ...draft, ingredientsConfirmed: answer })} />)}
       </Choices>
     </>}
+    {asksKind && <KindQuestion kind={draft.kind} disabled={saving} change={(kind) => change({ ...draft, kind })} />}
   </FormPage>;
 
   /** Each once; "may be present" only when no hit of it says more. */

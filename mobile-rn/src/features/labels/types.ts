@@ -30,6 +30,14 @@ export const isStoreCode = (barcode: string | null) => barcode?.length === 13 &&
 export type LabelNutrients = Record<
   'calories' | 'proteinG' | 'fatG' | 'carbsG' | 'saltG' | 'sugarsG' | 'fiberG' | 'saturatedFatG', number | null>;
 
+export type ShopItemRole = 'starch' | 'protein' | 'vegetable' | 'fruit_dairy' | 'soup' | 'full_meal';
+/** The staple in it. */
+export type ShopItemStyle = 'rice' | 'bread' | 'noodle' | 'other';
+
+/** What the food is in a meal. It is only used to suggest meals. */
+export type FoodKind = { role: ShopItemRole; style: ShopItemStyle; hasVegetables: boolean };
+export type SavedKind = FoodKind & { by: 'ai' | 'person' };
+
 export type LabelReading = {
   nameJa: string; nameVi: string; nameEn: string; brand: string;
   basis: LabelBasis;
@@ -39,13 +47,17 @@ export type LabelReading = {
   ingredientsJa: string; ingredientsVi: string; ingredientsEn: string;
   allergens: AllergenHit[];
   ingredientsComplete: boolean;
+  /** The guess of the AI. `null`: it was not sure. An older server leaves it out. */
+  kind?: FoodKind | null;
 };
 
-export type SaveLabelInput = LabelReading & {
+export type SaveLabelInput = Omit<LabelReading, 'kind'> & {
   /** The person saw the whole box of ingredients in the photo. */
   ingredientsConfirmed: boolean;
   barcode: string | null;
   source: 'ai' | 'manual';
+  /** Left out, the stored one stays. `null` empties it. */
+  kind?: SavedKind | null;
 };
 
 /** One serving is what the numbers of the label are given for. */
