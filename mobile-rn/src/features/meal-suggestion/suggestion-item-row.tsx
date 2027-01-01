@@ -6,13 +6,13 @@ import type { SuggestedItem } from './types';
 
 /** One food of the meal, with the Japanese name to look for on the shelf. */
 export function SuggestionItemRow({ item, language }: { item: SuggestedItem; language: LabelLanguage }) {
+  const isJapanese = language === 'ja' || item.name === item.nameJa;
   return <View>
     <View style={styles.row}>
-      <Text style={styles.name}>{itemName(language, item)}</Text>
+      <Text accessibilityLanguage={isJapanese ? 'ja' : undefined} style={styles.name}>{itemName(language, item)}</Text>
       <Text style={styles.small}>{item.portion}</Text>
     </View>
-    {language !== 'ja' && item.nameJa !== item.name
-      && <Text accessibilityLanguage="ja" style={styles.small}>{item.nameJa}</Text>}
+    {!isJapanese && <Text accessibilityLanguage="ja" style={styles.small}>{item.nameJa}</Text>}
   </View>;
 }
 

@@ -146,6 +146,8 @@ test('a name that is the same in both languages stands once', async () => {
   get.mockResolvedValue({ ...lunch, options: [{ ...mealA, items: [item(9, 'おかゆ', 'おかゆ', '1 gói'), salad] }] });
   await show();
   expect(screen.getAllByText('おかゆ')).toHaveLength(1);
+  expect(screen.getByText('おかゆ')).toHaveProp('accessibilityLanguage', 'ja');
+  expect(screen.getByText('Salad cá ngừ trứng')).not.toHaveProp('accessibilityLanguage', 'ja');
   expect(screen.getByText('ツナたまごサラダ')).toBeOnTheScreen();
 });
 
@@ -218,14 +220,41 @@ test('a failed choice is silent and stays on screen', async () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('a saved choice is still there after a look at another day', async () => {
+test('the last choice is there at once after a look at another day, and stays', async () => {
+  const mealC = { ...mealA, key: 'c', reason: 'Bữa này có đủ tinh bột, đạm và rau.' };
+  get.mockResolvedValue({ ...lunch, options: [mealA, mealB, mealC] });
+  const answers: (() => void)[] = [];
+  select.mockImplementation(() => new Promise<void>((resolve) => { answers.push(resolve); }));
   const view = await show();
+  fireEvent.press(another());
   fireEvent.press(another());
   await settle();
   view.rerender(tree(false));
   view.rerender(tree());
-  expect(screen.getByText('2 × Cơm nắm cá hồi')).toBeOnTheScreen();
+  expect(screen.getByText(mealC.reason)).toBeOnTheScreen();
+  for (const count of [1, 2]) {
+    expect(answers).toHaveLength(count);
+    answers[count - 1]();
+    await settle();
+    expect(screen.getByText(mealC.reason)).toBeOnTheScreen();
+  }
   expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('a change in the diary while a choice is being saved is still read', async () => {
+  let answer!: () => void;
+  select.mockImplementation(() => new Promise<void>((resolve) => { answer = resolve; }));
+  const view = await show();
+  fireEvent.press(another());
+  await settle();
+  view.rerender(tree(false));
+  await readAgain();
+  answer();
+  await settle();
+  expect(get).toHaveBeenCalledTimes(1);
+  view.rerender(tree());
+  await settle();
+  expect(get).toHaveBeenCalledTimes(2);
 });
 
 test('a choice does not carry over to another suggestion', async () => {
@@ -357,6 +386,15 @@ test('at three in the afternoon lunch is gone and dinner is read', async () => {
   await wait(65_000);
   expect(screen.queryByText('Gợi ý bữa trưa')).toBeNull();
   expect(get).toHaveBeenCalledTimes(2);
+});
+
+test('a new day at the same hour starts without the meal of the day before', async () => {
+  await show();
+  await appBecomes('background');
+  jest.setSystemTime(new Date(2026, 11, 28, 12, 0));
+  get.mockImplementation(never);
+  await appBecomes('active');
+  expect(screen.toJSON()).toBeNull();
 });
 
 test('has room for large text', async () => {

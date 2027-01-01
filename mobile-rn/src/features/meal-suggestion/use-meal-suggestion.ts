@@ -51,9 +51,6 @@ export function useMealSuggestion() {
     // Never waits in silence for a connection.
     networkMode: 'always',
     mutationFn: ({ id, key }: { id: number; key: string }) => createSuggestionApi(api).select(id, key),
-    // For the card that is drawn after a look at another day.
-    onSuccess: (_saved, { id, key }) => client.setQueryData<MealSuggestionResponse>(queryKey, (current) =>
-      (current?.state === 'meal' && current.id === id ? { ...current, selectedKey: key } : current)),
   });
 
   const meal = view?.state === 'meal' ? view : undefined;
@@ -63,6 +60,9 @@ export function useMealSuggestion() {
   function choose(key: string) {
     if (!meal) return;
     setChosen({ id: meal.id, key });
+    // For the card that is drawn after a look at another day. Not when the server answers: that may be many taps later.
+    client.setQueryData<MealSuggestionResponse>(queryKey, (current) =>
+      (current?.state === 'meal' ? { ...current, selectedKey: key } : current));
     mutate({ id: meal.id, key });
   }
 
