@@ -709,3 +709,24 @@ test.each([-3_600_000, 3_600_000])('a clock that is put %i ms on does not length
   await eatNow();
   expect(eat).toHaveBeenCalledTimes(1);
 });
+
+test('a save that fails after a sign-out says nothing to the next person', async () => {
+  const reply = holdEat();
+  const view = await show();
+  await eatNow();
+  view.rerender(tree(false));
+  queryClient.clear();
+  forgetRequests();
+  mockProfile = { id: 2 };
+  view.rerender(tree());
+  await settle();
+  const reads = get.mock.calls.length;
+  reply.reject(new ApiError(401, 'Session changed. Please sign in again.'));
+  await settle();
+  expect(announce).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(get).toHaveBeenCalledTimes(reads);
+  expect(another()).toBeEnabled();
+  await eatNow();
+  expect(eat).toHaveBeenCalledTimes(2);
+});

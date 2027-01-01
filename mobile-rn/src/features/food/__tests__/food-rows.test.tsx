@@ -190,9 +190,11 @@ test.each<[LabelLanguage, string]>([
   await open(language);
   press('Bánh mì');
   expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByText(foodCopy[language].portion.shopSource)).toBeNull();
   press(foodCopy[language].portion.close);
   press('Cơm trắng');
   expect(screen.getByText(text)).toBeOnTheScreen();
+  expect(screen.queryByText(foodCopy[language].portion.shopSource)).toBeNull();
 });
 
 test.each<[LabelLanguage, string, string]>([
