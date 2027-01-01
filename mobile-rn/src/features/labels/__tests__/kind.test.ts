@@ -57,6 +57,19 @@ test.each([
   expect(suggestionsOn(client)).toBe(on);
 });
 
+test.each([
+  ['meal', 'ineligible', false], ['none', 'off', false], ['ineligible', 'meal', true],
+])('the one read last counts: %s, then %s', (older, newer, on) => {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const key = (slot: string) => ['meal-suggestion', 1, '2026-12-28', slot, 'vi'];
+  // The newer one first, so that the place in the cache does not decide.
+  client.setQueryData(key('dinner'), { state: newer }, { updatedAt: 2000 });
+  client.setQueryData(key('lunch'), { state: older }, { updatedAt: 1000 });
+  // Asked for, and not answered yet.
+  client.getQueryCache().build(client, { queryKey: key('breakfast') });
+  expect(suggestionsOn(client)).toBe(on);
+});
+
 test('a suggestion that is not read yet is not on', () => {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   client.getQueryCache().build(client, { queryKey: ['meal-suggestion', 1] });

@@ -36,9 +36,12 @@ export function savedKind(kind: DraftKind): SavedKind | null {
 
 /**
  * Whether this person gets suggestions, from what was read before; it asks no server. Without them a kind is neither asked
- * for nor sent. A server that does not know the kind refuses the whole label, so one that does is released before this app.
+ * for nor sent. Only the one read last counts: a profile that was changed can end them.
+ * A server that does not know the kind refuses the whole label, so one that does is released before this app.
  */
 export function suggestionsOn(client: QueryClient): boolean {
-  return client.getQueriesData<MealSuggestionResponse>({ queryKey: ['meal-suggestion'] })
-    .some(([, answer]) => answer?.state === 'meal' || answer?.state === 'none' || answer?.state === 'done_today');
+  const [last] = client.getQueryCache().findAll({ queryKey: ['meal-suggestion'] }).map(({ state }) => state)
+    .filter(({ data }) => data !== undefined).sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt);
+  const answer = last?.data as MealSuggestionResponse | undefined;
+  return answer?.state === 'meal' || answer?.state === 'none' || answer?.state === 'done_today';
 }
