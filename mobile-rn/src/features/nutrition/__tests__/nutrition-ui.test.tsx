@@ -565,3 +565,8 @@ test('keeps the measured 0 salt of a food of the Japanese table', () => {
   const [header, row] = nutritionCsv([{ sodiumMg: 0, food: { description: 'Gạo', source: 'MEXT:01088' } }], 'en').split('\r\n');
   expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe('0');
 });
+
+test('keeps the measured 0 salt of a shop food', () => {
+  const [header, row] = nutritionCsv([{ sodiumMg: 0, food: { description: 'Apple', source: 'SHOP:apple' } }], 'en').split('\r\n');
+  expect(row.split(',')[header.split(',').indexOf('Salt (g)')]).toBe('0');
+});

@@ -48,6 +48,8 @@ type FoodCopy = {
     saltOver: (grams: string) => string;
     /** Under the figures of a food from the Japanese tables. */
     source: string;
+    /** The same for a shop food. Must change before shop foods also come from photos of labels. */
+    shopSource: string;
   };
   quick: { title: string; name: string; caloriesHint: string; optional: string; ifKnown: string };
   mine: {
@@ -160,6 +162,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       saltShare: (percent) => `Bằng ${percent}% mức muối cả ngày`,
       saltOver: (grams) => `Riêng món này đã vượt mức muối cả ngày (${grams} g)`,
       source: 'Nguồn: Bảng thành phần thực phẩm Nhật Bản (MEXT)',
+      shopSource: 'Nguồn: tính từ Bảng thành phần thực phẩm Nhật Bản (MEXT)',
     },
     quick: { title: 'Thêm nhanh', name: 'Tên', caloriesHint: 'Nhập số kcal', optional: 'Không bắt buộc', ifKnown: 'Nếu bạn biết thêm' },
     mine: {
@@ -274,6 +277,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       saltShare: (percent) => `1日の食塩の目安の${percent}%`,
       saltOver: (grams) => `この食品だけで1日の食塩の目安（${grams} g）を超えます`,
       source: '出典：日本食品標準成分表',
+      shopSource: '出典：日本食品標準成分表をもとに計算',
     },
     quick: { title: 'クイック追加', name: '名前', caloriesHint: 'kcalを入力', optional: '任意', ifKnown: 'わかる場合は入力' },
     mine: {
@@ -389,6 +393,7 @@ export const foodCopy: Record<LabelLanguage, FoodCopy> = {
       saltShare: (percent) => `${percent}% of the salt limit for a day`,
       saltOver: (grams) => `This food alone is over the salt limit for a day (${grams} g)`,
       source: 'Source: Standard Tables of Food Composition in Japan (MEXT)',
+      shopSource: 'Source: calculated from the Standard Tables of Food Composition in Japan (MEXT)',
     },
     quick: { title: 'Quick add', name: 'Name', caloriesHint: 'Enter kcal', optional: 'Optional', ifKnown: 'If you know more' },
     mine: {

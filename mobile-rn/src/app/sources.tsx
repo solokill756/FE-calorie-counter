@@ -16,6 +16,7 @@ export default function Sources() {
       <Body>{t.tables}</Body>
       <Text accessibilityLanguage="ja" style={styles.small}>{foodTables.quoted}</Text>
       <Body>{t.processed}</Body>
+      <Body>{t.shopFoods}</Body>
     </Card>
     <Card>
       <SectionTitle>{t.font}</SectionTitle>

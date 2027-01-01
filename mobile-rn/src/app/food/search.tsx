@@ -27,7 +27,7 @@ import { LogFoodLibrary } from '../../features/food/log-food-library';
 import { NutrientFilterSheet } from '../../features/food/nutrient-filter-sheet';
 import type { FoodNutrientFilters } from '../../features/food/nutrient-filters';
 import { isServing } from '../../features/food/serving-unit';
-import { fromJapaneseTables } from '../../features/food/source';
+import { fromJapaneseTables, fromShopList } from '../../features/food/source';
 import { labelCopy } from '../../features/labels/copy';
 import { useLabelLanguage } from '../../features/labels/language';
 import { mainNutrients, nutrientFields } from '../../features/nutrition/fields';
@@ -356,6 +356,7 @@ function PortionEditor({ food, saltLimitG, meal, onMealChange, busy, error, clos
         </View>;
       })}
       {fromJapaneseTables(food.source) && <Text style={styles.brand}>{copy.portion.source}</Text>}
+      {fromShopList(food.source) && <Text style={styles.brand}>{copy.portion.shopSource}</Text>}
     </View>
   </Sheet>;
 }

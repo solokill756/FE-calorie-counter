@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, type ApiClient } from '../../lib/api-client';
 import type { FoodDetails } from '../food/api';
 import type { FoodNutrientFilters } from '../food/nutrient-filters';
-import { fromJapaneseTables } from '../food/source';
+import { isMeasured } from '../food/source';
 import type { Additions } from '../food/warnings';
 import { nutrientFields } from '../nutrition/fields';
 import { saltG } from '../nutrition/salt';
@@ -176,7 +176,7 @@ export function known(value: number | string | null | undefined) {
  */
 export function knownSaltG(sodiumMg: number | string | null | undefined, source?: string | null) {
   const sodium = known(sodiumMg);
-  return sodium || (sodium === 0 && fromJapaneseTables(source)) ? saltG(sodium) : undefined;
+  return sodium || (sodium === 0 && isMeasured(source)) ? saltG(sodium) : undefined;
 }
 
 function foodOf(log: LoggedFood) {
