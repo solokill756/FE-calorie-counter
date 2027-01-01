@@ -1224,7 +1224,7 @@ test.each([['Dinh dưỡng', '/nutrition'], ['Nước', '/water'], ['Mở hồ s
 
 test('says where the allergies are entered that logged foods are not checked', async () => {
   await open();
-  expect(screen.getByText('App chỉ dùng mục này cho lời khuyên, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
+  expect(screen.getByText('App chỉ dùng mục này để gợi ý bữa ăn, không kiểm tra món bạn ghi. Hãy luôn đọc nhãn.')).toBeOnTheScreen();
 });
 
 test('groups of one choice are named', async () => {

@@ -119,6 +119,8 @@ test('the welcome pictures show nothing the app does not have', () => {
   const pictures = { includeHiddenElements: true };
   expect(screen.getByText('kcal left', pictures)).toBeOnTheScreen();
   expect(screen.queryByText(hidden, pictures)).toBeNull();
+  expect(screen.queryByText(/advice/i, pictures)).toBeNull();
+  expect(screen.getByText('Lunch idea', pictures)).toBeOnTheScreen();
 });
 
 test('the recipe job provider stays idle', async () => {

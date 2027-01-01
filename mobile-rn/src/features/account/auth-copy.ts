@@ -9,8 +9,8 @@ type AuthCopy = {
     register: string;
     title: string;
     note: string;
-    /** In the picture: the advice, and what stands under the calories that are left. */
-    advice: string;
+    /** In the picture: the meal idea, and what stands under the calories that are left. */
+    suggestion: string;
     left: string;
   };
   password: string;
@@ -45,8 +45,8 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       logIn: 'Đăng nhập',
       register: 'Đăng ký',
       title: 'Ăn gì ở Nhật cũng biết mình ăn bao nhiêu muối.',
-      note: 'Ghi món Việt, món Nhật và nhận lời khuyên mỗi ngày.',
-      advice: 'Khi ăn món nước, để lại phần nước dùng.',
+      note: 'Ghi món Việt, món Nhật và nhận gợi ý bữa ăn mua ở konbini.',
+      suggestion: 'Cơm trắng, cá saba hộp và xà lách.',
       left: 'kcal còn lại',
     },
     password: 'Mật khẩu',
@@ -78,8 +78,8 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       logIn: 'ログイン',
       register: '新規登録',
       title: '日本で何を食べても、塩分がすぐわかる。',
-      note: 'ベトナム料理も和食も記録して、毎日アドバイスを受け取れます。',
-      advice: '麺類や汁物を食べるときは、スープを残しましょう。',
+      note: 'ベトナム料理も和食も記録して、コンビニで買える食事のおすすめを受け取れます。',
+      suggestion: 'ごはん、さば水煮缶、レタス。',
       left: '残り kcal',
     },
     password: 'パスワード',
@@ -111,8 +111,8 @@ export const authCopy: Record<LabelLanguage, AuthCopy> = {
       logIn: 'Log In',
       register: 'Register',
       title: 'Whatever you eat in Japan, know how much salt is in it.',
-      note: 'Log Vietnamese and Japanese food, and get advice every day.',
-      advice: 'When you eat noodle soup, leave the broth.',
+      note: 'Log Vietnamese and Japanese food, and get ideas for meals from the konbini.',
+      suggestion: 'Rice, canned mackerel and lettuce.',
       left: 'kcal left',
     },
     password: 'Password',

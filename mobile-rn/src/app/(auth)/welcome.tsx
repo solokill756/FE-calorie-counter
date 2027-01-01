@@ -5,9 +5,9 @@ import Svg, { Path } from 'react-native-svg';
 import { Bar, Ring } from '../../components/figures';
 import { Action, Card, colors, Text } from '../../components/ui';
 import { authCopy } from '../../features/account/auth-copy';
-import { adviceCopy } from '../../features/advice/copy';
 import { showNumber } from '../../features/diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../../features/labels/language';
+import { suggestionCopy } from '../../features/meal-suggestion/copy';
 import { LanguagePills } from '../../features/profile/parts';
 import { profileCopy } from '../../features/profile/profile-copy';
 
@@ -42,8 +42,8 @@ function Picture({ language, small }: { language: LabelLanguage; small: boolean 
     <Card tone="advice">
       <View style={styles.advice}>
         <View style={styles.adviceTexts}>
-          <Drawn style={styles.adviceLabel}>{adviceCopy[language].adviceTitle}</Drawn>
-          <Drawn style={[styles.adviceText, small && styles.smallAdvice]}>{t.advice}</Drawn>
+          <Drawn style={styles.adviceLabel}>{suggestionCopy[language].mealTitle.lunch}</Drawn>
+          <Drawn style={[styles.adviceText, small && styles.smallAdvice]}>{t.suggestion}</Drawn>
         </View>
         <NoodleBowl width={small ? 72 : 104} />
       </View>
