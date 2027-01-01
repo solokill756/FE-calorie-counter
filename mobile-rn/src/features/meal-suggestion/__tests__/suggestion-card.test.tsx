@@ -559,7 +559,7 @@ test('says that it was not saved, and keeps the meal', async () => {
   expect(screen.getByText('Bánh mì gà trứng')).toBeOnTheScreen();
   expect(another()).toBeEnabled();
   expect(eatThis()).toBeEnabled();
-  expect(announce).not.toHaveBeenCalled();
+  expect(announce.mock.calls).toEqual([[notSaved]]);
   expect(queryClient.getQueryState(['diary', '2026-12-27'])?.isInvalidated).toBe(true);
   expect(get).toHaveBeenCalledTimes(2);
 
@@ -573,6 +573,7 @@ test('says that it is not sure after a lost reply, and the next tap repeats it',
   await show();
   await eatNow();
   expect(screen.getByRole('alert')).toHaveTextContent('Chưa rõ đã lưu chưa. Hãy kiểm tra lại.');
+  expect(announce.mock.calls).toEqual([['Chưa rõ đã lưu chưa. Hãy kiểm tra lại.']]);
   await eatNow();
   expect(eat.mock.calls.map(([, body]) => body)).toEqual([
     { key: 'a', requestId: 'request-1' }, { key: 'a', requestId: 'request-1' },

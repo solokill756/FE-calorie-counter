@@ -5,6 +5,7 @@ import { useTodayKey } from '../../lib/use-today';
 import { useSession } from '../account/session';
 import { refreshDiaryViews } from '../diary/api';
 import type { Outcome } from '../diary/request-ids';
+import { failureText } from '../diary/today-copy';
 import { type LabelLanguage, useLabelLanguage } from '../labels/language';
 import { createSuggestionApi } from './api';
 import { itemName, suggestionCopy, totalsText } from './copy';
@@ -83,8 +84,13 @@ export function useMealSuggestion() {
       void client.resetQueries({ queryKey: ['meal-suggestion'] });
       void refreshDiaryViews(client, dateKey);
     },
-    // It may have been saved although no answer came.
-    onError: (_error, { view: { dateKey } }) => { void refreshDiaryViews(client, dateKey); },
+    onError: (error, eating) => {
+      // Signing in or out clears the mutations: this one is nothing to the next person.
+      if (!client.getMutationCache().find({ mutationKey, predicate: ({ state }) => state.variables === eating })) return;
+      AccessibilityInfo.announceForAccessibility(failureText(language, error));
+      // It may have been saved although no answer came.
+      void refreshDiaryViews(client, eating.view.dateKey);
+    },
   });
   // Not from `useMutation`: the card is drawn anew after a look at another day, also while a meal is being logged.
   const eating = useMutationState({
