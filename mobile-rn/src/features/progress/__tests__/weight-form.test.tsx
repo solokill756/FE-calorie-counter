@@ -228,6 +228,7 @@ test('says when that day could not be checked, and still saves', async () => {
 });
 
 test('says that both are kept when an edited entry moves to a day that has a weight', async () => {
+  jest.useFakeTimers({ now: evening });
   sameDay = [{ id: 3, weightKg: 62, recordedAt: '2026-11-05T03:00:00.000Z' }];
   show('7');
   fireEvent.press(await screen.findByRole('button', { name: 'More' }));
@@ -306,6 +307,7 @@ test.each([
 });
 
 test('shows a stored weight with the decimal comma of Vietnamese, and names the other one the same way', async () => {
+  jest.useFakeTimers({ now: evening });
   await speak('vi');
   sameDay = [{ id: 3, weightKg: 62.5, recordedAt: '2026-11-05T03:00:00.000Z', photoUrl: 'https://x.test/b.jpg' }];
   show(undefined, '2026-11-05');

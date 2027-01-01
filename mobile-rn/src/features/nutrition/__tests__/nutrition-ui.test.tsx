@@ -76,8 +76,13 @@ beforeEach(async () => {
   mockParams = {};
   mockProfile = profile;
   await speak('en');
+  // The days below are of 2026, and a date of another year is written with its year.
+  jest.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
 });
-afterEach(() => { jest.restoreAllMocks(); });
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 function show() {
   render(
